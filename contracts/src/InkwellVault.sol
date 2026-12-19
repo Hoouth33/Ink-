@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import {Ownable2StepUpgradeable} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
+import {
+    ReentrancyGuardTransientUpgradeable
+} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardTransientUpgradeable.sol";
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+
+import {IInkwellVault} from "./interfaces/IInkwellVault.sol";
+import {IInkwellPool} from "./interfaces/IInkwellPool.sol";
+import {IInkwellOracle} from "./interfaces/IInkwellOracle.sol";
+import {IInkwellLiquidator} from "./interfaces/IInkwellLiquidator.sol";
+import {IChimeraToken404, IWETH} from "./interfaces/external/IChimeraToken404.sol";
+
+/// @title InkwellVault
+/// @notice Holds borrowers' WIRED (ERC20 side) as collateral, enforces LTV, caps, whitelist and
+/// pause, and runs liquidations through the liquidator. Debt lives in the pool.
+contract InkwellVault is
+    IInkwellVault,
+    Initializable,
+    UUPSUpgradeable,
+    Ownable2StepUpgradeable,
+    ReentrancyGuardTransientUpgradeable
+{
+    using Math for uint256;
+
+    uint256 internal constant BPS = 10_000;
+    uint256 internal constant WAD = 1e18;
+    /// @notice Upper bound for the liquidation reward.
+    uint256 public constant MAX_LIQUIDATION_REWARD_BPS = 2_000;
+    /// @notice Gas forwarded when paying a liquidation surplus to the borrower in native ETH.
+    /// If that call fails, the surplus is paid in WETH instead, so a borrower cannot block its own
+    /// liquidation by rejecting ETH.
+    uint256 public constant SURPLUS_ETH_GAS = 50_000;
+
+    IChimeraToken404 public immutable WIRED;
+    IWETH public immutable WETH;
+
+    // ---- Storage ----
+
+    IInkwellPool public pool;
+    IInkwellOracle public oracle;
+    IInkwellLiquidator public liquidator;
+
+    mapping(address => uint256) internal _collateral;
+    uint256 public totalCollateral;
+
+    uint256 public maxLtvBps;
+    uint256 public liquidationLtvBps;
+    uint256 public liquidationRewardBps;
+    uint256 public globalDebtCap;
+    uint256 public walletDebtCap;
+    bool public whitelistEnabled;
+    bool public borrowPaused;
+    mapping(address => bool) public isWhitelisted;
+
+    // ---- Events (admin) ----
+
+    event PoolSet(address indexed pool);
+    event OracleSet(address indexed oracle);
+    event LiquidatorSet(address indexed liquidator);
+    event LtvParamsSet(uint256 maxLtvBps, uint256 liquidationLtvBps);
+    event LiquidationRewardSet(uint256 liquidationRewardBps);
+    event GlobalDebtCapSet(uint256 cap);
+    event WalletDebtCapSet(uint256 cap);
+    event WhitelistEnabledSet(bool enabled);
+    event WhitelistSet(address indexed who, bool allowed);
+    event BorrowPausedSet(bool paused);
+    event SurplusPaid(address indexed borrower, uint256 amount, bool asWeth);
+
+    // ---- Errors ----
+
+    error ZeroAmount();
+    error ZeroAddress();
+    error InvalidParameter();
+    error BorrowPaused();
+    error NotWhitelisted();
+    error OracleUnsafe();
+    error OracleZeroPrice();
+    error ExceedsMaxLtv();
+    error ExceedsWalletCap();
+    error ExceedsGlobalCap();
+    error InsufficientCollateral();
+    error NotLiquidatable();
+    error NoCollateral();
+    error TransferFailed();
+    error EthTransferFailed();
+    error UnexpectedEth();
+    error LiquidatorShortfall();
+
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor(address wired, address weth) {
+        if (wired == address(0) || weth == address(0)) revert ZeroAddress();
+        WIRED = IChimeraToken404(wired);
+        WETH = IWETH(weth);
+        _disableInitializers();
+    }
+
+    function initialize(address owner_, address pool_, address oracle_, address liquidator_) external initializer {
+        if (pool_ == address(0) || oracle_ == address(0) || liquidator_ == address(0)) revert ZeroAddress();
+        __Ownable_init(owner_);
+        __Ownable2Step_init();
+        __ReentrancyGuardTransient_init();
+        __UUPSUpgradeable_init();
+
+        // Must happen before any WIRED arrives, or deposits would mint NFTs to the vault.
+        WIRED.setSkipNFT(true);
+
+        pool = IInkwellPool(pool_);
+        emit PoolSet(pool_);
+        oracle = IInkwellOracle(oracle_);
+        emit OracleSet(oracle_);
+        liquidator = IInkwellLiquidator(liquidator_);
+        emit LiquidatorSet(liquidator_);
+
+        maxLtvBps = 3_500;
+        liquidationLtvBps = 5_000;
+        emit LtvParamsSet(3_500, 5_000);
+        liquidationRewardBps = 500;
+        emit LiquidationRewardSet(500);
+        globalDebtCap = 5 ether;
+        emit GlobalDebtCapSet(5 ether);
+        walletDebtCap = 0.7 ether;
+        emit WalletDebtCapSet(0.7 ether);
+        whitelistEnabled = true;
+        emit WhitelistEnabledSet(true);
+    }
+
+    /// @dev Native ETH only arrives from WETH when unwrapping liquidation proceeds.
+    receive() external payable {
+        if (msg.sender != address(WETH)) revert UnexpectedEth();
+    }
+
+    // =====================================================================
+    // Borrowers
+    // =====================================================================
+
+    /// @inheritdoc IInkwellVault
+    function depositCollateral(uint256 amount) external nonReentrant {
+        if (amount == 0) revert ZeroAmount();
+        uint256 before = WIRED.balanceOf(address(this));
+        if (!WIRED.transferFrom(msg.sender, address(this), amount)) revert TransferFailed();
+        // Credit what actually arrived, in case the (upgradeable) token ever takes a fee.
+        uint256 received = WIRED.balanceOf(address(this)) - before;
+        if (received == 0) revert ZeroAmount();
+        _collateral[msg.sender] += received;
+        totalCollateral += received;
+        emit CollateralDeposited(msg.sender, received);
+    }
+
+    /// @inheritdoc IInkwellVault
+    /// @dev A position with no debt can always withdraw, without reading the oracle.
+    function withdrawCollateral(uint256 amount, address to) external nonReentrant {
+        if (amount == 0) revert ZeroAmount();
+        if (to == address(0)) revert ZeroAddress();
+        uint256 coll = _collateral[msg.sender];
+        if (amount > coll) revert InsufficientCollateral();
+
+        pool.accrue();
+        uint256 debt = pool.debtOf(msg.sender);
+        uint256 remaining = coll - amount;
+        if (debt > 0) {
+            (uint256 px, bool safe) = _freshPrice();
+            if (!safe) revert OracleUnsafe();
+            if (debt * BPS > _value(remaining, px) * maxLtvBps) revert ExceedsMaxLtv();
+        }
+
+        _collateral[msg.sender] = remaining;
+        totalCollateral -= amount;
+        emit CollateralWithdrawn(msg.sender, to, amount);
+        if (!WIRED.transfer(to, amount)) revert TransferFailed();
+    }
+
+    /// @inheritdoc IInkwellVault
+    function borrow(uint256 amount) external nonReentrant {
+        if (amount == 0) revert ZeroAmount();
+        if (borrowPaused) revert BorrowPaused();
+        if (whitelistEnabled && !isWhitelisted[msg.sender]) revert NotWhitelisted();
+
+        (uint256 px, bool safe) = _freshPrice();
+        if (!safe) revert OracleUnsafe();
+
+        pool.accrue();
+        uint256 newDebt = pool.debtOf(msg.sender) + amount;
+        if (newDebt * BPS > _value(_collateral[msg.sender], px) * maxLtvBps) revert ExceedsMaxLtv();
+        if (newDebt > walletDebtCap) revert ExceedsWalletCap();
+        if (pool.totalDebt() + amount > globalDebtCap) revert ExceedsGlobalCap();
+
+        emit Borrowed(msg.sender, amount);
+        pool.borrowFor(msg.sender, amount, payable(msg.sender));
+    }
+
+    // =====================================================================
+    // Liquidation
+    // =====================================================================
+
+    /// @inheritdoc IInkwellVault
+    /// @dev Proceeds are split so that the caller's reward is `liquidationRewardBps` of the debt
+    /// actually repaid:
+    ///   - proceeds >= debt * (1 + r): repay all, reward = debt * r, surplus to the borrower.
+    ///   - otherwise: repaid = proceeds / (1 + r), reward = proceeds - repaid, the rest is written off.
+    /// Works at the oracle's price even when the oracle reports unsafe.
+    function liquidate(address borrower, uint256 minWethOut) external nonReentrant {
+        uint256 coll = _collateral[borrower];
+        if (coll == 0) revert NoCollateral();
+
+        (uint256 px,) = _freshPrice();
+        pool.accrue();
+        uint256 debt = pool.debtOf(borrower);
+        if (debt == 0 || debt * BPS <= _value(coll, px) * liquidationLtvBps) revert NotLiquidatable();
+
+        // Effects: the borrower loses all collateral.
+        _collateral[borrower] = 0;
+        totalCollateral -= coll;
+
+        uint256 proceeds = _sell(coll, minWethOut);
+        (uint256 toRepay, uint256 reward, uint256 surplus) = _split(proceeds, debt);
+
+        uint256 repaid;
+        if (toRepay > 0) {
+            WETH.approve(address(pool), toRepay);
+            repaid = pool.repayWithWETH(borrower, toRepay);
+            // repaid <= toRepay; anything not taken by the pool goes to the borrower.
+            surplus += toRepay - repaid;
+        }
+
+        uint256 badDebt = pool.debtOf(borrower);
+        if (badDebt > 0) pool.writeOff(borrower, badDebt);
+
+        emit Liquidated(borrower, msg.sender, coll, proceeds, repaid, reward, badDebt);
+
+        // Interactions: pay out last.
+        if (reward > 0) {
+            WETH.withdraw(reward);
+            (bool ok,) = payable(msg.sender).call{value: reward}("");
+            if (!ok) revert EthTransferFailed();
+        }
+        if (surplus > 0) _paySurplus(borrower, surplus);
+    }
+
+    /// @dev Send `amount` WIRED to the liquidator and sell it. Returns the WETH that actually arrived.
+    function _sell(uint256 amount, uint256 minWethOut) internal returns (uint256 proceeds) {
+        IInkwellLiquidator liq = liquidator;
+        if (!WIRED.transfer(address(liq), amount)) revert TransferFailed();
+        uint256 wethBefore = WETH.balanceOf(address(this));
+        uint256 reported = liq.sellCollateral(amount, minWethOut, address(this));
+        proceeds = WETH.balanceOf(address(this)) - wethBefore;
+        if (proceeds < reported || proceeds < minWethOut) revert LiquidatorShortfall();
+    }
+
+    /// @dev Split sale proceeds into (debt to repay, caller reward, borrower surplus).
+    function _split(uint256 proceeds, uint256 debt)
+        internal
+        view
+        returns (uint256 toRepay, uint256 reward, uint256 surplus)
+    {
+        uint256 r = liquidationRewardBps;
+        uint256 fullCost = debt + debt * r / BPS;
+        if (proceeds >= fullCost) {
+            toRepay = debt;
+            reward = fullCost - debt;
+            surplus = proceeds - fullCost;
+        } else {
+            toRepay = proceeds.mulDiv(BPS, BPS + r);
+            reward = proceeds - toRepay;
+        }
+    }
+
+    /// @dev Try native ETH with a gas cap; fall back to WETH so the borrower cannot block liquidation.
+    function _paySurplus(address borrower, uint256 amount) internal {
+        WETH.withdraw(amount);
+        (bool ok,) = payable(borrower).call{value: amount, gas: SURPLUS_ETH_GAS}("");
+        if (!ok) {
+            WETH.deposit{value: amount}();
+            if (!WETH.transfer(borrower, amount)) revert TransferFailed();
+        }
+        emit SurplusPaid(borrower, amount, !ok);
+    }
+
+    // =====================================================================
+    // Views
+    // =====================================================================
+
+    function collateralOf(address borrower) external view returns (uint256) {
+        return _collateral[borrower];
+    }
+
+    /// @inheritdoc IInkwellVault
+    function collateralValue(address borrower) public view returns (uint256) {
+        (uint256 px,) = oracle.price();
+        return _value(_collateral[borrower], px);
+    }
+
+    /// @inheritdoc IInkwellVault
+    function ltvOf(address borrower) public view returns (uint256) {
+        uint256 debt = pool.debtOf(borrower);
+        if (debt == 0) return 0;
+        uint256 value = collateralValue(borrower);
+        if (value == 0) return type(uint256).max;
+        return debt.mulDiv(BPS, value, Math.Rounding.Ceil);
+    }
+
+    /// @inheritdoc IInkwellVault
+    /// @dev Also bounded by the pool's available cash. Returns 0 when borrowing is not possible now
+    /// (paused, not whitelisted, or oracle unsafe).
+    function maxBorrow(address borrower) external view returns (uint256) {
+        if (borrowPaused) return 0;
+        if (whitelistEnabled && !isWhitelisted[borrower]) return 0;
+        (uint256 px, bool safe) = oracle.price();
+        if (!safe || px == 0) return 0;
+
+        uint256 debt = pool.debtOf(borrower);
+        uint256 limit = _value(_collateral[borrower], px) * maxLtvBps / BPS;
+        if (walletDebtCap < limit) limit = walletDebtCap;
+        if (limit <= debt) return 0;
+        uint256 room = limit - debt;
+
+        uint256 total = pool.totalDebt();
+        uint256 globalRoom = globalDebtCap > total ? globalDebtCap - total : 0;
+        if (globalRoom < room) room = globalRoom;
+
+        uint256 cash_ = pool.cash();
+        return cash_ < room ? cash_ : room;
+    }
+
+    /// @inheritdoc IInkwellVault
+    function isLiquidatable(address borrower) external view returns (bool) {
+        if (_collateral[borrower] == 0) return false;
+        uint256 debt = pool.debtOf(borrower);
+        if (debt == 0) return false;
+        return debt * BPS > collateralValue(borrower) * liquidationLtvBps;
+    }
+
+    // =====================================================================
+    // Admin
+    // =====================================================================
+
+    function setLtvParams(uint256 maxLtv, uint256 liquidationLtv) external onlyOwner {
+        if (maxLtv == 0 || maxLtv >= liquidationLtv || liquidationLtv >= BPS) revert InvalidParameter();
+        maxLtvBps = maxLtv;
+        liquidationLtvBps = liquidationLtv;
+        emit LtvParamsSet(maxLtv, liquidationLtv);
+    }
+
+    function setLiquidationReward(uint256 bps) external onlyOwner {
+        if (bps > MAX_LIQUIDATION_REWARD_BPS) revert InvalidParameter();
+        liquidationRewardBps = bps;
+        emit LiquidationRewardSet(bps);
+    }
+
+    function setGlobalDebtCap(uint256 cap) external onlyOwner {
+        globalDebtCap = cap;
+        emit GlobalDebtCapSet(cap);
+    }
+
+    function setWalletDebtCap(uint256 cap) external onlyOwner {
+        walletDebtCap = cap;
+        emit WalletDebtCapSet(cap);
+    }
+
+    function setWhitelistEnabled(bool enabled) external onlyOwner {
+        whitelistEnabled = enabled;
+        emit WhitelistEnabledSet(enabled);
+    }
+
+    function setWhitelisted(address[] calldata accounts, bool allowed) external onlyOwner {
+        for (uint256 i; i < accounts.length; ++i) {
+            isWhitelisted[accounts[i]] = allowed;
+            emit WhitelistSet(accounts[i], allowed);
+        }
+    }
+
+    function setBorrowPaused(bool paused) external onlyOwner {
+        borrowPaused = paused;
+        emit BorrowPausedSet(paused);
+    }
+
+    function setOracle(address oracle_) external onlyOwner {
+        if (oracle_ == address(0)) revert ZeroAddress();
+        oracle = IInkwellOracle(oracle_);
+        emit OracleSet(oracle_);
+    }
+
+    function setLiquidator(address liquidator_) external onlyOwner {
+        if (liquidator_ == address(0)) revert ZeroAddress();
+        liquidator = IInkwellLiquidator(liquidator_);
+        emit LiquidatorSet(liquidator_);
+    }
+
+    function _authorizeUpgrade(address) internal override onlyOwner {}
+
+    // =====================================================================
+    // Internal
+    // =====================================================================
+
+    /// @dev Poke the oracle opportunistically (never reverts), then read the price.
+    function _freshPrice() internal returns (uint256 px, bool safe) {
+        IInkwellOracle o = oracle;
+        try o.poke() {} catch {}
+        (px, safe) = o.price();
+        if (px == 0) revert OracleZeroPrice();
+    }
+
+    function _value(uint256 amount, uint256 px) internal pure returns (uint256) {
+        return amount.mulDiv(px, WAD);
+    }
+}
