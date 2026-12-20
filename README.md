@@ -11,3 +11,18 @@ cd contracts && forge test
 ```
 
 Fork tests use `INK_RPC_URL` (defaults to the public Ink RPC) and pin block 64222598.
+
+## Deploy to Ink mainnet
+
+1. Create the partners' Safe on Ink and fund a deploy wallet with a little ETH for gas.
+2. Simulate first (no `--broadcast`), then broadcast with a hardware wallet or keystore:
+
+```bash
+cd contracts && SAFE=0xYourSafe WHITELIST=0xWallet1,0xWallet2 forge script script/DeployAll.s.sol --rpc-url ink --ledger --broadcast
+```
+
+3. From the Safe, call `acceptOwnership()` on the pool, vault, oracle and liquidator.
+4. Start the keeper (`contracts/script/keeper/`) so the oracle gets an observation every minute. Borrowing opens once 30 minutes of observations exist.
+5. Build the app with the printed addresses (`VITE_POOL`, `VITE_VAULT`, `VITE_ORACLE`) and host `app/dist/`. See `app/README.md`.
+
+`contracts/test/fork/EndToEnd.t.sol` runs this same deploy script against the real WIRED pool and checks the full cycle: lend, borrow, repay, withdraw, pause, crash and liquidation.

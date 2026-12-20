@@ -1,4 +1,4 @@
-// Regenerates src/abi/*.ts from the frozen Solidity interfaces with `forge inspect`.
+// Regenerates src/abi/*.ts from the Inkwell implementation contracts (so custom errors decode) with `forge inspect`.
 // Run from app/: `npm run abi` (needs Foundry on PATH).
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -10,9 +10,9 @@ const contractsDir = join(here, '..', '..', 'contracts')
 const outDir = join(here, '..', 'src', 'abi')
 
 const targets = [
-  { file: 'src/interfaces/IInkwellPool.sol', name: 'IInkwellPool', exportName: 'poolAbi', out: 'pool.ts' },
-  { file: 'src/interfaces/IInkwellVault.sol', name: 'IInkwellVault', exportName: 'vaultAbi', out: 'vault.ts' },
-  { file: 'src/interfaces/IInkwellOracle.sol', name: 'IInkwellOracle', exportName: 'oracleAbi', out: 'oracle.ts' },
+  { file: 'src/InkwellPool.sol', name: 'InkwellPool', exportName: 'poolAbi', out: 'pool.ts' },
+  { file: 'src/InkwellVault.sol', name: 'InkwellVault', exportName: 'vaultAbi', out: 'vault.ts' },
+  { file: 'src/InkwellOracle.sol', name: 'InkwellOracle', exportName: 'oracleAbi', out: 'oracle.ts' },
   {
     file: 'src/interfaces/external/IChimeraToken404.sol',
     name: 'IChimeraToken404',
