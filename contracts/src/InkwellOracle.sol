@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.26;
+
+import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
+import {IInkwellOracle} from "./interfaces/IInkwellOracle.sol";
+import {WiredPool} from "./libraries/WiredPool.sol";
+
+/// @title InkwellOracle
+/// @notice Own TWAP of the WIRED/WETH Uniswap v4 pool spot price, with a circuit breaker.
+/// @dev Observations are recorded by `poke()` into a ring buffer. Each observation stores the gross spot
+/// (before the hook fee) and the running time-weighted sum of gross spot up to its timestamp, so the TWAP
+/// over any window is a difference of two cumulatives found by binary search (O(log n) reads).
+/// Between observations the price is a step function: each recorded spot holds until the next one, and the
+/// newest holds until now. An observation recorded in the current block therefore has zero weight, so a
+/// price pushed and poked within one block does not move the TWAP. Each recorded spot is also capped at
+/// MAX_UP_STEP_BPS above the previous one, which bounds how far a single pushed observation can lift the TWAP.
+/// All public prices are net of the ChimeraHook404 fee on WETH output, read live from the hook.
+contract InkwellOracle is IInkwellOracle, Ownable2Step {
+    // ---- Constants and hard bounds ----
+
+    /// @notice Ring buffer size. CAPACITY * MIN_INTERVAL (256 min) covers the longest allowed window.
+    uint256 public constant CAPACITY = 256;
+    /// @notice Minimum seconds between observations; `poke()` is a no-op inside it.
+    uint256 public constant MIN_INTERVAL = 60;
+
+    uint256 public constant MIN_TWAP_WINDOW = 5 minutes;
+    uint256 public constant MAX_TWAP_WINDOW = 4 hours;
+    uint256 public constant MIN_DEVIATION_BPS = 100;
+    uint256 public constant MAX_DEVIATION_BPS = 5000;
+    uint256 public constant MIN_STALENESS = 5 minutes;
+    uint256 public constant MAX_STALENESS = 24 hours;
+
+    /// @notice Largest rise of one recorded observation over the previous one, in bps. Falls are not clamped.
+    /// A pushed spot can lift the TWAP by at most this much per observation, even if the keeper stops and the
+    /// inflated observation stays the newest. Real rises are tracked over a few pokes (lagging is the
+    /// conservative direction for lending, and the deviation breaker blocks borrows while it lags).
+    uint256 public constant MAX_UP_STEP_BPS = 1000;
+
+    uint256 private constant BPS = 10_000;
+
+    struct Observation {
+        uint40 timestamp;
+        uint216 spot; // gross WETH wei per 1e18 WIRED
+        uint256 cumulative; // sum of spot * seconds from the first observation up to `timestamp`
+    }
+
+    // ---- Storage ----
+
+    Observation[CAPACITY] private _obs;
+    /// @notice Number of stored observations (≤ CAPACITY).
+    uint256 public observationCount;
+    /// @dev Physical index of the newest observation.
+    uint256 private _newest;
+
+    uint256 public override twapWindow;
+    uint256 public override maxDeviationBps;
+    uint256 public override maxStaleness;
+
+    /// @notice Last circuit-breaker state seen by `poke()` (true = not safe). Only drives the event.
+    bool public tripped;
+
+    // ---- Events and errors ----
+
+    event TwapWindowUpdated(uint256 secondsWindow);
+    event MaxDeviationUpdated(uint256 bps);
+    event MaxStalenessUpdated(uint256 secondsStale);
+
+    error OutOfBounds();
+
+    constructor(address initialOwner) Ownable(initialOwner) {
+        twapWindow = 30 minutes;
+        maxDeviationBps = 1500;
+        maxStaleness = 1 hours;
+        _record();
+    }
+
+    // ---- Observations ----
+
+    /// @inheritdoc IInkwellOracle
+    function poke() external override {
+        if (block.timestamp < uint256(_obs[_newest].timestamp) + MIN_INTERVAL) return;
+        _record();
+    }
+
+    function _record() private {
+        uint256 spot = WiredPool.grossSpot();
+        if (spot > type(uint216).max) spot = type(uint216).max; // unreachable for a sane pool; keeps the cast safe
+        uint256 count = observationCount;
+        uint256 idx;
+        uint256 cumulative;
+        if (count == 0) {
+            idx = 0;
+        } else {
+            Observation memory last = _obs[_newest];
+            cumulative = last.cumulative + uint256(last.spot) * (block.timestamp - last.timestamp);
+            idx = (_newest + 1) % CAPACITY;
+            uint256 cap = uint256(last.spot) * (BPS + MAX_UP_STEP_BPS) / BPS;
+            if (last.spot != 0 && spot > cap) spot = cap; // a zero record must not pin the price at zero
+        }
+        _obs[idx] = Observation(uint40(block.timestamp), uint216(spot), cumulative);
+        _newest = idx;
+        if (count < CAPACITY) observationCount = count + 1;
+
+        uint256 feeBps = WiredPool.hookFeeBps();
+        emit Observed(block.timestamp, WiredPool.applyHookFee(spot, feeBps));
+
+        (uint256 spotG, uint256 twapG, bool safe) = _state();
+        if (tripped == safe) {
+            tripped = !safe;
+            emit CircuitBreaker(!safe, WiredPool.applyHookFee(spotG, feeBps), WiredPool.applyHookFee(twapG, feeBps));
+        }
+    }
+
+    // ---- Views ----
+
+    /// @inheritdoc IInkwellOracle
+    function price() external view override returns (uint256 wethPerUnit, bool safe) {
+        uint256 spotG;
+        uint256 twapG;
+        (spotG, twapG, safe) = _state();
+        uint256 feeBps = WiredPool.hookFeeBps();
+        uint256 low = spotG < twapG ? spotG : twapG;
+        wethPerUnit = WiredPool.applyHookFee(low, feeBps);
+    }
+
+    /// @inheritdoc IInkwellOracle
+    function spotPrice() external view override returns (uint256) {
+        return WiredPool.applyHookFee(WiredPool.grossSpot(), WiredPool.hookFeeBps());
+    }
+
+    /// @inheritdoc IInkwellOracle
+    function twapPrice() external view override returns (uint256) {
+        (uint256 twapG,) = _twapGross();
+        return WiredPool.applyHookFee(twapG, WiredPool.hookFeeBps());
+    }
+
+    /// @inheritdoc IInkwellOracle
+    function lastObservation() external view override returns (uint256) {
+        return _obs[_newest].timestamp;
+    }
+
+    /// @notice Hook fee applied to every price, in bps (300 today).
+    function hookFeeBps() external view returns (uint256) {
+        return WiredPool.hookFeeBps();
+    }
+
+    /// @notice Observation by age: 0 = newest, observationCount - 1 = oldest.
+    function observation(uint256 age) external view returns (uint256 timestamp, uint256 grossSpot, uint256 cumulative) {
+        require(age < observationCount, "AGE");
+        Observation memory o = _obs[(_newest + CAPACITY - age) % CAPACITY];
+        return (o.timestamp, o.spot, o.cumulative);
+    }
+
+    /// @dev Gross spot, gross TWAP and the safe flag.
+    function _state() private view returns (uint256 spotG, uint256 twapG, bool safe) {
+        spotG = WiredPool.grossSpot();
+        bool covered;
+        (twapG, covered) = _twapGross();
+        safe = covered && spotG > 0 && twapG > 0 && block.timestamp - _obs[_newest].timestamp <= maxStaleness;
+        if (safe) {
+            uint256 diff = spotG > twapG ? spotG - twapG : twapG - spotG;
+            // |spot - twap| / twap > maxDeviation  <=>  diff * BPS > maxDeviation * twap
+            if (diff * BPS > maxDeviationBps * twapG) safe = false;
+        }
+    }
+
+    /// @dev Gross TWAP over [now - twapWindow, now]. If the oldest observation is newer than the window
+    /// start, averages from the oldest observation instead and reports covered = false.
+    function _twapGross() private view returns (uint256 twapG, bool covered) {
+        uint256 count = observationCount;
+        if (count == 0) return (WiredPool.grossSpot(), false);
+        uint256 nowTs = block.timestamp;
+        uint256 window = twapWindow;
+        uint256 start = nowTs > window ? nowTs - window : 0;
+        Observation memory oldest = _at(count - 1);
+        covered = oldest.timestamp <= start;
+        uint256 from = covered ? start : oldest.timestamp;
+        if (from >= nowTs) return (_obs[_newest].spot, covered);
+        twapG = (_cumulativeAt(nowTs) - _cumulativeAt(from)) / (nowTs - from);
+    }
+
+    /// @dev Observation by age (0 = newest).
+    function _at(uint256 age) private view returns (Observation memory) {
+        return _obs[(_newest + CAPACITY - age) % CAPACITY];
+    }
+
+    /// @dev Cumulative gross spot at time `t`, with oldest.timestamp ≤ t ≤ now.
+    function _cumulativeAt(uint256 t) private view returns (uint256) {
+        Observation memory o = _obs[_newest];
+        if (t < o.timestamp) {
+            // Binary search by age for the newest observation with timestamp ≤ t.
+            // Invariant: _at(lo).timestamp ≤ t < _at(hi).timestamp, ages grow toward the past.
+            uint256 hi = 0;
+            uint256 lo = observationCount - 1;
+            while (lo - hi > 1) {
+                uint256 mid = (lo + hi) / 2;
+                if (_at(mid).timestamp <= t) lo = mid;
+                else hi = mid;
+            }
+            o = _at(lo);
+        }
+        return o.cumulative + uint256(o.spot) * (t - o.timestamp);
+    }
+
+    // ---- Admin ----
+
+    function setTwapWindow(uint256 secondsWindow) external onlyOwner {
+        if (secondsWindow < MIN_TWAP_WINDOW || secondsWindow > MAX_TWAP_WINDOW) revert OutOfBounds();
+        twapWindow = secondsWindow;
+        emit TwapWindowUpdated(secondsWindow);
+    }
+
+    function setMaxDeviationBps(uint256 bps) external onlyOwner {
+        if (bps < MIN_DEVIATION_BPS || bps > MAX_DEVIATION_BPS) revert OutOfBounds();
+        maxDeviationBps = bps;
+        emit MaxDeviationUpdated(bps);
+    }
+
+    function setMaxStaleness(uint256 secondsStale) external onlyOwner {
+        if (secondsStale < MIN_STALENESS || secondsStale > MAX_STALENESS) revert OutOfBounds();
+        maxStaleness = secondsStale;
+        emit MaxStalenessUpdated(secondsStale);
+    }
+}
