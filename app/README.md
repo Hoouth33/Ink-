@@ -1,0 +1,75 @@
+# Inkwell web app
+
+Static single-page app for Inkwell on Ink mainnet (chain id 57073): lend ETH, or borrow ETH against WIRED.
+Vite + React + TypeScript, wagmi v2 + viem, RainbowKit. No backend.
+
+## Run
+
+```bash
+cd app
+npm install
+npm run dev        # http://localhost:5173
+```
+
+With no contract addresses set, the app runs on an in-browser **mock data layer** (`src/data/mock.ts`):
+every screen and flow works, transactions are simulated, and a "Demo controls" panel lets you flip the
+oracle to unsafe, pause borrowing, drop the whitelist and move the WIRED price.
+
+## Environment variables
+
+Copy `.env.example` to `.env` (or `.env.local`). Values are baked in at build time.
+
+| Variable | Required | Meaning |
+| --- | --- | --- |
+| `VITE_POOL` | for live mode | `InkwellPool` proxy address |
+| `VITE_VAULT` | for live mode | `InkwellVault` proxy address |
+| `VITE_ORACLE` | for live mode | `InkwellOracle` address |
+| `VITE_RPC_URL` | no | Ink RPC, default `https://rpc-gel.inkonchain.com` |
+| `VITE_WALLETCONNECT_PROJECT_ID` | no | WalletConnect Cloud project id. Without it only browser-extension wallets are offered. |
+
+All three contract addresses must be set for live mode; if only some are, the app stays on mock data and
+shows a configuration error banner. WIRED and WETH addresses are fixed in `src/config/addresses.ts`
+(from `contracts/src/libraries/InkAddresses.sol`).
+
+## Build for static hosting
+
+```bash
+cd app
+VITE_POOL=0x... VITE_VAULT=0x... VITE_ORACLE=0x... npm run build
+```
+
+Upload `app/dist/` to any static host (IPFS, Cloudflare Pages, Netlify, S3, GitHub Pages). Asset paths are
+relative (`base: './'`) and navigation uses `#borrow` / `#lend` hashes, so no rewrite rules are needed and a
+sub-path works. `npm run preview` serves the built files locally.
+
+`npm run typecheck` runs TypeScript only.
+
+## ABIs
+
+`src/abi/*.ts` are generated from the frozen interfaces in `contracts/src/interfaces/` with `forge inspect`:
+
+```bash
+npm run abi
+```
+
+If the implementations add custom errors, point `scripts/gen-abis.mjs` at the implementation contracts
+(e.g. `src/InkwellVault.sol:InkwellVault`) so reverts decode to readable messages; `src/lib/errors.ts`
+maps error names to sentences by keyword.
+
+## Layout
+
+- `src/config/` – addresses (env), Ink chain, wagmi / RainbowKit config
+- `src/data/` – `Protocol` interface (`types.ts`), on-chain implementation (`chain.ts`), mock (`mock.ts`)
+- `src/components/` – Lend and Borrow screens, health bar, NFT warning, transaction status
+- `src/lib/` – formatting, risk math (LTV, liquidation price), error messages, transaction hook
+
+## Behaviour notes
+
+- **Withdraw (lend):** the typed ETH amount is converted with `pool.convertToShares`; "Max" withdraws all shares.
+- **Repay:** `pool.repayFor(borrower)` with value. "Max" sends the debt plus 0.05% for interest accrued until the
+  transaction is mined; the pool refunds the excess.
+- **First WIRED deposit:** a modal explains that unactivated WIRED NFTs dissolve when tokens move, may come back with
+  different artwork, and that activated (earning) NFTs are not supported. Acknowledgement is stored per address in
+  `localStorage`.
+- **Approve:** WIRED is approved for the exact deposit amount, then deposited (two transactions).
+- Reads refresh every 15 s and after each transaction.
