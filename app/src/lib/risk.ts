@@ -1,0 +1,29 @@
+import type { OracleState, UserState, VaultState } from '../data/types'
+import { MAX_UINT, WAD } from './format'
+
+/** LTV in bps for a hypothetical position at the oracle price. */
+export function ltvBps(collateral: bigint, debt: bigint, price: bigint): bigint {
+  if (debt === 0n) return 0n
+  const value = (collateral * price) / WAD
+  if (value === 0n) return MAX_UINT
+  return (debt * 10_000n) / value
+}
+
+/** WIRED that can leave the vault while staying at or under max LTV. */
+export function maxWithdrawableCollateral(user: UserState, vault: VaultState, oracle: OracleState): bigint {
+  if (user.debt === 0n) return user.collateral
+  if (oracle.price === 0n || vault.maxLtvBps === 0n) return 0n
+  const denom = vault.maxLtvBps * oracle.price
+  // collateral needed = debt * 1e4 * 1e18 / (maxLtv * price), rounded up
+  const needed = (user.debt * 10_000n * WAD + denom - 1n) / denom
+  return user.collateral > needed ? user.collateral - needed : 0n
+}
+
+/** WIRED price (wei per WIRED) at which the position reaches the liquidation LTV. */
+export function liquidationPrice(user: UserState, vault: VaultState): bigint | undefined {
+  if (user.debt === 0n || user.collateral === 0n) return undefined
+  return (user.debt * 10_000n * WAD) / (vault.liquidationLtvBps * user.collateral)
+}
+
+/** Extra sent with "repay all" so interest accrued before the tx is mined is covered. The pool refunds the excess. */
+export const repayAllValue = (debt: bigint) => debt + debt / 2_000n + 1n

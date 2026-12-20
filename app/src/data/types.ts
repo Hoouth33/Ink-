@@ -1,0 +1,88 @@
+import type { Address, Hash } from 'viem'
+
+/** Everything the screens read. All amounts in wei / WIRED base units (1e18). */
+export type PoolState = {
+  cash: bigint
+  totalDebt: bigint
+  totalAssets: bigint
+  /** 1e18 = 100% */
+  utilization: bigint
+  /** per second, 1e18 scale */
+  supplyRatePerSecond: bigint
+  borrowRatePerSecond: bigint
+}
+
+export type VaultState = {
+  maxLtvBps: bigint
+  liquidationLtvBps: bigint
+  liquidationRewardBps: bigint
+  globalDebtCap: bigint
+  walletDebtCap: bigint
+  whitelistEnabled: boolean
+  borrowPaused: boolean
+}
+
+export type OracleState = {
+  /** conservative price used by the vault: min(spot, twap), net of the hook fee; wei per 1e18 WIRED */
+  price: bigint
+  safe: boolean
+  spot: bigint
+  twap: bigint
+  /** unix seconds */
+  lastObservation: bigint
+  maxStaleness: bigint
+}
+
+export type UserState = {
+  address: Address
+  ethBalance: bigint
+  // lender
+  shares: bigint
+  supplied: bigint
+  // borrower
+  wiredBalance: bigint
+  wiredAllowance: bigint
+  collateral: bigint
+  collateralValue: bigint
+  debt: bigint
+  /** bps; type(uint256).max when debt > 0 and no collateral */
+  ltvBps: bigint
+  maxBorrow: bigint
+  isWhitelisted: boolean
+  isLiquidatable: boolean
+}
+
+export type Snapshot = {
+  pool: PoolState
+  vault: VaultState
+  oracle: OracleState
+  /** undefined when no wallet is connected (chain mode only) */
+  user?: UserState
+}
+
+/** Each action returns once the transaction is submitted. Use `wait` to follow it. */
+export type ProtocolActions = {
+  deposit(assets: bigint): Promise<Hash>
+  /** Withdraw `assets` ETH (converted to shares), or every share when `all`. */
+  withdraw(assets: bigint, all: boolean): Promise<Hash>
+  approveWired(amount: bigint): Promise<Hash>
+  depositCollateral(amount: bigint): Promise<Hash>
+  withdrawCollateral(amount: bigint): Promise<Hash>
+  borrow(amount: bigint): Promise<Hash>
+  /** Sends `value` to pool.repayFor(user); the pool refunds anything above the debt. */
+  repay(value: bigint): Promise<Hash>
+}
+
+export type Protocol = {
+  mode: 'mock' | 'chain'
+  snapshot?: Snapshot
+  loading: boolean
+  /** set when reads fail */
+  error?: string
+  /** a connected wallet on the wrong network: actions must not be sent */
+  wrongChain: boolean
+  actions: ProtocolActions
+  /** resolves when mined; throws a readable error when reverted */
+  wait(hash: Hash): Promise<void>
+  refresh(): void
+}
