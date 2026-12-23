@@ -46,7 +46,8 @@ library WiredPool {
         return V4Lib.sqrtPriceX96(PM, POOL_ID);
     }
 
-    /// @notice Active liquidity. The hook only accepts full-range positions, so this is all of it.
+    /// @notice Active liquidity. All of it is one launch position whose range ends at the launch price, far below
+    /// any realistic price.
     function liquidity() internal view returns (uint128) {
         bytes32 slot = bytes32(uint256(_stateSlot()) + LIQUIDITY_OFFSET);
         return uint128(uint256(PM.extsload(slot)));

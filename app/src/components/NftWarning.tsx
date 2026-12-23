@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const KEY = 'inkwell:nft-warning-ack'
 
@@ -29,30 +29,31 @@ export function NftWarningModal({
   onCancel: () => void
 }) {
   const [checked, setChecked] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  // A native modal dialog keeps the focus inside and closes with Escape.
+  useEffect(() => dialog.current?.showModal(), [])
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="nft-title">
-      <div className="modal">
-        <h2 id="nft-title">Before you deposit WIRED</h2>
+    <dialog ref={dialog} className="modal" aria-labelledby="nft-title" onCancel={onCancel}>
+        <h2 id="nft-title">Your NFTs will change</h2>
         <p>
-          WIRED is a Chimera 404 token: every whole token in your wallet is paired with an NFT. Inkwell takes the{' '}
-          <strong>token side</strong> as collateral, so depositing moves the tokens out of your wallet.
+          Each whole WIRED in your wallet comes with an NFT. When you leave WIRED here, the tokens move out of your wallet,
+          and that changes your NFTs:
         </p>
         <ul>
           <li>
-            <strong>Your unactivated WIRED NFTs dissolve</strong> when the tokens behind them leave your wallet.
+            <strong>The NFTs you have not activated disappear</strong> when their tokens leave your wallet.
           </li>
           <li>
-            When tokens come back (after you withdraw collateral), <strong>new NFTs are minted</strong>, one per whole
-            token, and their <strong>artwork may differ</strong> from the ones you had.
+            When your WIRED comes back, you get <strong>new NFTs, maybe with different art</strong>, one for each whole
+            WIRED.
           </li>
           <li>
-            <strong>Activated (earning) NFTs are not supported.</strong> Do not deposit tokens that back an activated
-            NFT.
+            <strong>Activated NFTs (the ones that earn) cannot be used here.</strong>
           </li>
         </ul>
         <label className="check">
-          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I understand that my
-          unactivated NFTs will dissolve and may come back with different artwork.
+          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I understand that my NFTs
+          will disappear and may come back with different art.
         </label>
         <div className="modal-actions">
           <button className="btn btn-ghost" onClick={onCancel}>
@@ -69,7 +70,6 @@ export function NftWarningModal({
             Continue
           </button>
         </div>
-      </div>
-    </div>
+    </dialog>
   )
 }

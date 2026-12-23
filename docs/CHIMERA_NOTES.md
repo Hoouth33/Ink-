@@ -14,7 +14,7 @@ Read on-chain on 2026-12-19 (block ~64222598). Source: verified code on explorer
 | Token supply | 182 WIRED fungible; 817 activated NFTs; cap 999 |
 | Pool | Uniswap v4 `0x63a8…4bce`, WETH/WIRED, fee 0, tick spacing 60, hook `ChimeraHook404` `0x2Eeb…2DCC` |
 | PoolManager | `0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32` |
-| Hook fee | 300 bps on the WETH side |
+| Hook fee | 300 bps on the WETH side. The pool creator `0xA9b425E86652Fef1300bf6767F8291Cd3b11d39B` (an address without code) can set it between 1% and 10% at any time with `updateFees` |
 
 How the 404 works (ChimeraToken404):
 
@@ -28,7 +28,10 @@ Risks to track:
 
 1. Upgrade risk: the proxy admin owner can replace the token logic at any time.
 2. The token holds no restriction on transfers today; an upgrade could add one and trap collateral.
-3. Reveal draws: an NFT that dissolves and re-mints gets new random artwork.
+3. The pool creator controls the hook fee. The oracle counts at most 3% for liquidations and the live fee for loans.
+4. A transfer that would mint or burn more than 64 NFTs for one address reverts (`SYNC_LIMIT`). Withdraw large amounts in parts.
+5. Transfers that mint an NFT use gas that varies between blocks; wallets need a margin over the estimate.
+6. Reveal draws: an NFT that dissolves and re-mints gets new random artwork.
 
 ## QUOTRONS (not in the MVP)
 

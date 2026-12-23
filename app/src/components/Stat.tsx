@@ -19,11 +19,21 @@ export function Row({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-export function Alert({ kind, title, children }: { kind: 'warn' | 'err' | 'info'; title: string; children?: ReactNode }) {
+export function Alert({ kind, title, children, id }: { kind: 'warn' | 'err' | 'info'; title: string; children?: ReactNode; id?: string }) {
   return (
-    <div className={`alert alert-${kind}`} role={kind === 'err' ? 'alert' : undefined}>
+    <div id={id} className={`alert alert-${kind}`} role={kind === 'err' ? 'alert' : undefined}>
       <strong>{title}</strong>
       {children && <div>{children}</div>}
     </div>
+  )
+}
+
+/** Extra numbers for people who want them, closed by default. */
+export function Details({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="card details">
+      <summary>{title}</summary>
+      {children}
+    </details>
   )
 }

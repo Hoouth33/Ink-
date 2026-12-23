@@ -14,37 +14,51 @@ import {
   parseAmount,
   toInput,
 } from '../lib/format'
-import { liquidationPrice, ltvBps, maxWithdrawableCollateral, repayAllValue } from '../lib/risk'
+import {
+  liquidationPrice,
+  ltvBps,
+  maxBorrowAmount,
+  maxCollateralWithdrawal,
+  maxWithdrawableCollateral,
+  repayAllValue,
+} from '../lib/risk'
 import { useTx } from '../lib/useTx'
 import { AmountInput } from './AmountInput'
 import { ConnectGate } from './ConnectGate'
 import { HealthBar } from './HealthBar'
 import { hasAckedNftWarning, NftWarningModal } from './NftWarning'
-import { Alert, Row, Stat } from './Stat'
+import { Alert, Details, Row, Stat } from './Stat'
 import { TxStatus } from './TxStatus'
+
+/** InkwellVault.MIN_DEBT, fixed in the contract. */
+const MIN_LOAN = 10n ** 16n
 
 type Tab = 'deposit' | 'borrow' | 'repay' | 'withdraw'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'deposit', label: 'Add WIRED' },
-  { id: 'borrow', label: 'Borrow' },
+  { id: 'borrow', label: 'Take ETH' },
   { id: 'repay', label: 'Repay' },
-  { id: 'withdraw', label: 'Withdraw WIRED' },
+  { id: 'withdraw', label: 'Get WIRED back' },
 ]
 
 export function Borrow() {
   const { snapshot, actions } = useProtocol()
   const tx = useTx()
-  const [tab, setTab] = useState<Tab>('deposit')
+  const pokeTx = useTx()
+  const [chosenTab, setTab] = useState<Tab>()
   const [input, setInput] = useState('')
   const [repayAll, setRepayAll] = useState(false)
   const [showNftWarning, setShowNftWarning] = useState(false)
 
   if (!snapshot) return null
   const { pool, vault, oracle, user } = snapshot
+  // Until the user picks one, show the step that makes sense for them now.
+  const tab: Tab = chosenTab ?? (!user || user.collateral === 0n ? 'deposit' : user.debt === 0n ? 'borrow' : 'repay')
   const amount = parseAmount(input)
   const globalRemaining = maxBig(0n, vault.globalDebtCap - pool.totalDebt)
   const notWhitelisted = vault.whitelistEnabled && user !== undefined && !user.isWhitelisted
   const borrowBlocked = vault.borrowPaused || !oracle.safe || notWhitelisted
+  const priceStale = !oracle.safe && BigInt(Math.floor(Date.now() / 1000)) - oracle.lastObservation > oracle.maxStaleness
 
   const switchTab = (t: Tab) => {
     setTab(t)
@@ -54,97 +68,97 @@ export function Borrow() {
   }
 
   return (
-    <div className="grid">
-      <div className="stack">
-        {!oracle.safe && (
-          <Alert kind="err" title="Price oracle is not safe: borrowing is paused">
-            WIRED's spot price and 30-minute average have diverged, or the price feed is stale. New borrows and
-            collateral withdrawals are blocked until it recovers. Adding collateral, repaying and liquidations still
-            work.
-          </Alert>
-        )}
-        {vault.borrowPaused && (
-          <Alert kind="warn" title="Borrowing is paused by the admin">
-            You can still add collateral, repay, and withdraw collateral within the max LTV.
-          </Alert>
-        )}
-        {notWhitelisted && (
-          <Alert kind="warn" title="This wallet is not whitelisted">
-            Inkwell is launching with a whitelist. You can add WIRED and repay, but cannot borrow until your wallet is
-            added.
-          </Alert>
-        )}
-        {user?.isLiquidatable && (
-          <Alert kind="err" title="Your position can be liquidated">
-            Your LTV is above the liquidation threshold. Anyone can sell all of your WIRED to repay the debt. Repay ETH
-            or add WIRED now.
-          </Alert>
-        )}
+    <>
+      <header className="page-head">
+        <h1>Borrow ETH with your WIRED</h1>
+        <p>
+          Costs <strong>{fmtWadPct(aprFromRate(pool.borrowRatePerSecond))} a year</strong> at today's rate. Repay whenever you
+          want. If WIRED falls too much, all the WIRED you left can be sold. <a href="#risks">See the risks</a>
+        </p>
+      </header>
 
-        <section className="card">
-          <h2>Your position</h2>
-          <ConnectGate>
-            {user && (
-              <>
-                <div className="stats">
-                  <Stat label="Collateral" value={fmtWired(user.collateral)} sub={`≈ ${fmtEth(user.collateralValue)}`} />
-                  <Stat label="Debt" value={fmtEth(user.debt, 5)} sub={`Borrow APR ${fmtWadPct(aprFromRate(pool.borrowRatePerSecond))}`} />
-                  <Stat label="Can borrow now" value={fmtEth(user.maxBorrow)} />
-                  <Stat
-                    label="Liquidation price"
-                    value={(() => {
-                      const p = liquidationPrice(user, vault)
-                      return p === undefined ? '—' : `${fmt(p)} ETH`
-                    })()}
-                    sub="per WIRED"
-                  />
-                </div>
-                <HealthBar
-                  ltvBps={user.ltvBps}
-                  maxLtvBps={vault.maxLtvBps}
-                  liquidationLtvBps={vault.liquidationLtvBps}
-                  projectedBps={projectedLtv()}
-                />
-              </>
-            )}
-          </ConnectGate>
+      {!oracle.safe && !priceStale && (
+        <Alert kind="err" title="New loans are paused for now">
+          The WIRED price is moving too fast, or there is not enough price history yet. If you have a loan, you can repay
+          or add WIRED, but not take WIRED out. Your WIRED can still be sold if your loan gets too big.
+        </Alert>
+      )}
+      {priceStale && (
+        <Alert kind="err" title="New loans are paused: the WIRED price is out of date">
+          Last update: {fmtAge(oracle.lastObservation)}. Loans come back after 30 minutes of new prices. You can still repay or
+          add WIRED. Anyone can help by sending a price update; it only costs the network fee.
+          {user && (
+            <button className="btn btn-sm" disabled={pokeTx.busy} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
+              Update the price
+            </button>
+          )}
+          <TxStatus state={pokeTx.state} onClose={pokeTx.reset} />
+        </Alert>
+      )}
+      {vault.borrowPaused && (
+        <Alert kind="info" title="New loans are closed right now">
+          If you already have a loan, you can repay it or add WIRED to it at any time.
+        </Alert>
+      )}
+      {notWhitelisted && (
+        <Alert kind="warn" title="This wallet cannot borrow yet">
+          Loans are open only to invited wallets for now.
+        </Alert>
+      )}
+      {user?.isLiquidatable && (
+        <Alert kind="err" title="Act now: your WIRED can be sold">
+          Your loan is too big for what your WIRED is worth today. Repay ETH or add WIRED now. Otherwise anyone can sell{' '}
+          <strong>all</strong> of your WIRED to pay the loan and keep {fmtBps(vault.liquidationRewardBps, 0)} of it as a
+          reward.
+        </Alert>
+      )}
+
+      <div className="grid">
+        <section className="card action">
+          <ConnectGate>{user && renderActions()}</ConnectGate>
         </section>
 
-        <section className="card">
-          <h2>Market</h2>
-          <Row
-            label="WIRED price (oracle)"
-            value={
-              <>
-                {fmt(oracle.price)} ETH <span className={oracle.safe ? 'pill pill-ok' : 'pill pill-err'}>{oracle.safe ? 'Safe' : 'Unsafe'}</span>
-              </>
-            }
-          />
-          <Row label="Spot / 30-min average" value={`${fmt(oracle.spot)} / ${fmt(oracle.twap)} ETH`} />
-          <Row label="Last price update" value={fmtAge(oracle.lastObservation)} />
-          <Row label="Max LTV / liquidation LTV" value={`${fmtBps(vault.maxLtvBps, 0)} / ${fmtBps(vault.liquidationLtvBps, 0)}`} />
-          <Row label="Global cap remaining" value={`${fmtEth(globalRemaining, 3)} of ${fmt(vault.globalDebtCap, 2)}`} />
-          <Row label="Per-wallet cap" value={fmtEth(vault.walletDebtCap, 2)} />
-          <Row label="Pool cash" value={fmtEth(pool.cash, 3)} />
-          <Row
-            label="Whitelist"
-            value={
-              !vault.whitelistEnabled
-                ? 'Off (open to all)'
-                : user === undefined
-                  ? 'On'
-                  : user.isWhitelisted
-                    ? 'On · you are whitelisted'
-                    : 'On · not whitelisted'
-            }
-          />
-          <Row label="Borrowing" value={vault.borrowPaused ? 'Paused by admin' : oracle.safe ? 'Open' : 'Paused (oracle)'} />
-        </section>
+        <div className="stack">
+          {user && (user.collateral > 0n || user.debt > 0n) && (
+            <section className="card">
+              <h2>Your loan</h2>
+              <div className="stats">
+                <Stat label="WIRED you left" value={fmtWired(user.collateral)} sub={`Worth about ${fmtEth(user.collateralValue)}`} />
+                <Stat label="You owe" value={fmtEth(user.debt, 5)} sub={user.debt > 0n ? 'Grows with interest' : 'Nothing to repay'} />
+              </div>
+              <HealthBar
+                ltvBps={user.ltvBps}
+                maxLtvBps={vault.maxLtvBps}
+                liquidationLtvBps={vault.liquidationLtvBps}
+                isLiquidatable={user.isLiquidatable}
+                projectedBps={projectedLtv()}
+              />
+              {user.debt > 0n && (
+                <p className="hint">
+                  Your WIRED can be sold if 1 WIRED falls below <strong>{fmtEth(liquidationPrice(user, vault))}</strong>. Its average
+                  price now is {fmtEth(oracle.liquidationPrice)}.
+                </p>
+              )}
+            </section>
+          )}
+          <Details title="Prices and limits">
+            <Row
+              label="1 WIRED counts as"
+              value={
+                <>
+                  {fmtEth(oracle.price)} <span className={oracle.safe ? 'pill pill-ok' : 'pill pill-err'}>{oracle.safe ? 'Price OK' : 'Paused'}</span>
+                </>
+              }
+            />
+            <Row label="Price now / 30-minute average" value={`${fmt(oracle.spot)} / ${fmt(oracle.twap)} ETH`} />
+            <Row label="Last price update" value={fmtAge(oracle.lastObservation)} />
+            <Row label="Borrow up to" value={`${fmtBps(vault.maxLtvBps, 0)} of your WIRED's value`} />
+            <Row label="WIRED is sold at" value={`${fmtBps(vault.liquidationLtvBps, 0)} of its value`} />
+            <Row label="Most for one wallet" value={fmtEth(vault.walletDebtCap, 2)} />
+            <Row label="Left for everyone" value={`${fmtEth(minBig(globalRemaining, pool.cash), 3)} of ${fmt(vault.globalDebtCap, 2)}`} />
+          </Details>
+        </div>
       </div>
-
-      <section className="card">
-        <ConnectGate>{user && renderActions()}</ConnectGate>
-      </section>
 
       {showNftWarning && user && (
         <NftWarningModal
@@ -156,30 +170,36 @@ export function Borrow() {
           }}
         />
       )}
-    </div>
+    </>
   )
 
   function projectedLtv(): bigint | undefined {
-    if (!user || amount === undefined || amount === 0n) return undefined
-    switch (tab) {
-      case 'deposit':
-        return ltvBps(user.collateral + amount, user.debt, oracle.price)
-      case 'withdraw':
-        return ltvBps(maxBig(0n, user.collateral - amount), user.debt, oracle.price)
-      case 'borrow':
-        return ltvBps(user.collateral, user.debt + amount, oracle.price)
-      case 'repay':
-        return ltvBps(user.collateral, maxBig(0n, user.debt - amount), oracle.price)
-    }
+    const next = after()
+    return next && ltvBps(next.collateral, next.debt, oracle.price)
   }
 
   async function depositFlow() {
     if (!user || amount === undefined || amount === 0n) return
-    if (user.wiredAllowance < amount) {
-      const ok = await tx.run('Approve WIRED', () => actions.approveWired(amount))
+    const twoSteps = user.wiredAllowance < amount
+    if (twoSteps) {
+      const ok = await tx.run('Step 1 of 2, allow WIRED', () => actions.approveWired(amount))
       if (!ok) return
     }
-    if (await tx.run('Add WIRED', () => actions.depositCollateral(amount))) setInput('')
+    if (await tx.run(twoSteps ? 'Step 2 of 2, add WIRED' : 'Add WIRED', () => actions.depositCollateral(amount))) {
+      setInput('')
+      // First time: move on to the next step, keeping the success message on screen.
+      setTab(user.debt === 0n ? 'borrow' : 'deposit')
+    }
+  }
+
+  /** The position after the typed amount, for the preview. */
+  function after(): { collateral: bigint; debt: bigint } | undefined {
+    if (!user || amount === undefined || amount === 0n) return undefined
+    const { collateral, debt } = user
+    if (tab === 'deposit') return { collateral: collateral + amount, debt }
+    if (tab === 'withdraw') return { collateral: maxBig(0n, collateral - amount), debt }
+    if (tab === 'borrow') return { collateral, debt: debt + amount }
+    return { collateral, debt: maxBig(0n, debt - amount) }
   }
 
   function renderActions() {
@@ -191,6 +211,8 @@ export function Borrow() {
     let unit = 'ETH'
     let problem: string | undefined
     let button: string
+    let question: string
+    let balance: string
     let onMax: (() => void) | undefined
     let note: ReactNode = null
 
@@ -198,69 +220,65 @@ export function Borrow() {
       case 'deposit': {
         unit = 'WIRED'
         max = user.wiredBalance
-        const needsApproval = amount !== undefined && amount > 0n && user.wiredAllowance < amount
-        button = needsApproval ? 'Approve and add WIRED' : 'Add WIRED'
-        if (amount !== undefined && amount > user.wiredBalance) problem = 'Amount is above your WIRED balance.'
+        question = 'How much WIRED do you want to leave as a guarantee?'
+        balance = `Wallet: ${fmtWired(user.wiredBalance)}`
+        button = 'Add WIRED'
+        if (vault.collateralPaused && user.debt === 0n) problem = 'Adding WIRED is not open right now.'
+        else if (user.wiredBalance === 0n) problem = 'You have no WIRED in this wallet.'
+        else if (amount !== undefined && amount > user.wiredBalance) problem = `You have ${fmtWired(user.wiredBalance)} in your wallet.`
         note = (
           <p className="hint">
-            Wallet: {fmtWired(user.wiredBalance)}. Moving WIRED dissolves the matching unactivated NFTs; new ones (maybe
-            with different art) mint when tokens come back. Activated (earning) NFTs are not supported.
-            {needsApproval && ' You will confirm two transactions: approve, then deposit.'}
+            {amount !== undefined && amount > 0n && user.wiredAllowance < amount && 'Your wallet will ask you to confirm twice. '}
+            Your WIRED NFTs may come back with different art.
           </p>
         )
         break
       }
       case 'borrow': {
-        max = user.maxBorrow
-        button = 'Borrow ETH'
-        if (vault.borrowPaused) problem = 'Borrowing is paused by the admin.'
-        else if (!oracle.safe) problem = 'Borrowing is paused while the oracle is not safe.'
-        else if (notWhitelisted) problem = 'This wallet is not whitelisted.'
-        else if (user.collateral === 0n) problem = 'Add WIRED collateral first.'
-        else if (amount !== undefined && amount > user.maxBorrow)
-          problem = `You can borrow at most ${fmtEth(user.maxBorrow)} now (max LTV, wallet cap, global cap and pool cash).`
-        note = (
-          <p className="hint">
-            Up to {fmtBps(vault.maxLtvBps, 0)} of your collateral value, within the {fmt(vault.walletDebtCap, 2)} ETH
-            per-wallet cap and {fmt(globalRemaining, 3)} ETH left under the global cap.
-          </p>
-        )
+        max = maxBorrowAmount(user, pool)
+        question = 'How much ETH do you want?'
+        balance = `You can take: ${fmtEth(user.maxBorrow)}`
+        button = 'Take ETH'
+        if (vault.borrowPaused) problem = 'New loans are closed right now.'
+        else if (!oracle.safe) problem = 'New loans are paused for now.'
+        else if (notWhitelisted) problem = 'This wallet cannot borrow yet.'
+        else if (user.collateral === 0n) problem = 'Add WIRED first.'
+        else if (user.maxBorrow === 0n) problem = 'You cannot take more ETH now. Add WIRED, repay a part, or wait for free ETH.'
+        else if (amount !== undefined && amount > user.maxBorrow) problem = `You can take up to ${fmtEth(user.maxBorrow)} now.`
+        else if (amount !== undefined && user.debt + amount < MIN_LOAN) problem = 'The smallest loan is 0.01 ETH.'
         break
       }
       case 'repay': {
         max = repayMax
+        question = 'How much do you want to repay?'
+        balance = `You owe: ${fmtEth(user.debt, 5)}`
         button = 'Repay ETH'
         onMax = () => {
           setInput(toInput(repayMax))
-          setRepayAll(true)
+          setRepayAll(repayMax >= user.debt)
         }
-        if (user.debt === 0n) problem = 'You have no debt.'
-        else if (amount !== undefined && amount > user.ethBalance) problem = 'Amount is above your ETH balance.'
-        note = (
-          <p className="hint">
-            Debt: {fmtEth(user.debt, 6)}. {repayAll && 'Max adds a small buffer for interest accrued until the transaction is mined. '}
-            Anything above your debt is refunded. Repaying is never paused.
-          </p>
-        )
+        if (user.debt === 0n) problem = 'You have no loan to repay.'
+        else if (amount !== undefined && amount > user.ethBalance) problem = `You have ${fmtEth(user.ethBalance)} in your wallet.`
+        note = repayAll && <p className="hint">This includes a little extra for interest. What is not needed comes back to you.</p>
         break
       }
       case 'withdraw': {
         unit = 'WIRED'
-        max = !oracle.safe && user.debt > 0n ? 0n : withdrawable
-        button = 'Withdraw WIRED'
-        if (!oracle.safe && user.debt > 0n) problem = 'Collateral withdrawals are paused while the oracle is not safe.'
+        max = !oracle.safe && user.debt > 0n ? 0n : maxCollateralWithdrawal(user, vault, oracle)
+        question = 'How much WIRED do you want back?'
+        balance = `Here: ${fmtWired(user.collateral)}`
+        button = 'Get WIRED back'
+        if (user.collateral === 0n) problem = 'You have no WIRED here.'
+        else if (!oracle.safe && user.debt > 0n) problem = 'You have a loan, so WIRED cannot be taken out while loans are paused.'
         else if (amount !== undefined && amount > withdrawable)
-          problem = `You can withdraw at most ${fmtWired(withdrawable)} while staying under max LTV.`
-        note = (
-          <p className="hint">
-            WIRED returns to your wallet. New NFTs mint for each whole token you hold, possibly with different artwork.
-          </p>
-        )
+          problem = user.debt > 0n ? `With your loan open, you can take back up to ${fmtWired(withdrawable)}. Repay more to get more.` : `You have ${fmtWired(user.collateral)} here.`
         break
       }
     }
 
     if (amount === 0n) problem = 'Enter an amount above zero.'
+    else if (input.trim() && amount === undefined) problem = 'Enter a valid number, for example 1.25.'
+    const next = after()
     const disabled = tx.busy || amount === undefined || amount === 0n || !!problem
 
     const submit = async () => {
@@ -274,13 +292,13 @@ export function Borrow() {
           }
           return depositFlow()
         case 'borrow':
-          ok = await tx.run('Borrow', () => actions.borrow(amount))
+          ok = await tx.run('Take ETH', () => actions.borrow(amount))
           break
         case 'repay':
           ok = await tx.run('Repay', () => actions.repay(amount))
           break
         case 'withdraw':
-          ok = await tx.run('Withdraw WIRED', () => actions.withdrawCollateral(amount))
+          ok = await tx.run('Get WIRED back', () => actions.withdrawCollateral(amount))
           break
       }
       if (ok) {
@@ -291,15 +309,17 @@ export function Borrow() {
 
     return (
       <>
-        <div className="tabs-sm" role="tablist">
-          {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => switchTab(t.id)}>
+        <div className="tabs-sm" role="tablist" aria-label="Loan steps">
+          {TABS.map((t, i) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t.id)}>
+              {i < 2 && <span className="step">{i + 1}</span>}
               {t.label}
             </button>
           ))}
         </div>
         <label htmlFor="borrow-amount" className="field-label">
-          {TABS.find((t) => t.id === tab)!.label} amount
+          <span>{question}</span>
+          <span>{balance}</span>
         </label>
         <AmountInput
           id="borrow-amount"
@@ -312,10 +332,23 @@ export function Borrow() {
           disabled={tx.busy}
           max={max}
           onMax={onMax}
+          problem={problem}
         />
         {note}
-        {tab === 'borrow' && borrowBlocked ? null : problem && <Alert kind="warn" title={problem} />}
-        {tab === 'borrow' && borrowBlocked && problem && <Alert kind="err" title={problem} />}
+        {problem && <Alert id="borrow-amount-problem" kind={tab === 'borrow' && borrowBlocked ? 'err' : 'warn'} title={problem} />}
+        {!problem && next && (
+          <div className="preview">
+            <h3>After this</h3>
+            <Row label="WIRED you left" value={fmtWired(next.collateral)} />
+            <Row label="You owe" value={fmtEth(next.debt, 5)} />
+            {next.debt > 0n && next.collateral > 0n && (
+              <Row
+                label="WIRED is sold if 1 WIRED falls below"
+                value={`${fmtEth(liquidationPrice({ ...user, ...next }, vault), 3)} (now ${fmt(oracle.liquidationPrice, 3)})`}
+              />
+            )}
+          </div>
+        )}
         <button className="btn btn-block" disabled={disabled} onClick={submit}>
           {button}
         </button>

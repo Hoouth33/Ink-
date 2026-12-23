@@ -35,8 +35,10 @@ abstract contract BaseTest is Test {
 
         pool = deployPool(owner, address(0));
         vault = deployVault(owner, address(pool));
-        vm.prank(owner);
+        vm.startPrank(owner);
         pool.setVault(address(vault));
+        pool.setDepositCap(type(uint256).max); // tests size deposits freely; the cap has its own tests
+        vm.stopPrank();
         liquidator.setVault(address(vault));
 
         // Fund the liquidator with WETH to pay out sales.

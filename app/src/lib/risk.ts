@@ -1,5 +1,5 @@
-import type { OracleState, UserState, VaultState } from '../data/types'
-import { MAX_UINT, WAD } from './format'
+import type { OracleState, PoolState, UserState, VaultState } from '../data/types'
+import { maxBig, minBig, MAX_UINT, WAD } from './format'
 
 /** LTV in bps for a hypothetical position at the oracle price. */
 export function ltvBps(collateral: bigint, debt: bigint, price: bigint): bigint {
@@ -27,3 +27,20 @@ export function liquidationPrice(user: UserState, vault: VaultState): bigint | u
 
 /** Extra sent with "repay all" so interest accrued before the tx is mined is covered. The pool refunds the excess. */
 export const repayAllValue = (debt: bigint) => debt + debt / 2_000n + 1n
+
+// Interest accrues every second and the price moves, so an amount that is exactly at a limit when the page
+// reads it is over the limit when the transaction runs. The "Max" amounts below stay slightly under.
+
+export function maxBorrowAmount(user: UserState, pool: PoolState): bigint {
+  const margin = user.maxBorrow / 200n + user.debt / 1_000n + pool.totalDebt / 100_000n
+  return maxBig(0n, user.maxBorrow - margin)
+}
+
+export function maxCollateralWithdrawal(user: UserState, vault: VaultState, oracle: OracleState): bigint {
+  return maxWithdrawableCollateral({ ...user, debt: (user.debt * 1_005n + 999n) / 1_000n }, vault, oracle)
+}
+
+/** Room under the pool's deposit cap, limited to `available`. */
+export function maxDepositAmount(pool: PoolState, available: bigint): bigint {
+  return minBig(maxBig(0n, pool.depositCap - pool.totalAssets - pool.totalDebt / 10_000n), available)
+}

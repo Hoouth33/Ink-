@@ -1,6 +1,6 @@
 # Inkwell MVP design
 
-Inkwell lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and a whitelist. QUOTRONS comes later (its contract restricts transfer venues; we need the team to allow our contracts).
+Inkwell lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRONS comes later (its contract restricts transfer venues; we need the team to allow our contracts).
 
 ## Collateral: the WIRED ERC20, not the NFT
 
@@ -20,24 +20,44 @@ WIRED is a Chimera 404 asset: an ERC20 (`0xC7d2…006c`) paired with an ERC721 c
 | `InkwellOracle` | B | Own TWAP of the v4 pool spot price, circuit breaker |
 | `InkwellLiquidator` | B | Sells WIRED for WETH on the v4 pool |
 
-Interfaces in `contracts/src/interfaces/` are frozen. Changing one needs the central session.
-
 Admin of every contract: an `Ownable2Step` owner, set to the partners' Safe after deploy. Pool and Vault are UUPS upgradeable (OpenZeppelin v5). Oracle and Liquidator are plain contracts; the Vault has admin setters to swap them.
 
 ## Flows
 
-1. **Lend:** `pool.deposit{value}` → shares. `pool.withdraw(shares, to)`.
+1. **Lend:** `pool.deposit{value}` → shares, up to the pool's `depositCap`. `pool.withdraw(shares, to)`.
 2. **Borrow:** `WIRED.approve(vault)` → `vault.depositCollateral(x)` → `vault.borrow(y)` → vault calls `pool.borrowFor(borrower, y, borrower)`.
 3. **Repay:** `pool.repayFor{value}(borrower)`. Never paused.
 4. **Withdraw collateral:** `vault.withdrawCollateral(x, to)` if LTV stays ≤ max LTV and the oracle is safe.
-5. **Liquidate:** anyone calls `vault.liquidate(borrower, minWethOut)` when LTV > liquidation LTV. Vault sends all the borrower's WIRED to the liquidator, which sells it on the pool and returns WETH to the vault. Vault repays the debt (`pool.repayWithWETH`), pays the caller `liquidationRewardBps` of the debt repaid, sends any surplus to the borrower as ETH, and writes off any shortfall (`pool.writeOff`).
+5. **Liquidate:** anyone calls `vault.liquidate(borrower, minWethOut)` when LTV > liquidation LTV at the liquidation price (see Pricing). Vault sends all the borrower's WIRED to the liquidator, which sells it on the pool and returns WETH to the vault. The sale must bring at least `minSaleBps` of the collateral's value. Vault repays the debt (`pool.repayWithWETH`), pays the caller `liquidationRewardBps` of the debt repaid, sends any surplus to the borrower as ETH, and writes off any shortfall (`pool.writeOff`).
 
 ## Pricing
 
-The WIRED/WETH pool is Uniswap v4 with `ChimeraHook404`. It has no TWAP and is the only liquid market, so `InkwellOracle` records the pool's spot price on `poke()` (keeper bot every few minutes, plus the vault opportunistically) and computes a time-weighted average over 30 minutes.
+The WIRED/WETH pool is Uniswap v4 with `ChimeraHook404`. It has no TWAP and is the only liquid market, so `InkwellOracle` records the pool's spot price on `poke()` (keeper bot every minute, plus the vault opportunistically) and computes a time-weighted average over 30 minutes.
 
 - Price used for lending = `min(spot, twap)`, minus the hook's 3% fee.
-- Circuit breaker: if spot and twap differ by more than 15%, or the last observation is older than 1 hour, `safe = false`. New borrows and collateral withdrawals stop; repayments, deposits and liquidations continue.
+- Circuit breaker: if spot and twap differ by more than 15%, the last observation is older than 10 minutes, or the last 30 minutes have a gap of more than 10 minutes between observations, `safe = false`. New borrows and collateral withdrawals stop; repayments, deposits and liquidations continue.
+- Price used for liquidations = `twap`, minus the hook fee but at most 3%, because the pool's creator can raise that fee to 10% at any moment. The live spot plays no part.
+- `safe` is also false when the pool's active liquidity falls below half of what it was at deployment (`minLiquidity`, the owner can change it): a price means little if the collateral cannot be sold.
+- Each recorded observation stays within 10% of the previous one, up or down.
+
+### Why a gap in the observations stops everything for 30 minutes
+
+The TWAP carries the last observation forward. If nobody pokes for 34 minutes, that one old value fills the whole window. An attacker could record -10% four times, wait, and then push the spot down: on the fork this liquidated 7 healthy borrowers for 1.45 ETH of profit. A gap now restarts the 30-minute window. An attacker who also pays to avoid gaps loses about 1.1 ETH on the same attack (`LiquidationAttack.t.sol`), but can still liquidate people, so the keeper must stay up and a second one is worth running.
+
+### Why liquidations do not use the lending price
+
+Anyone can push the spot down inside one transaction. With `min(spot, twap)`, dumping 7 WIRED, liquidating every healthy borrower and buying back returned about 4.7 ETH of profit; dumping 20 also left lenders with 0.69 ETH of bad debt (measured on the fork). With the TWAP the same attack liquidates nobody and only costs the attacker fees.
+
+`max(spot, twap)` also stops that attack, but lets a borrower who should be liquidated buy WIRED to lift the spot and make liquidations revert (an external review did it with 2 ETH on a fork). With the TWAP alone, neither a dump nor a pump inside one transaction matters.
+
+Trade-offs:
+
+- After a real crash, liquidation waits for the TWAP. On the fork, positions became liquidatable about 30 minutes after a 7 WIRED dump. After a 20 WIRED dump (spot falls to 0.64 ETH) all 7 positions were liquidated within 33 minutes, and lenders lost 0.69 of the 4.9 ETH lent. The caps bound the total loss.
+- After a gap of more than 10 minutes, borrowing and liquidations revert until there are 30 minutes of observations without one. The keeper must keep running.
+- Within the 70% sale floor, the caller of a valid liquidation can sandwich the sale and take part of the borrower's surplus (up to about 0.55 ETH over 5 positions in a fork test; lenders lost nothing). A floor of 80% blocked legitimate liquidations after a 7 WIRED crash, so it stays at 70% until partial liquidations exist.
+- If the price falls and recovers, the TWAP lags behind, so a position can be liquidated shortly after the spot is back up.
+- Someone who holds the price down for around 30 minutes, against arbitrage, can still trigger liquidations.
+- The sale floor also holds back a liquidation while the spot is far below the TWAP, or when the position is so large that its own sale moves the price over ~30%. Someone can cause this on purpose by dumping about 10 WIRED before each liquidation, paying the 3% fee both ways every time. The first clears as the TWAP catches up; for the second the Safe can lower the floor, down to 0. Add partial liquidations before raising the caps much.
 
 ## Default parameters (partners to approve)
 
@@ -46,11 +66,15 @@ The WIRED/WETH pool is Uniswap v4 with `ChimeraHook404`. It has no TWAP and is t
 | Max LTV to borrow | 35% | WIRED moved +34% in 24h and −8% in 1h |
 | Liquidation LTV | 50% | Room for a ~30% drop before liquidation |
 | Liquidation reward | 5% of debt repaid | Pays the caller's gas and risk |
+| Minimum sale result | 70% of value at the liquidation price | Stops a caller from sandwiching the sale |
+| Pool deposit cap | 10 ETH | Limits what lenders can lose |
 | Global debt cap | 5 ETH | Liquidating ~6 WIRED loses ~20% to fee + impact (see below) |
-| Per-wallet debt cap | 0.7 ETH | Spreads risk across borrowers |
+| Per-wallet debt cap | 0.7 ETH | Spreads risk across borrowers. One person can use several wallets, so the global cap is the real limit |
+| Minimum loan | 0.01 ETH | Keeps every loan worth liquidating; fixed in the contract |
+| Longest gap between observations | 10 minutes | See above; the owner can set 5 to 30 minutes |
 | Reserve factor | 15% of interest | Protocol revenue |
 | Interest curve | 2% base, 20% at 80% utilization, 100% at 100% | Keeps cash for withdrawals |
-| Whitelist | On | Known wallets only at launch |
+| Whitelist | Off at launch | The contract starts with it on; the deploy script turns it off with `PUBLIC_BORROWING=true`. The Safe can turn it back on |
 
 ## Measured on the fork (block 64222598)
 

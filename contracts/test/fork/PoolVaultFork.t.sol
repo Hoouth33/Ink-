@@ -133,6 +133,8 @@ contract PoolVaultForkTest is Test {
     }
 
     function test_liquidation_badDebt_realTokens() public {
+        vm.prank(owner);
+        vault.setMinSaleBps(0); // outcomes below the sale floor
         vm.startPrank(HOLDER);
         vault.depositCollateral(1e18);
         vault.borrow(0.7 ether);

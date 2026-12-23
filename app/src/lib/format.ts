@@ -35,8 +35,12 @@ export function fmtBps(v: bigint | undefined, digits = 1): string {
 /** Simple (non-compounded) APR from a per-second 1e18 rate, as a 1e18 fraction. */
 export const aprFromRate = (ratePerSecond: bigint) => ratePerSecond * SECONDS_PER_YEAR
 
-/** Parse a user-typed decimal amount. Returns undefined for empty or invalid input. */
+/**
+ * Parse a user-typed decimal amount; a point or a comma can mark the decimals. Returns undefined for empty or
+ * invalid input, and for "1,000", which could mean one or one thousand.
+ */
 export function parseAmount(input: string): bigint | undefined {
+  if (/^\s*0*[1-9]\d*,\d{3}\s*$/.test(input)) return undefined
   const s = input.trim().replace(',', '.')
   if (!s || !/^\d*\.?\d*$/.test(s) || s === '.') return undefined
   const [, frac = ''] = s.split('.')

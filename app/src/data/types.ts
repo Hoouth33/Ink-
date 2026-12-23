@@ -5,6 +5,8 @@ export type PoolState = {
   cash: bigint
   totalDebt: bigint
   totalAssets: bigint
+  /** most ETH the pool accepts in total; deposits above it revert */
+  depositCap: bigint
   /** 1e18 = 100% */
   utilization: bigint
   /** per second, 1e18 scale */
@@ -20,6 +22,8 @@ export type VaultState = {
   walletDebtCap: bigint
   whitelistEnabled: boolean
   borrowPaused: boolean
+  /** wallets without debt cannot add collateral */
+  collateralPaused: boolean
 }
 
 export type OracleState = {
@@ -31,6 +35,8 @@ export type OracleState = {
   /** unix seconds */
   lastObservation: bigint
   maxStaleness: bigint
+  /** twap with the fee capped at 3%: the price liquidations use */
+  liquidationPrice: bigint
 }
 
 export type UserState = {
@@ -71,14 +77,22 @@ export type ProtocolActions = {
   borrow(amount: bigint): Promise<Hash>
   /** Sends `value` to pool.repayFor(user); the pool refunds anything above the debt. */
   repay(value: bigint): Promise<Hash>
+  /** Records a new oracle price. Anyone can call it. */
+  poke(): Promise<Hash>
 }
+
+/** Why `snapshot.user` is or is not there. */
+export type AccountStatus = 'disconnected' | 'loading' | 'error' | 'ready'
 
 export type Protocol = {
   mode: 'mock' | 'chain'
   snapshot?: Snapshot
   loading: boolean
-  /** set when reads fail */
+  /** set when reads fail and there is nothing to show */
   error?: string
+  /** the last refresh failed: `snapshot` holds the previous values */
+  stale: boolean
+  account: AccountStatus
   /** a connected wallet on the wrong network: actions must not be sent */
   wrongChain: boolean
   actions: ProtocolActions

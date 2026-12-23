@@ -46,6 +46,7 @@ type MockState = {
 }
 
 const RESERVE_FACTOR_BPS = 1500n
+const DEPOSIT_CAP = e(10)
 
 function initialState(): MockState {
   const cash = e(3.6)
@@ -64,7 +65,7 @@ function initialState(): MockState {
     liquidationRewardBps: 500n,
     globalDebtCap: e(5),
     walletDebtCap: e(0.7),
-    whitelistEnabled: true,
+    whitelistEnabled: false,
     userWhitelisted: true,
     borrowPaused: false,
     spot: e(2.3501),
@@ -185,11 +186,14 @@ class MockStore {
     const supplyRate = (borrowRate * util * (10_000n - RESERVE_FACTOR_BPS)) / WAD / 10_000n
     const price = this.price()
     const ltv = ltvBps(s.collateral, s.userDebt, price)
+    // Liquidations use the TWAP only, like the oracle's liquidationPrice().
+    const liquidationLtv = ltvBps(s.collateral, s.userDebt, s.twap)
     return {
       pool: {
         cash: s.cash,
         totalDebt,
         totalAssets: this.totalAssets(),
+        depositCap: DEPOSIT_CAP,
         utilization: util,
         supplyRatePerSecond: supplyRate,
         borrowRatePerSecond: borrowRate,
@@ -202,6 +206,7 @@ class MockStore {
         walletDebtCap: s.walletDebtCap,
         whitelistEnabled: s.whitelistEnabled,
         borrowPaused: s.borrowPaused,
+        collateralPaused: false,
       },
       oracle: {
         price,
@@ -210,6 +215,7 @@ class MockStore {
         twap: s.twap,
         lastObservation: s.lastObservation,
         maxStaleness: 3600n,
+        liquidationPrice: s.twap,
       },
       user: {
         address: DEMO_ADDRESS,
@@ -224,7 +230,7 @@ class MockStore {
         ltvBps: ltv,
         maxBorrow: this.maxBorrow(),
         isWhitelisted: s.userWhitelisted,
-        isLiquidatable: ltv !== 0n && ltv > s.liquidationLtvBps,
+        isLiquidatable: liquidationLtv > s.liquidationLtvBps,
       },
     }
   }
@@ -246,7 +252,10 @@ export const mockControls = {
     mockStore.update((s) => void (s.borrowPaused = paused))
   },
   setWhitelisted(ok: boolean) {
-    mockStore.update((s) => void (s.userWhitelisted = ok))
+    mockStore.update((s) => {
+      s.whitelistEnabled = !ok
+      s.userWhitelisted = ok
+    })
   },
   movePrice(pct: number) {
     mockStore.update((s) => {
@@ -295,6 +304,7 @@ const actions: ProtocolActions = {
       () => {
         req(assets > 0n, 'Enter a valid amount.')
         req(assets <= s.ethBalance, 'Not enough ETH in your wallet to cover this transaction and gas.')
+        req(mockStore.totalAssets() + assets <= DEPOSIT_CAP, 'This would exceed the pool deposit cap.')
       },
       (s) => {
         const shares = mockStore.convertToShares(assets)
@@ -396,6 +406,12 @@ const actions: ProtocolActions = {
       },
     )
   },
+  poke() {
+    return send(
+      () => {},
+      (s) => void (s.lastObservation = BigInt(Math.floor(Date.now() / 1000))),
+    )
+  },
 }
 
 async function wait(hash: Hash) {
@@ -417,6 +433,8 @@ export function useMockProtocol(): Protocol {
     mode: 'mock',
     snapshot: withAddress,
     loading: false,
+    stale: false,
+    account: 'ready',
     wrongChain: false,
     actions,
     wait,

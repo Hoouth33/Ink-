@@ -5,6 +5,8 @@ import {console2} from "forge-std/Test.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {RiskForkBase} from "./RiskForkBase.sol";
 import {InkwellOracle} from "../../src/InkwellOracle.sol";
+import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
+import {WiredPool} from "../../src/libraries/WiredPool.sol";
 import {IInkwellOracle} from "../../src/interfaces/IInkwellOracle.sol";
 
 contract InkwellOracleForkTest is RiskForkBase {
@@ -30,7 +32,7 @@ contract InkwellOracleForkTest is RiskForkBase {
     function test_defaults() public view {
         assertEq(oracle.twapWindow(), 30 minutes);
         assertEq(oracle.maxDeviationBps(), 1500);
-        assertEq(oracle.maxStaleness(), 1 hours);
+        assertEq(oracle.maxStaleness(), 10 minutes);
         assertEq(oracle.hookFeeBps(), 300);
         assertEq(oracle.owner(), owner);
         assertEq(oracle.observationCount(), 1);
@@ -96,7 +98,7 @@ contract InkwellOracleForkTest is RiskForkBase {
         (, bool safe) = oracle.price();
         assertTrue(safe);
 
-        vm.warp(block.timestamp + 1 hours);
+        vm.warp(block.timestamp + 10 minutes);
         (, safe) = oracle.price();
         assertTrue(safe, "exactly maxStaleness is still fresh");
 
@@ -106,12 +108,25 @@ contract InkwellOracleForkTest is RiskForkBase {
 
         oracle.poke();
         (, safe) = oracle.price();
-        assertTrue(safe, "one fresh observation after a quiet period covers the window again");
+        assertFalse(safe, "one observation after a gap does not cover the window");
+        (, bool ready) = oracle.liquidationPrice();
+        assertFalse(ready);
+
+        _keeper(25);
+        (, safe) = oracle.price();
+        assertFalse(safe, "25 minutes since the gap");
+        _keeper(5);
+        (, safe) = oracle.price();
+        assertTrue(safe, "a full window without gaps");
+        (, ready) = oracle.liquidationPrice();
+        assertTrue(ready);
     }
 
     // ---- TWAP math with real price moves ----
 
     function test_twapMath() public {
+        vm.prank(owner);
+        oracle.setMaxStaleness(20 minutes); // this test pokes every 10 minutes and then waits 15
         uint256 t0 = block.timestamp;
         uint256 s0 = _grossSpot();
 
@@ -122,8 +137,11 @@ contract InkwellOracleForkTest is RiskForkBase {
 
         vm.warp(t0 + 20 minutes);
         _pushDown(2e18);
-        uint256 s2 = _grossSpot();
         oracle.poke();
+        // The fall is larger than MAX_STEP_BPS, so the record is clamped to -10%.
+        (, uint256 s2,) = oracle.observation(0);
+        assertEq(s2, s1 * 9_000 / 10_000);
+        assertLt(_grossSpot(), s2);
 
         vm.warp(t0 + 35 minutes);
         // window [t0+5m, t0+35m]: s0 for 5m, s1 for 10m, s2 for 15m
@@ -249,13 +267,12 @@ contract InkwellOracleForkTest is RiskForkBase {
             assertLe(later, before + before / 1e6);
         }
         // With nobody poking, the inflated observation stays the newest and holds, but it was recorded at
-        // most MAX_UP_STEP_BPS above the previous one, so the twap can drift up by 10% at most (not +63%).
+        // most MAX_STEP_BPS above the previous one, so the twap can drift up by 10% at most (not +63%).
         uint256 twapEnd = oracle.twapPrice();
-        assertLe(twapEnd, before * (10_000 + oracle.MAX_UP_STEP_BPS()) / 10_000 + 1);
+        assertLe(twapEnd, before * (10_000 + oracle.MAX_STEP_BPS()) / 10_000 + 1);
         // One honest keeper poke restores a correct newest observation; the twap then decays back.
         oracle.poke();
-        vm.warp(block.timestamp + 30 minutes);
-        oracle.poke();
+        _keeper(30);
         (uint256 healed, bool safeHealed) = oracle.price();
         assertTrue(safeHealed);
         assertLe(healed, before + before / 1e6);
@@ -302,6 +319,45 @@ contract InkwellOracleForkTest is RiskForkBase {
         assertEq(p, _net(s1));
     }
 
+    // ---- Liquidity ----
+
+    function test_lowLiquidityIsNotSafeToLendOn() public {
+        _keeper(30);
+        uint256 min = oracle.minLiquidity();
+        assertEq(min, uint256(WiredPool.liquidity()) / 2);
+        (, bool safe) = oracle.price();
+        assertTrue(safe);
+
+        uint256 poolSlot = uint256(keccak256(abi.encode(A.WIRED_POOL_ID, uint256(6)))); // v4 PoolManager._pools
+        uint256[2] memory low = [min - 1, 0];
+        for (uint256 i; i < low.length; i++) {
+            vm.store(A.POOL_MANAGER, bytes32(poolSlot + 3), bytes32(low[i]));
+            assertEq(WiredPool.liquidity(), low[i]);
+            (, safe) = oracle.price();
+            assertFalse(safe);
+            (, bool ready) = oracle.liquidationPrice();
+            assertTrue(ready, "liquidations are still allowed");
+        }
+    }
+
+    function test_cannotDeployWithoutLiquidity() public {
+        uint256 poolSlot = uint256(keccak256(abi.encode(A.WIRED_POOL_ID, uint256(6))));
+        vm.store(A.POOL_MANAGER, bytes32(poolSlot + 3), 0);
+        vm.expectRevert(InkwellOracle.OutOfBounds.selector);
+        new InkwellOracle(owner);
+    }
+
+    function test_setMinLiquidity_onlyOwner() public {
+        vm.prank(owner);
+        vm.expectRevert(InkwellOracle.OutOfBounds.selector);
+        oracle.setMinLiquidity(0);
+        vm.prank(owner);
+        oracle.setMinLiquidity(1);
+        assertEq(oracle.minLiquidity(), 1);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, address(this)));
+        oracle.setMinLiquidity(2);
+    }
+
     // ---- Admin bounds ----
 
     function test_adminBounds() public {
@@ -317,15 +373,15 @@ contract InkwellOracleForkTest is RiskForkBase {
         vm.expectRevert(InkwellOracle.OutOfBounds.selector);
         oracle.setMaxStaleness(4 minutes);
         vm.expectRevert(InkwellOracle.OutOfBounds.selector);
-        oracle.setMaxStaleness(24 hours + 1);
+        oracle.setMaxStaleness(30 minutes + 1);
 
         oracle.setTwapWindow(1 hours);
         oracle.setMaxDeviationBps(1000);
-        oracle.setMaxStaleness(2 hours);
+        oracle.setMaxStaleness(20 minutes);
         vm.stopPrank();
         assertEq(oracle.twapWindow(), 1 hours);
         assertEq(oracle.maxDeviationBps(), 1000);
-        assertEq(oracle.maxStaleness(), 2 hours);
+        assertEq(oracle.maxStaleness(), 20 minutes);
 
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, address(this)));
         oracle.setTwapWindow(1 hours);

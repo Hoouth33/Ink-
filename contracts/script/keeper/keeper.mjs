@@ -1,44 +1,74 @@
-// Inkwell keeper: pokes InkwellOracle every few minutes and lists liquidatable positions.
-//
-// Env (see README.md):
-//   INK_RPC_URL          RPC endpoint (default: public Ink RPC)
-//   KEEPER_PRIVATE_KEY   key that pays for poke() gas. Never logged. Optional with DRY_RUN=1.
-//   ORACLE_ADDRESS       InkwellOracle
-//   VAULT_ADDRESS        InkwellVault (optional: without it, only pokes)
-//   BORROWERS            comma-separated borrower addresses, and/or
-//   BORROWERS_FILE       file with one address per line (# comments allowed)
-//   POKE_INTERVAL_SEC    seconds between rounds (default 240)
-//   DRY_RUN=1            read only, never send a transaction
-// Flags: --once  run a single round and exit.
+// Inkwell keeper: keeps the oracle fresh and liquidates positions that are over the threshold.
+// See README.md for the environment variables. Flags: --once runs a single round and exits.
 
-import { readFileSync } from "node:fs";
-import { Contract, JsonRpcProvider, Wallet, formatEther, getAddress, isAddress } from "ethers";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  Contract,
+  FetchRequest,
+  JsonRpcProvider,
+  Network,
+  Transaction,
+  Wallet,
+  formatEther,
+  formatUnits,
+  getAddress,
+  isAddress,
+  parseEther,
+  parseUnits,
+} from "ethers";
 
 const ORACLE_ABI = [
   "function poke()",
   "function price() view returns (uint256 wethPerUnit, bool safe)",
-  "function spotPrice() view returns (uint256)",
-  "function twapPrice() view returns (uint256)",
+  "function liquidationPrice() view returns (uint256 wethPerUnit, bool ready)",
   "function lastObservation() view returns (uint256)",
   "function MIN_INTERVAL() view returns (uint256)",
 ];
 const VAULT_ABI = [
   "function isLiquidatable(address) view returns (bool)",
-  "function ltvOf(address) view returns (uint256)",
   "function collateralOf(address) view returns (uint256)",
-  "function collateralValue(address) view returns (uint256)",
-  "function liquidationLtvBps() view returns (uint256)",
+  "function liquidator() view returns (address)",
+  "function pool() view returns (address)",
+  "function liquidate(address borrower, uint256 minWethOut)",
+  "event Borrowed(address indexed borrower, uint256 amount)",
+  "error NotLiquidatable()",
+  "error OracleUnsafe()",
+  "error Slippage(uint256 wethOut, uint256 minWethOut)",
 ];
+const POOL_ABI = ["function debtOf(address) view returns (uint256)"];
+const LIQUIDATOR_ABI = ["function quoteSell(uint256 amountIn) view returns (uint256)"];
+
+const LOG_CHUNK = 1000; // the public Ink RPC refuses wider eth_getLogs ranges
+const REORG_OVERLAP = 20;
+const CHAIN_ID = 57073;
+const DEFAULT_RPCS = "https://rpc-gel.inkonchain.com,https://rpc-qnd.inkonchain.com";
+const RPC_TIMEOUT_MS = 10_000;
+const READ_CHUNK = 50;
+const TX_ATTEMPTS = 3; // each attempt after the first replaces the transaction with a higher fee
+const TX_WAIT_MS = Number(process.env.TX_WAIT_MS ?? 30_000);
+const TX_POLL_MS = 1_000;
+const LOW_BALANCE = parseEther("0.003"); // about five days of pokes
+const MIN_DEBT = parseEther("0.0001"); // leftovers of a partial repayment: the reward does not cover gas
+const SLIPPAGE_BPS = 200n;
 
 const env = process.env;
 const once = process.argv.includes("--once");
 const dryRun = env.DRY_RUN === "1" || env.DRY_RUN === "true";
-const intervalSec = Number(env.POKE_INTERVAL_SEC ?? 240);
-const rpcUrl = env.INK_RPC_URL ?? "https://rpc-gel.inkonchain.com";
+const checkSec = positive("CHECK_INTERVAL_SEC", 30);
+const pokeSec = positive("POKE_INTERVAL_SEC", 60);
+const maxFee = parseUnits(String(positive("MAX_FEE_GWEI", 1)), "gwei");
+const rpcUrls = (env.INK_RPC_URL || DEFAULT_RPCS).split(",").map((u) => u.trim()).filter(Boolean);
 
 function fail(msg) {
   console.error(`[keeper] ${msg}`);
   process.exit(1);
+}
+
+function positive(name, fallback) {
+  const n = Number(env[name] ?? fallback);
+  if (!(n > 0)) fail(`${name} must be a positive number`);
+  return n;
 }
 
 function requireAddress(name) {
@@ -47,26 +77,13 @@ function requireAddress(name) {
   return getAddress(v);
 }
 
-function loadBorrowers() {
-  const raw = [];
-  if (env.BORROWERS) raw.push(...env.BORROWERS.split(","));
-  if (env.BORROWERS_FILE) {
-    for (const line of readFileSync(env.BORROWERS_FILE, "utf8").split("\n")) raw.push(line.split("#")[0]);
-  }
-  const out = new Set();
-  for (const r of raw.map((s) => s.trim()).filter(Boolean)) {
-    if (!isAddress(r)) fail(`not an address in borrower list: ${r}`);
-    out.add(getAddress(r));
-  }
-  return [...out];
-}
-
-// Every log line passes through scrub(), which removes the key (with or without 0x, any case) in case an
-// error ever echoes it. The key itself is never passed to a log call.
+// Every log line passes through scrub(), which removes RPC URLs (they may hold an API key) and the key (with
+// or without 0x, any case) in case an error ever echoes it. The key itself is never passed to a log call.
 const secret = env.KEEPER_PRIVATE_KEY?.trim();
 const secretHex = secret?.replace(/^0x/i, "").toLowerCase();
 function scrub(text) {
   let s = String(text);
+  for (const url of rpcUrls) s = s.replaceAll(url, "[rpc]");
   if (secretHex && secretHex.length >= 32) {
     let i;
     while ((i = s.toLowerCase().indexOf(secretHex)) !== -1) s = s.slice(0, i) + "[redacted]" + s.slice(i + secretHex.length);
@@ -77,14 +94,40 @@ function log(...args) {
   console.log(new Date().toISOString(), ...args.map(scrub));
 }
 function logError(prefix, err) {
-  const msg = err?.shortMessage ?? err?.reason ?? err?.message ?? err;
-  console.error(new Date().toISOString(), prefix, scrub(msg));
+  const msg = err?.revert?.name ?? err?.shortMessage ?? err?.reason ?? err?.message ?? err;
+  console.error(new Date().toISOString(), "ERROR", prefix, scrub(msg));
+}
+const fmt = (wei) => Number(formatEther(wei)).toFixed(6);
+
+/** One provider over all RPC URLs: each request goes to the first URL that answers. */
+function connect() {
+  const fetchUrl = FetchRequest.createGetUrlFunc();
+  const request = new FetchRequest(rpcUrls[0]);
+  request.timeout = RPC_TIMEOUT_MS;
+  request.getUrlFunc = async (original, signal) => {
+    for (const [i, url] of rpcUrls.entries()) {
+      const isLast = i === rpcUrls.length - 1;
+      try {
+        const attempt = original.clone();
+        attempt.url = url;
+        const response = await fetchUrl(attempt, signal);
+        if (isLast || (response.statusCode < 500 && response.statusCode !== 429)) return response;
+      } catch (err) {
+        if (isLast) throw err;
+      }
+    }
+  };
+  const network = Network.from(CHAIN_ID);
+  return new JsonRpcProvider(request, network, { staticNetwork: network });
 }
 
-const provider = new JsonRpcProvider(rpcUrl);
+const provider = connect();
 const oracleAddr = requireAddress("ORACLE_ADDRESS");
 const vaultAddr = env.VAULT_ADDRESS ? requireAddress("VAULT_ADDRESS") : null;
-const borrowers = loadBorrowers();
+const startBlock = Number(env.START_BLOCK);
+if (vaultAddr && !(Number.isInteger(startBlock) && startBlock > 0)) {
+  fail("START_BLOCK must be the block the vault was deployed in");
+}
 
 let signer = null;
 if (!dryRun) {
@@ -95,11 +138,129 @@ if (!dryRun) {
     fail("KEEPER_PRIVATE_KEY is not a valid private key"); // never print the value
   }
 }
-
 const oracle = new Contract(oracleAddr, ORACLE_ABI, signer ?? provider);
-const vault = vaultAddr ? new Contract(vaultAddr, VAULT_ABI, provider) : null;
+const vault = vaultAddr ? new Contract(vaultAddr, VAULT_ABI, signer ?? provider) : null;
 
-const fmt = (wei) => Number(formatEther(wei)).toFixed(6);
+// ---- Borrower discovery ----
+
+// Progress is saved so a restart does not scan the chain from the vault's deployment again.
+const stateFile = env.STATE_FILE ?? "keeper-state.json";
+let scannedTo = startBlock - 1;
+const borrowers = new Set();
+if (vault) {
+  try {
+    const saved = JSON.parse(readFileSync(stateFile, "utf8"));
+    if (saved.vault === vaultAddr && saved.startBlock === startBlock) {
+      // Validate everything before using any of it, so a damaged file means a full scan.
+      const known = saved.borrowers.map((b) => getAddress(b));
+      if (!Number.isInteger(saved.scannedTo)) throw new Error("scannedTo is not a number");
+      scannedTo = saved.scannedTo;
+      for (const b of known) borrowers.add(b);
+    }
+  } catch (err) {
+    if (err.code !== "ENOENT") logError(`ignoring ${stateFile}, scanning again:`, err);
+  }
+}
+
+function saveState() {
+  const data = JSON.stringify({ vault: vaultAddr, startBlock, scannedTo, borrowers: [...borrowers] });
+  writeFileSync(`${stateFile}.tmp`, data);
+  renameSync(`${stateFile}.tmp`, stateFile);
+}
+
+async function discoverBorrowers() {
+  const head = await provider.getBlockNumber();
+  let from = Math.max(startBlock, scannedTo + 1 - REORG_OVERLAP);
+  while (from <= head) {
+    const to = Math.min(from + LOG_CHUNK - 1, head);
+    for (const event of await vault.queryFilter("Borrowed", from, to)) {
+      const who = getAddress(event.args.borrower);
+      if (!borrowers.has(who)) log(`new borrower ${who}`);
+      borrowers.add(who);
+    }
+    scannedTo = to;
+    from = to + 1;
+  }
+  saveState();
+}
+
+// ---- Transactions ----
+
+let lastSent = null; // nonce and fees of the newest broadcast, to outbid it if it gets stuck
+
+/**
+ * Fees for `nonce`: the market price, and at least 25% above anything we already sent with that nonce. Never above
+ * MAX_FEE_GWEI, so a broken or hostile RPC cannot make the keeper burn its balance.
+ */
+async function feesFor(nonce) {
+  const market = await provider.getFeeData();
+  let maxFeePerGas = market.maxFeePerGas ?? market.gasPrice;
+  let maxPriorityFeePerGas = market.maxPriorityFeePerGas ?? 0n;
+  if (lastSent?.nonce === nonce) {
+    const outbid = (fee) => (fee * 125n) / 100n + 1n;
+    const max = (a, b) => (a > b ? a : b);
+    maxFeePerGas = max(maxFeePerGas, outbid(lastSent.maxFeePerGas));
+    maxPriorityFeePerGas = max(maxPriorityFeePerGas, outbid(lastSent.maxPriorityFeePerGas));
+  }
+  if (maxFeePerGas > maxFee) {
+    log(`WARNING: the fee is limited to MAX_FEE_GWEI (${formatUnits(maxFee, "gwei")}), the RPC asked for more`);
+    maxFeePerGas = maxFee;
+  }
+  if (maxPriorityFeePerGas > maxFeePerGas) maxPriorityFeePerGas = maxFeePerGas;
+  return { maxFeePerGas, maxPriorityFeePerGas };
+}
+
+/** Polls for the receipt of any of `hashes`. A failed read is retried, not thrown. */
+async function waitForAny(hashes) {
+  const deadline = Date.now() + TX_WAIT_MS;
+  let readError;
+  while (Date.now() < deadline) {
+    try {
+      for (const hash of hashes) {
+        const receipt = await provider.getTransactionReceipt(hash);
+        if (receipt) return receipt;
+      }
+    } catch (err) {
+      readError = err;
+    }
+    await sleep(TX_POLL_MS);
+  }
+  if (readError) logError("receipt read failed:", readError);
+  return null;
+}
+
+/**
+ * Sends one transaction and waits for it. It always uses the next unmined nonce, so a stuck transaction is
+ * replaced with a higher fee instead of blocking everything after it.
+ */
+async function send(name, contract, method, args) {
+  await contract[method].staticCall(...args); // surface reverts before paying gas
+  const call = await contract[method].populateTransaction(...args);
+  const gasLimit = ((await contract[method].estimateGas(...args)) * 3n) / 2n; // costs vary between blocks
+  const nonce = await provider.getTransactionCount(signer.address, "latest");
+  const hashes = [];
+  for (let i = 0; i < TX_ATTEMPTS; i++) {
+    const fees = await feesFor(nonce);
+    const signed = await signer.signTransaction({ ...call, from: undefined, type: 2, chainId: CHAIN_ID, nonce, gasLimit, ...fees });
+    const { hash } = Transaction.from(signed);
+    hashes.push(hash);
+    lastSent = { nonce, ...fees };
+    try {
+      await provider.send("eth_sendRawTransaction", [signed]);
+      log(`${name} sent ${hash}`);
+    } catch (err) {
+      // It may have reached the network anyway, so still look for its receipt.
+      logError(`${name} broadcast:`, err);
+    }
+    const receipt = await waitForAny(hashes);
+    if (receipt) {
+      if (receipt.status !== 1) throw new Error(`reverted in block ${receipt.blockNumber}`);
+      log(`${name} mined in block ${receipt.blockNumber}`);
+      return;
+    }
+  }
+  throw new Error(`not mined after ${TX_ATTEMPTS} attempts`);
+}
 
 async function pokeIfDue() {
   const [last, minInterval, block] = await Promise.all([
@@ -107,71 +268,110 @@ async function pokeIfDue() {
     oracle.MIN_INTERVAL(),
     provider.getBlock("latest"),
   ]);
-  const age = BigInt(block.timestamp) - last;
-  if (age < minInterval) {
-    log(`poke skipped: last observation ${age}s old (< ${minInterval}s)`);
-    return;
+  const age = Number(BigInt(block.timestamp) - last);
+  if (age < Math.max(pokeSec, Number(minInterval))) return;
+  if (dryRun) log(`DRY_RUN: would poke (last observation ${age}s old)`);
+  else await send("poke", oracle, "poke", []);
+}
+
+async function liquidate(borrower) {
+  const collateral = await vault.collateralOf(borrower);
+  const liquidator = new Contract(await vault.liquidator(), LIQUIDATOR_ABI, provider);
+  const quote = await liquidator.quoteSell(collateral);
+  const minOut = (quote * (10_000n - SLIPPAGE_BPS)) / 10_000n;
+  log(`LIQUIDATABLE ${borrower} collateral=${fmt(collateral)} WIRED quote=${fmt(quote)} ETH`);
+  if (dryRun) log(`DRY_RUN: would liquidate ${borrower}`);
+  else await send(`liquidation of ${borrower}`, vault, "liquidate", [borrower, minOut]);
+}
+
+/** Runs `read` for every item in small batches. Failed reads are logged and left out. */
+async function readEach(items, label, read) {
+  const found = [];
+  let failures = 0;
+  let firstError;
+  for (let i = 0; i < items.length; i += READ_CHUNK) {
+    const chunk = items.slice(i, i + READ_CHUNK);
+    const results = await Promise.allSettled(chunk.map(read));
+    results.forEach((r, j) => {
+      if (r.status === "fulfilled") found.push([chunk[j], r.value]);
+      else {
+        failures++;
+        firstError ??= r.reason;
+      }
+    });
   }
-  if (dryRun) {
-    log(`DRY_RUN: would poke (last observation ${age}s old)`);
-    return;
+  if (failures) logError(`${label} failed for ${failures} of ${items.length}:`, firstError);
+  return found;
+}
+
+async function liquidateAll() {
+  if (borrowers.size === 0) return;
+  const pool = new Contract(await vault.pool(), POOL_ABI, provider);
+  const [, ready] = await oracle.liquidationPrice();
+  // Right after deployment, or after a gap in the pokes, the contract refuses liquidations for 30 minutes.
+  if (!ready) throw new Error("the oracle has no 30 minutes of unbroken history yet, nothing can be liquidated");
+
+  const debts = await readEach([...borrowers], "debt read", (b) => pool.debtOf(b));
+  const open = debts.filter(([, debt]) => debt >= MIN_DEBT).sort(([, a], [, b]) => (a < b ? 1 : a > b ? -1 : 0));
+  const flags = await readEach(open.map(([b]) => b), "liquidation check", (b) => vault.isLiquidatable(b));
+  // Largest debt first, one at a time: each sale moves the price the next one is quoted at.
+  for (const [borrower] of flags.filter(([, yes]) => yes)) {
+    await attempt(`liquidation of ${borrower} failed:`, () => liquidate(borrower));
   }
-  await oracle.poke.staticCall(); // surface reverts before paying gas
-  const tx = await oracle.poke();
-  log(`poke sent ${tx.hash}`);
-  const rcpt = await tx.wait();
-  log(`poke mined in block ${rcpt.blockNumber}, status ${rcpt.status}`);
 }
 
 async function report() {
-  const [[price, safe], spot, twap] = await Promise.all([oracle.price(), oracle.spotPrice(), oracle.twapPrice()]);
-  log(`oracle price ${fmt(price)} ETH/WIRED safe=${safe} spot=${fmt(spot)} twap=${fmt(twap)}`);
-  if (!vault || borrowers.length === 0) return;
+  const [[price, safe], [liqPrice, ready]] = await Promise.all([oracle.price(), oracle.liquidationPrice()]);
+  log(
+    `price=${fmt(price)} safe=${safe} liquidationPrice=${fmt(liqPrice)} ready=${ready} borrowers=${borrowers.size}`,
+  );
+  if (!signer) return;
+  const balance = await provider.getBalance(signer.address);
+  if (balance < LOW_BALANCE) throw new Error(`keeper balance is ${fmt(balance)} ETH, top it up`);
+}
 
-  const liqLtv = await vault.liquidationLtvBps();
-  const rows = [];
-  for (const b of borrowers) {
-    try {
-      const [liquidatable, ltv, coll, value] = await Promise.all([
-        vault.isLiquidatable(b),
-        vault.ltvOf(b),
-        vault.collateralOf(b),
-        vault.collateralValue(b),
-      ]);
-      rows.push({ b, liquidatable, ltv, coll, value });
-    } catch (err) {
-      logError(`read failed for ${b}:`, err);
-    }
-  }
-  const liquidatable = rows.filter((r) => r.liquidatable);
-  const ltvStr = (ltv) => (ltv === (1n << 256n) - 1n ? "inf" : `${(Number(ltv) / 100).toFixed(2)}%`);
-  log(`positions: ${rows.length} checked, ${liquidatable.length} liquidatable (threshold ${Number(liqLtv) / 100}%)`);
-  for (const r of rows.sort((x, y) => (y.ltv > x.ltv ? 1 : y.ltv < x.ltv ? -1 : 0))) {
-    log(
-      `${r.liquidatable ? "LIQUIDATABLE" : "ok          "} ${r.b} ltv=${ltvStr(r.ltv)} ` +
-        `collateral=${fmt(r.coll)} WIRED value=${fmt(r.value)} ETH`,
-    );
+/** Optional dead man's switch: a monitor that alerts when these requests stop. */
+async function heartbeat() {
+  const response = await fetch(env.HEARTBEAT_URL, { signal: AbortSignal.timeout(RPC_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+}
+
+// ---- Loop ----
+
+/** A failing step is logged and never stops the others or the loop. */
+async function attempt(label, step) {
+  try {
+    await step();
+    return true;
+  } catch (err) {
+    logError(label, err);
+    return false;
   }
 }
 
 async function round() {
-  try {
-    await pokeIfDue();
-  } catch (err) {
-    logError("poke failed:", err);
+  const results = [await attempt("poke failed:", pokeIfDue)];
+  if (vault) {
+    results.push(await attempt("borrower scan failed:", discoverBorrowers));
+    results.push(await attempt("liquidation check failed:", liquidateAll));
   }
-  try {
-    await report();
-  } catch (err) {
-    logError("report failed:", err);
-  }
+  results.push(await attempt("report failed:", report));
+  const ok = results.every(Boolean);
+  if (ok && env.HEARTBEAT_URL) await attempt("heartbeat failed:", heartbeat);
+  return ok;
 }
 
+// A stray rejection inside a library must not stop the keeper.
+process.on("unhandledRejection", (err) => logError("background:", err));
+
 log(
-  `keeper start: oracle=${oracleAddr} vault=${vaultAddr ?? "-"} borrowers=${borrowers.length} ` +
-    `interval=${intervalSec}s dryRun=${dryRun} signer=${signer ? await signer.getAddress() : "-"}`,
+  `keeper start: oracle=${oracleAddr} vault=${vaultAddr ?? "-"} check=${checkSec}s poke=${pokeSec}s ` +
+    `dryRun=${dryRun} signer=${signer?.address ?? "-"}`,
 );
-await round();
-if (!once) {
-  setInterval(round, intervalSec * 1000);
+if (once) {
+  process.exit((await round()) ? 0 : 1);
+}
+for (;;) {
+  await round();
+  await sleep(checkSec * 1000);
 }

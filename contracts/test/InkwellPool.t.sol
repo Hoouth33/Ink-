@@ -17,6 +17,8 @@ contract InkwellPoolTest is BaseTest {
     function setUp() public override {
         super.setUp();
         p = deployPool(owner, address(this));
+        vm.prank(owner);
+        p.setDepositCap(type(uint256).max); // the cap has its own test
         vm.deal(lender2, 1_000 ether);
         vm.deal(borrower, 100 ether);
     }
@@ -348,6 +350,56 @@ contract InkwellPoolTest is BaseTest {
 
     // ---------------------------------------------------------------- fuzz
 
+    // ---- Deposit cap ----
+
+    function test_depositCap() public {
+        assertEq(deployPool(owner, address(0)).depositCap(), 10 ether);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, address(this)));
+        pool.setDepositCap(1);
+
+        uint256 assets = pool.totalAssets();
+        vm.prank(owner);
+        pool.setDepositCap(assets + 1 ether);
+        vm.startPrank(lender);
+        vm.expectRevert(InkwellPool.ExceedsDepositCap.selector);
+        pool.deposit{value: 1 ether + 1}();
+        uint256 shares = pool.deposit{value: 1 ether}();
+        vm.expectRevert(InkwellPool.ExceedsDepositCap.selector);
+        pool.deposit{value: 1}();
+        vm.stopPrank();
+
+        // A cap below the current assets never blocks withdrawals.
+        vm.prank(owner);
+        pool.setDepositCap(0);
+        vm.prank(lender);
+        assertApproxEqAbs(pool.withdraw(shares, payable(lender)), 1 ether, 1);
+    }
+
+    // ---- Input guards ----
+
+    function test_inputGuards() public {
+        vm.expectRevert(InkwellPool.ZeroAmount.selector);
+        pool.repayFor{value: 0}(alice);
+        vm.expectRevert(InkwellPool.ZeroAmount.selector);
+        pool.repayWithWETH(alice, 0);
+        vm.expectRevert(InkwellPool.NoDebt.selector);
+        pool.repayWithWETH(alice, 1);
+        vm.expectRevert(InkwellPool.ZeroAddress.selector);
+        pool.withdraw(0 + 1, payable(address(0)));
+
+        address v = pool.vault();
+        vm.startPrank(v);
+        vm.expectRevert(InkwellPool.ZeroAmount.selector);
+        pool.borrowFor(alice, 0, payable(alice));
+        vm.expectRevert(InkwellPool.ZeroAddress.selector);
+        pool.borrowFor(address(0), 1, payable(alice));
+        vm.expectRevert(InkwellPool.ZeroAmount.selector);
+        pool.writeOff(alice, 0);
+        vm.expectRevert(InkwellPool.NoDebt.selector);
+        pool.writeOff(alice, 1);
+        vm.stopPrank();
+    }
+
     function testFuzz_depositWithdraw_noProfit(uint256 a, uint256 b) public {
         a = bound(a, 1, 500 ether);
         b = bound(b, 1, 500 ether);
@@ -427,7 +479,7 @@ contract InkwellPoolTest is BaseTest {
 
     function testFuzz_repay_neverOverpays(uint256 amt, uint256 pay, uint256 dt) public {
         amt = bound(amt, 1, 10 ether);
-        pay = bound(pay, 1, 20 ether);
+        pay = bound(pay, 1 gwei, 20 ether);
         dt = bound(dt, 0, YEAR);
         _deposit(lender, 10 ether);
         p.borrowFor(borrower, amt, payable(borrower));

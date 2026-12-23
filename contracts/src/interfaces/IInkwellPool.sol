@@ -15,7 +15,7 @@ interface IInkwellPool {
 
     // ---- Lenders ----
 
-    /// @notice Deposit native ETH, receive pool shares.
+    /// @notice Deposit native ETH, receive pool shares. Reverts if totalAssets would exceed depositCap.
     function deposit() external payable returns (uint256 shares);
 
     /// @notice Burn shares and receive native ETH. MUST stay possible while the vault is paused,
@@ -43,6 +43,9 @@ interface IInkwellPool {
     function writeOff(address borrower, uint256 amount) external;
 
     // ---- Views ----
+
+    /// @notice Most ETH the pool accepts in total, interest included. Withdrawals are never capped.
+    function depositCap() external view returns (uint256); // default 10 ether
 
     /// @notice Current debt including interest accrued up to now.
     function debtOf(address borrower) external view returns (uint256);

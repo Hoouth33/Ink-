@@ -32,11 +32,30 @@ contract EndToEndTest is RiskForkBase {
         DeployAll.Deployed memory d = script.deployAll(address(script), SAFE, wl);
         (pool, vault, oracle, liquidator) = (d.pool, d.vault, d.oracle, d.liquidator);
 
+        // Nothing works until the Safe takes over and opens it.
+        assertEq(pool.depositCap(), 0);
+        assertTrue(vault.borrowPaused());
+        assertTrue(vault.collateralPaused());
+        vm.startPrank(HOLDER);
+        WIRED.approve(address(vault), 1e18);
+        vm.expectRevert(InkwellVault.CollateralPaused.selector);
+        vault.depositCollateral(1e18);
+        vm.expectRevert(InkwellVault.BorrowPaused.selector);
+        vault.borrow(0.1 ether);
+        vm.stopPrank();
+        vm.deal(LENDER, 1 ether);
+        vm.prank(LENDER);
+        vm.expectRevert(InkwellPool.ExceedsDepositCap.selector);
+        pool.deposit{value: 1 ether}();
+
         vm.startPrank(SAFE);
         pool.acceptOwnership();
         vault.acceptOwnership();
         oracle.acceptOwnership();
         liquidator.acceptOwnership();
+        pool.setDepositCap(10 ether);
+        vault.setCollateralPaused(false);
+        vault.setBorrowPaused(false);
         vm.stopPrank();
 
         vm.deal(LENDER, 20 ether);
@@ -184,7 +203,9 @@ contract EndToEndTest is RiskForkBase {
         _pushDown(8e18);
         console2.log("spot drop (bps)", _bpsDiff(_grossSpot(), spotBefore));
         _warmOracle(5);
-        assertTrue(vault.isLiquidatable(HOLDER), "should be liquidatable after crash");
+        assertFalse(vault.isLiquidatable(HOLDER), "a 5 minute dip is not enough");
+        _warmOracle(31);
+        assertTrue(vault.isLiquidatable(HOLDER), "liquidatable once the TWAP confirms the crash");
 
         // Borrowing is frozen while the oracle is unsafe, but liquidation runs.
         uint256 quote = liquidator.quoteSell(3e18);

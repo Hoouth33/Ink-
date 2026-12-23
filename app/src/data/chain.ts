@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from 'react'
-import type { Hash } from 'viem'
+import { useCallback, useMemo, useRef } from 'react'
+import { isAddressEqual, type Abi, type Address, type Hash } from 'viem'
 import { useAccount, useBalance, useReadContracts, useWriteContract } from 'wagmi'
-import { readContract, waitForTransactionReceipt } from 'wagmi/actions'
+import { getPublicClient, readContract, simulateContract } from 'wagmi/actions'
 import { oracleAbi } from '../abi/oracle'
 import { poolAbi } from '../abi/pool'
 import { vaultAbi } from '../abi/vault'
@@ -9,7 +9,7 @@ import { chimeraTokenAbi } from '../abi/chimeraToken'
 import { CONTRACTS } from '../config/addresses'
 import { ink } from '../config/chain'
 import { wagmiConfig } from '../config/wagmi'
-import type { Protocol, ProtocolActions, Snapshot } from './types'
+import type { AccountStatus, Protocol, ProtocolActions, Snapshot, UserState } from './types'
 
 /** The token interface has no `allowance`; this is the standard ERC20 view. */
 const allowanceAbi = [
@@ -27,7 +27,19 @@ const allowanceAbi = [
 
 const REFETCH_MS = 15_000
 
+const TX_TIMEOUT_MS = 120_000
+
 type Result = { status: 'success'; result: unknown } | { status: 'failure'; error: Error }
+type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; value?: bigint }
+
+const allOk = (results: Result[]) => results.every((r) => r.status === 'success')
+
+/** The newest defined value for `key`, so one failed refresh does not blank the screen. */
+function useLastGood<T>(value: T | undefined, key: string): T | undefined {
+  const last = useRef<{ key: string; value: T }>(undefined)
+  if (value !== undefined) last.current = { key, value }
+  return last.current?.key === key ? last.current.value : undefined
+}
 
 /** On-chain data layer. Only mounted when all contract addresses are configured. */
 export function useChainProtocol(): Protocol {
@@ -59,6 +71,11 @@ export function useChainProtocol(): Protocol {
       { ...oracle, functionName: 'twapPrice' },
       { ...oracle, functionName: 'lastObservation' },
       { ...oracle, functionName: 'maxStaleness' },
+      { ...pool, functionName: 'depositCap' },
+      { ...oracle, functionName: 'liquidationPrice' },
+      { ...vault, functionName: 'oracle' },
+      { ...vault, functionName: 'pool' },
+      { ...vault, functionName: 'collateralPaused' },
     ],
     query: { refetchInterval: REFETCH_MS },
   })
@@ -92,25 +109,19 @@ export function useChainProtocol(): Protocol {
 
   const eth = useBalance({ address, chainId: ink.id, query: { enabled: !!address, refetchInterval: REFETCH_MS } })
 
-  const { snapshot, error } = useMemo(() => {
+  const freshGlobal = useMemo(() => {
     const g = global.data as Result[] | undefined
-    if (!g) return { snapshot: undefined, error: global.error ? global.error.message : undefined }
-    const failed = g.findIndex((r) => r.status === 'failure')
     // spotPrice/twapPrice (14, 15) are informative only; everything else is required.
-    const required = g.filter((_, i) => i !== 14 && i !== 15)
-    if (required.some((r) => r.status === 'failure'))
-      return {
-        snapshot: undefined,
-        error: `Could not read the Inkwell contracts (call #${failed}). Check the configured addresses.`,
-      }
-    const v = (i: number) => (g[i].status === 'success' ? (g[i] as { result: unknown }).result : undefined)
-    const big = (i: number) => (v(i) as bigint | undefined) ?? 0n
-    const [price, safe] = v(13) as readonly [bigint, boolean]
-    const snap: Snapshot = {
+    if (!g || !allOk(g.filter((_, i) => i !== 14 && i !== 15))) return undefined
+    const v = <T,>(i: number) => (g[i].status === 'success' ? (g[i].result as T) : undefined)
+    const big = (i: number) => v<bigint>(i)!
+    const [price, safe] = v<readonly [bigint, boolean]>(13)!
+    const state: Omit<Snapshot, 'user'> = {
       pool: {
         cash: big(0),
         totalDebt: big(1),
         totalAssets: big(2),
+        depositCap: big(18),
         utilization: big(3),
         supplyRatePerSecond: big(4),
         borrowRatePerSecond: big(5),
@@ -121,40 +132,69 @@ export function useChainProtocol(): Protocol {
         liquidationRewardBps: big(8),
         globalDebtCap: big(9),
         walletDebtCap: big(10),
-        whitelistEnabled: v(11) as boolean,
-        borrowPaused: v(12) as boolean,
+        whitelistEnabled: v<boolean>(11)!,
+        borrowPaused: v<boolean>(12)!,
+        collateralPaused: v<boolean>(22)!,
       },
       oracle: {
         price,
         safe,
-        spot: (v(14) as bigint | undefined) ?? price,
-        twap: (v(15) as bigint | undefined) ?? price,
+        spot: v<bigint>(14) ?? price,
+        twap: v<bigint>(15) ?? price,
         lastObservation: big(16),
         maxStaleness: big(17),
+        liquidationPrice: v<readonly [bigint, boolean]>(19)![0],
       },
     }
-    const u = user.data as Result[] | undefined
-    if (address && u && !u.some((r) => r.status === 'failure')) {
-      const uv = (i: number) => (u[i] as { result: unknown }).result
-      const s = supplied.data?.[0] as Result | undefined
-      snap.user = {
-        address,
-        ethBalance: eth.data?.value ?? 0n,
-        shares: uv(0) as bigint,
-        supplied: s?.status === 'success' ? (s.result as bigint) : 0n,
-        wiredBalance: uv(1) as bigint,
-        wiredAllowance: uv(2) as bigint,
-        collateral: uv(3) as bigint,
-        collateralValue: uv(4) as bigint,
-        debt: uv(5) as bigint,
-        ltvBps: uv(6) as bigint,
-        maxBorrow: uv(7) as bigint,
-        isWhitelisted: uv(8) as boolean,
-        isLiquidatable: uv(9) as boolean,
-      }
+    return {
+      state,
+      oracleMatches: isAddressEqual(v<Address>(20)!, c.oracle),
+      poolMatches: isAddressEqual(v<Address>(21)!, c.pool),
     }
-    return { snapshot: snap, error: undefined }
-  }, [global.data, global.error, user.data, supplied.data, eth.data, address])
+  }, [global.data, c.oracle, c.pool])
+
+  const freshUser = useMemo((): UserState | undefined => {
+    const u = user.data as Result[] | undefined
+    const s = supplied.data?.[0] as Result | undefined
+    // Wait for every read: a missing balance must never be shown as zero.
+    if (!address || !u || !allOk(u) || s?.status !== 'success' || !eth.data) return undefined
+    const v = <T,>(i: number) => (u[i] as { result: unknown }).result as T
+    return {
+      address,
+      ethBalance: eth.data.value,
+      shares: v(0),
+      supplied: s.result as bigint,
+      wiredBalance: v(1),
+      wiredAllowance: v(2),
+      collateral: v(3),
+      collateralValue: v(4),
+      debt: v(5),
+      ltvBps: v(6),
+      maxBorrow: v(7),
+      isWhitelisted: v(8),
+      isLiquidatable: v(9),
+    }
+  }, [address, user.data, supplied.data, eth.data])
+
+  const goodGlobal = useLastGood(freshGlobal, 'global')
+  const goodUser = useLastGood(freshUser, address ?? '')
+  const snapshot = useMemo<Snapshot | undefined>(
+    () => goodGlobal && { ...goodGlobal.state, user: address ? goodUser : undefined },
+    [goodGlobal, goodUser, address],
+  )
+
+  const globalFailed = global.isError || (!!global.data && !freshGlobal)
+  const userFailed =
+    !!address &&
+    (user.isError || supplied.isError || eth.isError || [user.data, supplied.data].some((d) => d && !allOk(d as Result[])))
+  const account: AccountStatus = !address ? 'disconnected' : goodUser ? 'ready' : userFailed ? 'error' : 'loading'
+  let error: string | undefined
+  const poolMatches = goodGlobal?.poolMatches ?? false
+  const oracleMatches = goodGlobal?.oracleMatches ?? false
+  if (goodGlobal && !(poolMatches && oracleMatches))
+    error = `This site is out of date with the contracts. ${poolMatches ? 'Only repaying is possible' : 'Nothing can be sent'} until it is updated.`
+  else if (!goodGlobal && globalFailed)
+    error = 'Could not reach the Inkwell contracts on Ink. Retrying every few seconds.'
 
   const refresh = useCallback(() => {
     void global.refetch()
@@ -165,44 +205,69 @@ export function useChainProtocol(): Protocol {
 
   const { writeContractAsync } = useWriteContract()
 
-  const actions: ProtocolActions = useMemo(
-    () => ({
-      deposit: (assets) =>
-        writeContractAsync({ ...pool, functionName: 'deposit', value: assets }),
+  const actions: ProtocolActions = useMemo(() => {
+    /**
+     * Simulates first, so a call that would revert shows its reason and costs nothing. `account` ties the
+     * transaction to the wallet on screen: it fails if the user has switched to another one.
+     */
+    const send = async (call: Call): Promise<Hash> => {
+      if (!address) throw new Error('Connect a wallet first.')
+      // A new oracle does not affect repayments; with another pool even those could go to the wrong place.
+      if (!poolMatches || (!oracleMatches && call.functionName !== 'repayFor'))
+        throw new Error('This site is out of date with the contracts, so nothing was sent.')
+      const full = { ...call, account: address, chainId: ink.id }
+      await simulateContract(wagmiConfig, full)
+      // WIRED transfers mint NFTs whose gas cost changes from block to block; unused gas is not charged.
+      const gas = await getPublicClient(wagmiConfig, { chainId: ink.id }).estimateContractGas(full)
+      return writeContractAsync({ ...full, gas: (gas * 3n) / 2n })
+    }
+    const poolCall = { address: c.pool, abi: poolAbi as Abi }
+    const vaultCall = { address: c.vault, abi: vaultAbi as Abi }
+    return {
+      deposit: (assets) => send({ ...poolCall, functionName: 'deposit', value: assets }),
       withdraw: async (assets, all) => {
         if (!address) throw new Error('Connect a wallet first.')
         const shares = all
           ? await readContract(wagmiConfig, { ...pool, functionName: 'sharesOf', args: [address] })
           : await readContract(wagmiConfig, { ...pool, functionName: 'convertToShares', args: [assets] })
         if (shares === 0n) throw new Error('That amount is too small to withdraw.')
-        return writeContractAsync({ ...pool, functionName: 'withdraw', args: [shares, address] })
+        return send({ ...poolCall, functionName: 'withdraw', args: [shares, address] })
       },
       approveWired: (amount) =>
-        writeContractAsync({
-          address: c.wired,
-          abi: chimeraTokenAbi,
-          chainId: ink.id,
-          functionName: 'approve',
-          args: [c.vault, amount],
-        }),
-      depositCollateral: (amount) =>
-        writeContractAsync({ ...vault, functionName: 'depositCollateral', args: [amount] }),
-      withdrawCollateral: (amount) => {
+        send({ address: c.wired, abi: chimeraTokenAbi as Abi, functionName: 'approve', args: [c.vault, amount] }),
+      depositCollateral: async (amount) => {
         if (!address) throw new Error('Connect a wallet first.')
-        return writeContractAsync({ ...vault, functionName: 'withdrawCollateral', args: [amount, address] })
+        // The RPC node that answers next may not have seen the approval yet.
+        for (let i = 0; i < 5; i++) {
+          const allowed = await readContract(wagmiConfig, {
+            address: c.wired,
+            abi: allowanceAbi,
+            chainId: ink.id,
+            functionName: 'allowance',
+            args: [address, c.vault],
+          })
+          if (allowed >= amount) break
+          await new Promise((done) => setTimeout(done, 1000))
+        }
+        return send({ ...vaultCall, functionName: 'depositCollateral', args: [amount] })
       },
-      borrow: (amount) => writeContractAsync({ ...vault, functionName: 'borrow', args: [amount] }),
-      repay: (value) => {
-        if (!address) throw new Error('Connect a wallet first.')
-        return writeContractAsync({ ...pool, functionName: 'repayFor', args: [address], value })
-      },
-    }),
+      withdrawCollateral: (amount) => send({ ...vaultCall, functionName: 'withdrawCollateral', args: [amount, address] }),
+      borrow: (amount) => send({ ...vaultCall, functionName: 'borrow', args: [amount] }),
+      repay: (value) => send({ ...poolCall, functionName: 'repayFor', args: [address], value }),
+      poke: () => send({ address: c.oracle, abi: oracleAbi as Abi, functionName: 'poke' }),
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [writeContractAsync, address, c.pool, c.vault, c.oracle, c.wired],
-  )
+  }, [writeContractAsync, address, poolMatches, oracleMatches, c.pool, c.vault, c.oracle, c.wired])
 
   const wait = useCallback(async (hash: Hash) => {
-    const receipt = await waitForTransactionReceipt(wagmiConfig, { hash, chainId: ink.id })
+    let replaced = false
+    const receipt = await getPublicClient(wagmiConfig, { chainId: ink.id }).waitForTransactionReceipt({
+      hash,
+      timeout: TX_TIMEOUT_MS,
+      // "repriced" is the same transaction with a higher fee; anything else means ours never ran.
+      onReplaced: ({ reason }) => (replaced = reason !== 'repriced'),
+    })
+    if (replaced) throw new Error('The transaction was cancelled or replaced in your wallet.')
     if (receipt.status !== 'success') throw new Error('The transaction was mined but reverted.')
   }, [])
 
@@ -211,6 +276,8 @@ export function useChainProtocol(): Protocol {
     snapshot,
     loading: global.isLoading,
     error,
+    stale: !!goodGlobal && (globalFailed || (!!goodUser && userFailed)),
+    account,
     wrongChain,
     actions,
     wait,

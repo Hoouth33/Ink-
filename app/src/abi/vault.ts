@@ -35,6 +35,32 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_MIN_SALE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_DEBT",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "SURPLUS_ETH_GAS",
     "inputs": [],
     "outputs": [
@@ -133,6 +159,19 @@ export const vaultAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "collateralPaused",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "stateMutability": "view"
@@ -358,6 +397,19 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "minSaleBps",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "oracle",
     "inputs": [],
     "outputs": [
@@ -443,6 +495,19 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "setCollateralPaused",
+    "inputs": [
+      {
+        "name": "paused",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setGlobalDebtCap",
     "inputs": [
       {
@@ -491,6 +556,19 @@ export const vaultAbi = [
       },
       {
         "name": "liquidationLtv",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setMinSaleBps",
+    "inputs": [
+      {
+        "name": "bps",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -696,6 +774,19 @@ export const vaultAbi = [
   },
   {
     "type": "event",
+    "name": "CollateralPausedSet",
+    "inputs": [
+      {
+        "name": "paused",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "CollateralWithdrawn",
     "inputs": [
       {
@@ -832,6 +923,19 @@ export const vaultAbi = [
       },
       {
         "name": "liquidationLtvBps",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MinSaleSet",
+    "inputs": [
+      {
+        "name": "minSaleBps",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -1000,6 +1104,16 @@ export const vaultAbi = [
   {
     "type": "error",
     "name": "BorrowPaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CollateralPaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DebtTooSmall",
     "inputs": []
   },
   {

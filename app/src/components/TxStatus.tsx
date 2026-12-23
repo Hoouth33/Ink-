@@ -35,12 +35,12 @@ export function TxStatus({ state, onClose }: { state: TxState; onClose: () => vo
       )}
       {state.status === 'success' && (
         <>
-          ✓ {state.label} confirmed.{link}
+          ✓ {state.label}: done.{link}
         </>
       )}
       {state.status === 'error' && (
         <>
-          ✕ {state.label} failed: {state.message}
+          ✕ {state.label} did not go through. {state.message}
           {link}
         </>
       )}
