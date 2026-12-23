@@ -39,6 +39,19 @@ export const oracleAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_LIQUIDATION_FEE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_STALENESS",
     "inputs": [],
     "outputs": [
@@ -207,6 +220,19 @@ export const oracleAbi = [
   },
   {
     "type": "function",
+    "name": "minLiquidity",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "observation",
     "inputs": [
       {
@@ -333,6 +359,19 @@ export const oracleAbi = [
   },
   {
     "type": "function",
+    "name": "setMinLiquidity",
+    "inputs": [
+      {
+        "name": "liquidity",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setTwapWindow",
     "inputs": [
       {
@@ -410,6 +449,19 @@ export const oracleAbi = [
     "stateMutability": "view"
   },
   {
+    "type": "function",
+    "name": "unbrokenSince",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
     "type": "event",
     "name": "CircuitBreaker",
     "inputs": [
@@ -453,6 +505,19 @@ export const oracleAbi = [
     "inputs": [
       {
         "name": "secondsStale",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MinLiquidityUpdated",
+    "inputs": [
+      {
+        "name": "liquidity",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"

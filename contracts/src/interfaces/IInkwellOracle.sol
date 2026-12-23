@@ -12,12 +12,12 @@ interface IInkwellOracle {
     /// @notice Conservative price for lending: min(spot, twap), net of the hook fee.
     /// @return wethPerUnit price of 1e18 WIRED in wei.
     /// @return safe false when the circuit breaker is tripped (spot and twap diverge by more than the
-    /// allowed deviation) or observations are stale. The vault blocks new borrows and collateral
+    /// allowed deviation), observations are stale, or the pool has too little liquidity. The vault blocks new borrows and collateral
     /// withdrawals when not safe. Never use this price to liquidate: spot can be pushed down at will.
     function price() external view returns (uint256 wethPerUnit, bool safe);
 
-    /// @notice Price for liquidations: max(spot, twap), net of the hook fee. A position is only at risk
-    /// when both agree, so pushing the spot down inside one transaction cannot liquidate anybody.
+    /// @notice Price for liquidations: the twap, net of the hook fee. The live spot plays no part: pushing it down
+    /// inside one transaction cannot liquidate anybody, and pushing it up cannot block a liquidation.
     /// @return wethPerUnit price of 1e18 WIRED in wei.
     /// @return ready false when the TWAP window is not covered or observations are stale. The circuit
     /// breaker does not matter here: a real crash trips it, and liquidations must still run.
@@ -36,5 +36,5 @@ interface IInkwellOracle {
     function lastObservation() external view returns (uint256 timestamp);
     function twapWindow() external view returns (uint256 secondsWindow); // default 30 minutes
     function maxDeviationBps() external view returns (uint256); // default 1500
-    function maxStaleness() external view returns (uint256); // default 1 hour
+    function maxStaleness() external view returns (uint256); // default 10 minutes
 }

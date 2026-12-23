@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const KEY = 'inkwell:nft-warning-ack'
 
@@ -29,9 +29,11 @@ export function NftWarningModal({
   onCancel: () => void
 }) {
   const [checked, setChecked] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  // A native modal dialog keeps the focus inside and closes with Escape.
+  useEffect(() => dialog.current?.showModal(), [])
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="nft-title">
-      <div className="modal">
+    <dialog ref={dialog} className="modal" aria-labelledby="nft-title" onCancel={onCancel}>
         <h2 id="nft-title">Before you deposit WIRED</h2>
         <p>
           WIRED is a Chimera 404 token: every whole token in your wallet is paired with an NFT. Inkwell takes the{' '}
@@ -69,7 +71,6 @@ export function NftWarningModal({
             Continue
           </button>
         </div>
-      </div>
-    </div>
+    </dialog>
   )
 }

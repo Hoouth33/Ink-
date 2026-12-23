@@ -213,8 +213,11 @@ contract InkwellPool is
         if (msg.value == 0) revert ZeroAmount();
         _accrue();
 
+        uint256 scaledBefore = _scaledDebt[borrower];
         repaid = _reduceDebt(borrower, msg.value);
         if (repaid == 0) revert NoDebt();
+        // A few wei can round down to no reduction at all: do not keep them.
+        if (_scaledDebt[borrower] == scaledBefore) revert ZeroAmount();
 
         WETH.deposit{value: repaid}();
         _held += repaid;
@@ -435,8 +438,10 @@ contract InkwellPool is
     // Admin
     // =====================================================================
 
+    /// @notice Only while nobody owes anything: a new vault could not write off or liquidate the old debt.
     function setVault(address vault_) external onlyOwner {
         if (vault_ == address(0)) revert ZeroAddress();
+        if (_totalScaledDebt != 0) revert InvalidParameter();
         vault = vault_;
         emit VaultSet(vault_);
     }

@@ -3,19 +3,25 @@ import { useEffect, useState } from 'react'
 import { Borrow } from './components/Borrow'
 import { DemoControls } from './components/DemoControls'
 import { Lend } from './components/Lend'
+import { Risks } from './components/Risks'
 import { Alert } from './components/Stat'
 import { CONFIG_PROBLEM, CONTRACTS, WIRED } from './config/addresses'
 import { addressUrl } from './config/chain'
 import { useProtocol } from './data/ProtocolProvider'
 
-type Page = 'lend' | 'borrow'
+type Page = 'borrow' | 'lend' | 'risks'
+const PAGES: { id: Page; label: string }[] = [
+  { id: 'borrow', label: 'Borrow' },
+  { id: 'lend', label: 'Lend' },
+  { id: 'risks', label: 'Risks' },
+]
 
 function pageFromHash(): Page {
-  return window.location.hash === '#lend' ? 'lend' : 'borrow'
+  return PAGES.find((p) => window.location.hash === `#${p.id}`)?.id ?? 'borrow'
 }
 
 export default function App() {
-  const { mode, snapshot, loading, error } = useProtocol()
+  const { mode, snapshot, loading, error, stale } = useProtocol()
   const [page, setPage] = useState<Page>(pageFromHash)
 
   useEffect(() => {
@@ -38,9 +44,9 @@ export default function App() {
       </header>
 
       <nav className="tabs" role="tablist">
-        {(['borrow', 'lend'] as Page[]).map((p) => (
-          <a key={p} href={`#${p}`} role="tab" aria-selected={page === p} className={page === p ? 'on' : ''}>
-            {p === 'borrow' ? 'Borrow' : 'Lend'}
+        {PAGES.map((p) => (
+          <a key={p.id} href={`#${p.id}`} role="tab" aria-selected={page === p.id} className={page === p.id ? 'on' : ''}>
+            {p.label}
           </a>
         ))}
       </nav>
@@ -54,11 +60,28 @@ export default function App() {
           </Alert>
         )}
         <Alert kind="warn" title="Unaudited beta">
-          These contracts have not been audited. Only deposit what you can afford to lose.
+          These contracts have not been audited. Only deposit what you can afford to lose.{' '}
+          <a href="#risks">Read the risks</a>.
         </Alert>
-        {error && <Alert kind="err" title="Could not load protocol data">{error}</Alert>}
+        {error && <Alert kind="err" title="Something is wrong">{error}</Alert>}
+        {stale && (
+          <Alert kind="warn" title="Connection problem">
+            The numbers below may be out of date. Retrying every few seconds.
+          </Alert>
+        )}
         {loading && !snapshot && <div className="card loading">Loading protocol data…</div>}
-        {snapshot && (page === 'lend' ? <Lend /> : <Borrow />)}
+        {/* Both forms stay mounted, so changing page never loses a pending transaction. */}
+        {snapshot && (
+          <>
+            <div hidden={page !== 'borrow'}>
+              <Borrow />
+            </div>
+            <div hidden={page !== 'lend'}>
+              <Lend />
+            </div>
+          </>
+        )}
+        {page === 'risks' && <Risks />}
         {mode === 'mock' && <DemoControls />}
       </main>
 

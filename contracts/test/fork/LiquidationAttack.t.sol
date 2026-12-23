@@ -7,6 +7,17 @@ import {RiskForkBase} from "./RiskForkBase.sol";
 import {DeployAll} from "../../script/DeployAll.s.sol";
 import {InkwellVault} from "../../src/InkwellVault.sol";
 import {InkwellLiquidator} from "../../src/InkwellLiquidator.sol";
+import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
+
+interface IHookFees {
+    struct Rates {
+        uint16 nft;
+        uint16 lp;
+        uint16[] custom;
+    }
+
+    function updateFees(bytes32 id, Rates calldata rates) external;
+}
 
 /// @notice Regression tests for the 2026-12 review finding: pushing the spot down, liquidating healthy
 /// borrowers in the same transaction and buying back cheaper used to be profitable.
@@ -26,6 +37,13 @@ contract LiquidationAttackTest is RiskForkBase {
         }
         DeployAll script = new DeployAll();
         d = script.deployAll(address(script), SAFE, victims);
+
+        vm.startPrank(SAFE);
+        d.pool.acceptOwnership();
+        d.vault.acceptOwnership();
+        d.pool.setDepositCap(10 ether);
+        d.vault.setBorrowPaused(false);
+        vm.stopPrank();
 
         vm.deal(LENDER, 10 ether);
         vm.prank(LENDER);
@@ -96,8 +114,136 @@ contract LiquidationAttackTest is RiskForkBase {
         uint256 proceeds = _pushDown(20e18);
         d.oracle.poke();
         trader.buyWired(proceeds);
-        vm.warp(block.timestamp + 50 minutes);
+        vm.warp(block.timestamp + 9 minutes); // still fresh, so only the price protects the borrowers
         _atomicAttack(20e18);
+    }
+
+    // ---- Keeper outage (second review finding) ----
+    // The attacker records -10% four times, a minute apart, waits for that to fill the TWAP window, then dumps,
+    // liquidates and buys back. It paid when one poke after a long gap made the TWAP look trustworthy.
+
+    /// @dev Buys until the trader holds `inventory` WIRED again. Returns the WETH spent.
+    function _buyBackTo(uint256 inventory) internal returns (uint256 spent) {
+        uint256 hi = 30 ether;
+        uint256 lo;
+        deal(A.WETH, address(trader), hi);
+        for (uint256 i; i < 30; i++) {
+            uint256 mid = (lo + hi) / 2;
+            uint256 snap = vm.snapshotState();
+            trader.buyWired(mid);
+            bool enough = WIRED.balanceOf(address(trader)) >= inventory;
+            vm.revertToState(snap);
+            if (enough) hi = mid;
+            else lo = mid;
+        }
+        trader.buyWired(hi);
+        return hi;
+    }
+
+    /// @dev One dump + poke + buy back. Returns what it cost.
+    function _recordLow(uint256 dump) internal returns (uint256) {
+        uint256 inventory = WIRED.balanceOf(address(trader));
+        uint256 proceeds = trader.sellWired(dump);
+        d.oracle.poke();
+        return _buyBackTo(inventory) - proceeds;
+    }
+
+    function _recordFourLows() internal returns (uint256 cost) {
+        deal(A.WIRED, address(trader), 30e18);
+        uint256[4] memory dumps = [uint256(1.7e18), 3.4e18, 5.2e18, 7.2e18];
+        for (uint256 i; i < dumps.length; i++) {
+            vm.warp(block.timestamp + 60);
+            cost += _recordLow(dumps[i]);
+        }
+    }
+
+    /// @dev Final dump, liquidate all, buy back. Returns liquidations and the profit net of `cost`.
+    function _cashOut(uint256 dump, uint256 cost) internal returns (uint256 liquidated, int256 profit) {
+        uint256 inventory = WIRED.balanceOf(address(trader));
+        uint256 ethBefore = address(this).balance;
+        uint256 proceeds = dump == 0 ? 0 : trader.sellWired(dump);
+        for (uint256 i; i < VICTIMS; i++) {
+            try d.vault.liquidate(victims[i], 0) {
+                liquidated++;
+            } catch {}
+        }
+        uint256 spent = dump == 0 ? 0 : _buyBackTo(inventory);
+        profit = int256(proceeds + address(this).balance - ethBefore) - int256(spent + cost);
+    }
+
+    /// Before the fix: 7 healthy borrowers liquidated and 1.45 ETH of profit.
+    function test_outageAttack() public {
+        uint256 cost = _recordFourLows();
+        vm.warp(block.timestamp + 30 minutes);
+        (uint256 liquidated, int256 profit) = _cashOut(7.2e18, cost);
+        assertEq(liquidated, 0);
+        assertLt(profit, 0);
+    }
+
+    /// The attacker also pays to keep the observations going, so there is no gap. It must not pay off.
+    function test_outageAttackWithoutGaps() public {
+        uint256 cost = _recordFourLows();
+        for (uint256 i; i < 3; i++) {
+            vm.warp(block.timestamp + 10 minutes);
+            cost += _recordLow(7.2e18);
+        }
+        // The last dump is optional: try no dump, small ones and a deep one.
+        uint256[6] memory dumps = [uint256(0), 3e18, 5e18, 7.2e18, 9e18, 11e18];
+        for (uint256 i; i < dumps.length; i++) {
+            uint256 snap = vm.snapshotState();
+            (uint256 liquidated, int256 profit) = _cashOut(dumps[i], cost);
+            console2.log("last dump, liquidated", dumps[i], liquidated);
+            console2.log("  attacker profit (wei)", profit);
+            assertLt(profit, 0);
+            vm.revertToState(snap);
+        }
+    }
+
+    function test_noBorrowOrLiquidationRightAfterAnOutage() public {
+        vm.warp(block.timestamp + 10 minutes + 1);
+        vm.prank(victims[0]);
+        vm.expectRevert(InkwellVault.OracleUnsafe.selector);
+        d.vault.borrow(0.01 ether);
+        vm.expectRevert(InkwellVault.OracleUnsafe.selector);
+        d.vault.liquidate(victims[0], 0);
+        _keeper(31);
+        (, bool safe) = d.oracle.price();
+        assertTrue(safe);
+    }
+
+    // ---- Pump (external review finding): with max(spot, twap) a borrower could buy WIRED to hide from liquidation ----
+
+    function test_pumpDoesNotBlockLiquidation() public {
+        _pushDown(7e18);
+        _keeper(31);
+        assertTrue(d.vault.isLiquidatable(victims[0]));
+        uint256 lenderBefore = d.pool.totalAssets();
+
+        uint256[3] memory pumps = [uint256(2 ether), 5 ether, 15 ether];
+        for (uint256 i; i < pumps.length; i++) {
+            uint256 snap = vm.snapshotState();
+            _pushUp(pumps[i]);
+            assertTrue(d.vault.isLiquidatable(victims[0]));
+            d.vault.liquidate(victims[0], 0);
+            assertEq(d.pool.debtOf(victims[0]), 0);
+            assertGe(d.pool.totalAssets(), lenderBefore);
+            vm.revertToState(snap);
+        }
+    }
+
+    /// The pool's creator can raise the hook fee from 3% to 10% at any time.
+    function test_hookFeeJumpLiquidatesNobody() public {
+        _pushDown(4.9e18);
+        _keeper(35);
+        (uint256 before,) = d.oracle.liquidationPrice();
+        (uint256 lendingBefore,) = d.oracle.price();
+        vm.prank(0xA9b425E86652Fef1300bf6767F8291Cd3b11d39B);
+        IHookFees(A.WIRED_POOL_HOOKS).updateFees(A.WIRED_POOL_ID, IHookFees.Rates(900, 0, new uint16[](0)));
+        (uint256 afterwards,) = d.oracle.liquidationPrice();
+        (uint256 lendingAfter,) = d.oracle.price();
+        assertEq(afterwards, before);
+        assertLt(lendingAfter, lendingBefore, "new loans do see the higher fee");
+        assertFalse(_anyLiquidatable());
     }
 
     /// Holding the price down for real is the only way left. Record how long it takes.

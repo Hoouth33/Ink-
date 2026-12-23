@@ -119,6 +119,50 @@ contract InkwellVaultTest is BaseTest {
         vm.stopPrank();
     }
 
+    function test_borrow_minimumDebt() public {
+        lend(10 ether);
+        uint256 min = vault.MIN_DEBT();
+        vm.startPrank(alice);
+        vault.depositCollateral(1e18);
+        vm.expectRevert(InkwellVault.DebtTooSmall.selector);
+        vault.borrow(min - 1);
+        vault.borrow(min);
+        vault.borrow(1); // small top-ups of a real loan are fine
+        vm.stopPrank();
+
+        // Collateral worth less than the minimum loan: the view must not offer it.
+        vm.startPrank(bob);
+        vault.depositCollateral(0.005e18);
+        assertEq(vault.maxBorrow(bob), 0);
+        vm.stopPrank();
+    }
+
+    function test_repay_dustThatReducesNothingReverts() public {
+        lend(10 ether);
+        depositAndBorrow(alice, 1e18, 0.5 ether);
+        skip(30 days);
+        uint256 held = weth.balanceOf(address(pool));
+        vm.prank(alice);
+        vm.expectRevert(InkwellPool.ZeroAmount.selector);
+        pool.repayFor{value: 1}(alice);
+        assertEq(weth.balanceOf(address(pool)), held);
+    }
+
+    function test_setVault_onlyWithoutDebt() public {
+        lend(10 ether);
+        depositAndBorrow(alice, 1e18, 0.5 ether);
+        vm.startPrank(owner);
+        vm.expectRevert(InkwellPool.InvalidParameter.selector);
+        pool.setVault(address(0xBEEF));
+        vm.stopPrank();
+
+        vm.prank(alice);
+        pool.repayFor{value: 0.6 ether}(alice);
+        vm.prank(owner);
+        pool.setVault(address(0xBEEF));
+        assertEq(pool.vault(), address(0xBEEF));
+    }
+
     function test_borrow_walletCap() public {
         vm.startPrank(alice);
         vault.depositCollateral(10e18);
@@ -636,7 +680,7 @@ contract InkwellVaultTest is BaseTest {
     function testFuzz_borrow_respectsLimits(uint256 coll, uint256 px, uint256 amount) public {
         coll = bound(coll, 1e15, 100e18);
         px = bound(px, 1e15, 10e18);
-        amount = bound(amount, 1, 2 ether);
+        amount = bound(amount, vault.MIN_DEBT(), 2 ether);
         oracle.set(px, true);
         vm.prank(alice);
         vault.depositCollateral(coll);

@@ -48,6 +48,19 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "MIN_DEBT",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "SURPLUS_ETH_GAS",
     "inputs": [],
     "outputs": [
@@ -1052,6 +1065,11 @@ export const vaultAbi = [
   {
     "type": "error",
     "name": "BorrowPaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "DebtTooSmall",
     "inputs": []
   },
   {

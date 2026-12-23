@@ -1,0 +1,72 @@
+// After `forge script script/DeployAll.s.sol --broadcast`, writes the files needed to open the protocol:
+//   launch/safe-open.json   batch for the Safe's Transaction Builder: accept ownership, then open
+//   launch/keeper.env       keeper settings, without the private key
+//   launch/app.env          app build settings
+// Usage: node script/launch-files.mjs [broadcast file]
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const source = process.argv[2] ?? `${root}broadcast/DeployAll.s.sol/57073/run-latest.json`;
+const out = process.env.OUT_DIR ?? `${root}launch`;
+const DEPOSIT_CAP = "10000000000000000000"; // 10 ETH
+
+const run = JSON.parse(readFileSync(source, "utf8"));
+if (Number(run.chain) !== 57073) throw new Error(`${source} is not an Ink mainnet deployment`);
+
+const receipts = new Map(run.receipts.map((r) => [r.transactionHash, r]));
+const pendingTx = run.transactions.filter((t) => Number(receipts.get(t.hash)?.status) !== 1);
+if (pendingTx.length > 0) throw new Error(`${pendingTx.length} transactions are missing or failed: the deployment is incomplete`);
+
+const created = run.transactions.filter((t) => t.transactionType === "CREATE");
+const only = (list, what) => {
+  if (list.length !== 1) throw new Error(`expected one ${what}, found ${list.length}`);
+  return list[0];
+};
+const named = (name) => only(created.filter((t) => t.contractName === name), name);
+// A proxy is told apart by the implementation it was created with.
+const proxyOf = (name) => {
+  const impl = named(name).contractAddress.toLowerCase();
+  return only(
+    created.filter((t) => t.contractName === "ERC1967Proxy" && t.arguments?.[0]?.toLowerCase() === impl),
+    `${name} proxy`,
+  );
+};
+const pool = proxyOf("InkwellPool");
+const vault = proxyOf("InkwellVault");
+const oracle = named("InkwellOracle");
+const liquidator = named("InkwellLiquidator");
+const startBlock = Number(receipts.get(vault.hash).blockNumber);
+
+const call = (to, name, type, value) => ({
+  to,
+  value: "0",
+  data: null,
+  contractMethod: { name, payable: false, inputs: type ? [{ name: "value", type, internalType: type }] : [] },
+  contractInputsValues: type ? { value } : {},
+});
+const batch = {
+  version: "1.0",
+  chainId: "57073",
+  createdAt: Date.now(),
+  meta: { name: "Open Inkwell", description: "Accept ownership of the four contracts, then open deposits and borrowing." },
+  transactions: [
+    ...[pool, vault, oracle, liquidator].map((c) => call(c.contractAddress, "acceptOwnership")),
+    call(pool.contractAddress, "setDepositCap", "uint256", DEPOSIT_CAP),
+    call(vault.contractAddress, "setBorrowPaused", "bool", "false"),
+  ],
+};
+
+mkdirSync(out, { recursive: true });
+writeFileSync(`${out}/safe-open.json`, JSON.stringify(batch, null, 2) + "\n");
+writeFileSync(
+  `${out}/keeper.env`,
+  `ORACLE_ADDRESS=${oracle.contractAddress}\nVAULT_ADDRESS=${vault.contractAddress}\nSTART_BLOCK=${startBlock}\n`,
+);
+writeFileSync(
+  `${out}/app.env`,
+  `VITE_POOL=${pool.contractAddress}\nVITE_VAULT=${vault.contractAddress}\nVITE_ORACLE=${oracle.contractAddress}\n`,
+);
+console.log(`pool       ${pool.contractAddress}\nvault      ${vault.contractAddress}\noracle     ${oracle.contractAddress}`);
+console.log(`liquidator ${liquidator.contractAddress}\nblock      ${startBlock}\nFiles written to ${out}`);

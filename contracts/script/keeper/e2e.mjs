@@ -72,6 +72,13 @@ async function main() {
     await provider.send("evm_mine", []);
   };
 
+  // The script leaves everything closed; the "Safe" takes over and opens it.
+  const admin = ["function acceptOwnership()", "function setDepositCap(uint256)", "function setBorrowPaused(bool)"];
+  const safe = await as(WETH);
+  for (const a of [poolAddr, vaultAddr]) await done(new Contract(a, admin, safe).acceptOwnership());
+  await done(new Contract(poolAddr, admin, safe).setDepositCap(parseEther("10")));
+  await done(new Contract(vaultAddr, admin, safe).setBorrowPaused(false));
+
   const oracle = new Contract(oracleAddr, ["function poke()"], deployer);
   const pool = new Contract(poolAddr, ["function deposit() payable", "function debtOf(address) view returns (uint256)"], deployer);
   const holder = await as(HOLDER);

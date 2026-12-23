@@ -32,11 +32,17 @@ contract EndToEndTest is RiskForkBase {
         DeployAll.Deployed memory d = script.deployAll(address(script), SAFE, wl);
         (pool, vault, oracle, liquidator) = (d.pool, d.vault, d.oracle, d.liquidator);
 
+        // Nothing works until the Safe takes over and opens it.
+        assertEq(pool.depositCap(), 0);
+        assertTrue(vault.borrowPaused());
+
         vm.startPrank(SAFE);
         pool.acceptOwnership();
         vault.acceptOwnership();
         oracle.acceptOwnership();
         liquidator.acceptOwnership();
+        pool.setDepositCap(10 ether);
+        vault.setBorrowPaused(false);
         vm.stopPrank();
 
         vm.deal(LENDER, 20 ether);

@@ -20,15 +20,16 @@ export const POOL = readAddress('VITE_POOL', import.meta.env.VITE_POOL)
 export const VAULT = readAddress('VITE_VAULT', import.meta.env.VITE_VAULT)
 export const ORACLE = readAddress('VITE_ORACLE', import.meta.env.VITE_ORACLE)
 
-const setCount = [POOL, VAULT, ORACLE].filter(Boolean).length
+const RAW = [import.meta.env.VITE_POOL, import.meta.env.VITE_VAULT, import.meta.env.VITE_ORACLE]
+const configured = [POOL, VAULT, ORACLE].every(Boolean)
 
-/** With no (or incomplete) contract addresses the app runs entirely on the in-browser mock layer. */
-export const USE_MOCK = setCount < 3
+/** With no (or invalid) contract addresses the app runs entirely on the in-browser mock layer. */
+export const USE_MOCK = !configured
 
-/** Set when some, but not all, addresses are configured: shown as a banner so a bad deploy is obvious. */
+/** Set when addresses were given but some are missing or invalid, so a bad configuration is obvious. */
 export const CONFIG_PROBLEM =
-  setCount > 0 && setCount < 3
-    ? 'Only some of VITE_POOL, VITE_VAULT and VITE_ORACLE are set. Running on mock data.'
+  !configured && RAW.some((v) => v?.trim())
+    ? 'VITE_POOL, VITE_VAULT and VITE_ORACLE must all be valid addresses. Running on mock data.'
     : undefined
 
 export type ContractAddresses = { pool: Address; vault: Address; oracle: Address; wired: Address }

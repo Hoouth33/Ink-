@@ -65,7 +65,7 @@ function initialState(): MockState {
     liquidationRewardBps: 500n,
     globalDebtCap: e(5),
     walletDebtCap: e(0.7),
-    whitelistEnabled: true,
+    whitelistEnabled: false,
     userWhitelisted: true,
     borrowPaused: false,
     spot: e(2.3501),
@@ -186,8 +186,8 @@ class MockStore {
     const supplyRate = (borrowRate * util * (10_000n - RESERVE_FACTOR_BPS)) / WAD / 10_000n
     const price = this.price()
     const ltv = ltvBps(s.collateral, s.userDebt, price)
-    // Liquidations use the higher of spot and TWAP, like the oracle's liquidationPrice().
-    const liquidationLtv = ltvBps(s.collateral, s.userDebt, s.spot > s.twap ? s.spot : s.twap)
+    // Liquidations use the TWAP only, like the oracle's liquidationPrice().
+    const liquidationLtv = ltvBps(s.collateral, s.userDebt, s.twap)
     return {
       pool: {
         cash: s.cash,
@@ -214,6 +214,7 @@ class MockStore {
         twap: s.twap,
         lastObservation: s.lastObservation,
         maxStaleness: 3600n,
+        liquidationPrice: s.twap,
       },
       user: {
         address: DEMO_ADDRESS,
@@ -250,7 +251,10 @@ export const mockControls = {
     mockStore.update((s) => void (s.borrowPaused = paused))
   },
   setWhitelisted(ok: boolean) {
-    mockStore.update((s) => void (s.userWhitelisted = ok))
+    mockStore.update((s) => {
+      s.whitelistEnabled = !ok
+      s.userWhitelisted = ok
+    })
   },
   movePrice(pct: number) {
     mockStore.update((s) => {
@@ -401,6 +405,12 @@ const actions: ProtocolActions = {
       },
     )
   },
+  poke() {
+    return send(
+      () => {},
+      (s) => void (s.lastObservation = BigInt(Math.floor(Date.now() / 1000))),
+    )
+  },
 }
 
 async function wait(hash: Hash) {
@@ -422,6 +432,8 @@ export function useMockProtocol(): Protocol {
     mode: 'mock',
     snapshot: withAddress,
     loading: false,
+    stale: false,
+    account: 'ready',
     wrongChain: false,
     actions,
     wait,

@@ -13,7 +13,8 @@ import {InkwellLiquidator} from "../src/InkwellLiquidator.sol";
 /// @notice Deploys the whole protocol in one run and hands every contract to the Safe.
 /// Order: oracle, liquidator (vault set to the deployer for now), pool, vault, then the
 /// liquidator and pool are pointed at the vault. Every contract uses two-step ownership,
-/// so the Safe must call acceptOwnership() on all four afterwards.
+/// so the Safe must call acceptOwnership() on all four afterwards. Deposits and borrowing stay closed until the
+/// Safe opens them.
 ///
 /// Run with a hardware wallet or keystore, never a raw key:
 ///   SAFE=0x... PUBLIC_BORROWING=true forge script script/DeployAll.s.sol --rpc-url ink --ledger --broadcast
@@ -51,7 +52,8 @@ contract DeployAll is Script {
         console2.log("InkwellLiquidator     ", address(d.liquidator));
         console2.log("Pending owner (Safe)  ", safe);
         console2.log("Whitelist enabled     ", d.vault.whitelistEnabled());
-        console2.log("Next: Safe calls acceptOwnership() on all four; keeper starts poking the oracle.");
+        console2.log("Next: start the keeper. Then, from the Safe: acceptOwnership() on all four,");
+        console2.log("pool.setDepositCap(10 ether) and vault.setBorrowPaused(false) to open.");
     }
 
     /// @param admin the account that sends these calls (the deployer when broadcasting).
@@ -85,6 +87,10 @@ contract DeployAll is Script {
         d.liquidator.setVault(address(d.vault));
         if (whitelist.length > 0) d.vault.setWhitelisted(whitelist, true);
         d.oracle.poke();
+
+        // Closed until the Safe owns everything: nobody's money is ever in contracts a single key controls.
+        d.pool.setDepositCap(0);
+        d.vault.setBorrowPaused(true);
 
         d.pool.transferOwnership(safe);
         d.vault.transferOwnership(safe);

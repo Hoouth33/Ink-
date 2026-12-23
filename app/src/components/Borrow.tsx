@@ -14,7 +14,14 @@ import {
   parseAmount,
   toInput,
 } from '../lib/format'
-import { liquidationPrice, ltvBps, maxWithdrawableCollateral, repayAllValue } from '../lib/risk'
+import {
+  liquidationPrice,
+  ltvBps,
+  maxBorrowAmount,
+  maxCollateralWithdrawal,
+  maxWithdrawableCollateral,
+  repayAllValue,
+} from '../lib/risk'
 import { useTx } from '../lib/useTx'
 import { AmountInput } from './AmountInput'
 import { ConnectGate } from './ConnectGate'
@@ -34,6 +41,7 @@ const TABS: { id: Tab; label: string }[] = [
 export function Borrow() {
   const { snapshot, actions } = useProtocol()
   const tx = useTx()
+  const pokeTx = useTx()
   const [tab, setTab] = useState<Tab>('deposit')
   const [input, setInput] = useState('')
   const [repayAll, setRepayAll] = useState(false)
@@ -45,6 +53,7 @@ export function Borrow() {
   const globalRemaining = maxBig(0n, vault.globalDebtCap - pool.totalDebt)
   const notWhitelisted = vault.whitelistEnabled && user !== undefined && !user.isWhitelisted
   const borrowBlocked = vault.borrowPaused || !oracle.safe || notWhitelisted
+  const priceStale = !oracle.safe && BigInt(Math.floor(Date.now() / 1000)) - oracle.lastObservation > oracle.maxStaleness
 
   const switchTab = (t: Tab) => {
     setTab(t)
@@ -56,11 +65,29 @@ export function Borrow() {
   return (
     <div className="grid">
       <div className="stack">
-        {!oracle.safe && (
+        {!oracle.safe && !priceStale && (
           <Alert kind="err" title="Price oracle is not safe: borrowing is paused">
-            WIRED's spot price and 30-minute average have diverged, or the price feed is stale. New borrows and
-            collateral withdrawals are blocked until it recovers. Adding collateral, repaying and liquidations still
-            work.
+            WIRED's current price and its recent average are too far apart, the market has too little liquidity, or there
+            is not enough price history yet.
+            New borrows, and withdrawals by wallets with debt, are blocked until it recovers. Adding collateral and
+            repaying still work, and unsafe positions can still be liquidated.
+          </Alert>
+        )}
+        {priceStale && (
+          <Alert kind="err" title="The WIRED price is out of date: borrowing is paused">
+            Nobody has recorded a price since {fmtAge(oracle.lastObservation)}. Borrowing and
+            liquidations resume after 30 minutes of new prices without a gap. Adding collateral and repaying still work.
+            Anyone can record a price; it only costs gas.
+            {user && (
+              <button
+                className="btn btn-sm"
+                disabled={pokeTx.busy}
+                onClick={() => void pokeTx.run('Record price', actions.poke)}
+              >
+                Record a price
+              </button>
+            )}
+            <TxStatus state={pokeTx.state} onClose={pokeTx.reset} />
           </Alert>
         )}
         {vault.borrowPaused && (
@@ -76,8 +103,8 @@ export function Borrow() {
         )}
         {user?.isLiquidatable && (
           <Alert kind="err" title="Your position can be liquidated">
-            Your LTV is above the liquidation threshold. Anyone can sell all of your WIRED to repay the debt. Repay ETH
-            or add WIRED now.
+            Your LTV is above the liquidation threshold. Anyone can sell <strong>all</strong> of your WIRED to repay the
+            debt and keep a {fmtBps(vault.liquidationRewardBps, 0)} reward. Repay ETH or add WIRED now.
           </Alert>
         )}
 
@@ -96,13 +123,14 @@ export function Borrow() {
                       const p = liquidationPrice(user, vault)
                       return p === undefined ? '—' : `${fmt(p)} ETH`
                     })()}
-                    sub="per WIRED"
+                    sub={`per WIRED · now ${fmt(oracle.liquidationPrice)}`}
                   />
                 </div>
                 <HealthBar
                   ltvBps={user.ltvBps}
                   maxLtvBps={vault.maxLtvBps}
                   liquidationLtvBps={vault.liquidationLtvBps}
+                  isLiquidatable={user.isLiquidatable}
                   projectedBps={projectedLtv()}
                 />
               </>
@@ -120,7 +148,8 @@ export function Borrow() {
               </>
             }
           />
-          <Row label="Spot / 30-min average" value={`${fmt(oracle.spot)} / ${fmt(oracle.twap)} ETH`} />
+          <Row label="Spot / recent average" value={`${fmt(oracle.spot)} / ${fmt(oracle.twap)} ETH`} />
+          <Row label="Price used for liquidations" value={`${fmt(oracle.liquidationPrice)} ETH`} />
           <Row label="Last price update" value={fmtAge(oracle.lastObservation)} />
           <Row label="Max LTV / liquidation LTV" value={`${fmtBps(vault.maxLtvBps, 0)} / ${fmtBps(vault.liquidationLtvBps, 0)}`} />
           <Row label="Global cap remaining" value={`${fmtEth(globalRemaining, 3)} of ${fmt(vault.globalDebtCap, 2)}`} />
@@ -211,7 +240,7 @@ export function Borrow() {
         break
       }
       case 'borrow': {
-        max = user.maxBorrow
+        max = maxBorrowAmount(user, pool)
         button = 'Borrow ETH'
         if (vault.borrowPaused) problem = 'Borrowing is paused by the admin.'
         else if (!oracle.safe) problem = 'Borrowing is paused while the oracle is not safe.'
@@ -222,7 +251,8 @@ export function Borrow() {
         note = (
           <p className="hint">
             Up to {fmtBps(vault.maxLtvBps, 0)} of your collateral value, within the {fmt(vault.walletDebtCap, 2)} ETH
-            per-wallet cap and {fmt(globalRemaining, 3)} ETH left under the global cap.
+            per-wallet cap and {fmt(globalRemaining, 3)} ETH left under the global cap. If your LTV reaches{' '}
+            {fmtBps(vault.liquidationLtvBps, 0)}, all your WIRED can be sold. <a href="#risks">Read the risks</a>.
           </p>
         )
         break
@@ -232,7 +262,7 @@ export function Borrow() {
         button = 'Repay ETH'
         onMax = () => {
           setInput(toInput(repayMax))
-          setRepayAll(true)
+          setRepayAll(repayMax >= user.debt)
         }
         if (user.debt === 0n) problem = 'You have no debt.'
         else if (amount !== undefined && amount > user.ethBalance) problem = 'Amount is above your ETH balance.'
@@ -246,7 +276,7 @@ export function Borrow() {
       }
       case 'withdraw': {
         unit = 'WIRED'
-        max = !oracle.safe && user.debt > 0n ? 0n : withdrawable
+        max = !oracle.safe && user.debt > 0n ? 0n : maxCollateralWithdrawal(user, vault, oracle)
         button = 'Withdraw WIRED'
         if (!oracle.safe && user.debt > 0n) problem = 'Collateral withdrawals are paused while the oracle is not safe.'
         else if (amount !== undefined && amount > withdrawable)
@@ -261,6 +291,7 @@ export function Borrow() {
     }
 
     if (amount === 0n) problem = 'Enter an amount above zero.'
+    else if (input.trim() && amount === undefined) problem = 'Enter a valid number, for example 1.25.'
     const disabled = tx.busy || amount === undefined || amount === 0n || !!problem
 
     const submit = async () => {
@@ -293,7 +324,7 @@ export function Borrow() {
       <>
         <div className="tabs-sm" role="tablist">
           {TABS.map((t) => (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => switchTab(t.id)}>
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t.id)}>
               {t.label}
             </button>
           ))}
@@ -312,10 +343,10 @@ export function Borrow() {
           disabled={tx.busy}
           max={max}
           onMax={onMax}
+          problem={problem}
         />
         {note}
-        {tab === 'borrow' && borrowBlocked ? null : problem && <Alert kind="warn" title={problem} />}
-        {tab === 'borrow' && borrowBlocked && problem && <Alert kind="err" title={problem} />}
+        {problem && <Alert id="borrow-amount-problem" kind={tab === 'borrow' && borrowBlocked ? 'err' : 'warn'} title={problem} />}
         <button className="btn btn-block" disabled={disabled} onClick={submit}>
           {button}
         </button>

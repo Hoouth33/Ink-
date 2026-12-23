@@ -14,6 +14,8 @@ import {WiredPool} from "./libraries/WiredPool.sol";
 /// newest holds until now. An observation recorded in the current block therefore has zero weight, so a
 /// price pushed and poked within one block does not move the TWAP. Each recorded spot is also kept within
 /// MAX_STEP_BPS of the previous one, which bounds how far a single pushed observation can move the TWAP.
+/// A gap between observations longer than `maxStaleness` restarts the TWAP coverage: otherwise the single old
+/// observation before the gap would stand for the whole window, and one poke would make it look trustworthy.
 /// All public prices are net of the ChimeraHook404 fee on WETH output, read live from the hook.
 contract InkwellOracle is IInkwellOracle, Ownable2Step {
     // ---- Constants and hard bounds ----
@@ -28,13 +30,17 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
     uint256 public constant MIN_DEVIATION_BPS = 100;
     uint256 public constant MAX_DEVIATION_BPS = 5000;
     uint256 public constant MIN_STALENESS = 5 minutes;
-    uint256 public constant MAX_STALENESS = 24 hours;
+    uint256 public constant MAX_STALENESS = 30 minutes;
 
     /// @notice Largest move of one recorded observation from the previous one, in bps, either way.
     /// Up: bounds how far a pushed spot can lift the lending price. Down: bounds how far it can lower the
     /// liquidation price. Both hold even if the keeper stops and the pushed observation stays the newest.
     /// Real moves are tracked over a few pokes. Lending is safe meanwhile: price() also takes the live spot.
     uint256 public constant MAX_STEP_BPS = 1000;
+
+    /// @notice Highest hook fee counted in the liquidation price: today's fee. The pool's creator can raise the
+    /// real fee to 10% at any moment, and that alone must not make a position liquidatable.
+    uint256 public constant MAX_LIQUIDATION_FEE_BPS = 300;
 
     uint256 private constant BPS = 10_000;
 
@@ -51,10 +57,14 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
     uint256 public observationCount;
     /// @dev Physical index of the newest observation.
     uint256 private _newest;
+    /// @notice Start of the current run of observations without a gap longer than `maxStaleness`.
+    uint256 public unbrokenSince;
 
     uint256 public override twapWindow;
     uint256 public override maxDeviationBps;
     uint256 public override maxStaleness;
+    /// @notice Below this active pool liquidity the price is not safe to lend on: collateral could not be sold.
+    uint256 public minLiquidity;
 
     /// @notice Last circuit-breaker state seen by `poke()` (true = not safe). Only drives the event.
     bool public tripped;
@@ -64,13 +74,15 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
     event TwapWindowUpdated(uint256 secondsWindow);
     event MaxDeviationUpdated(uint256 bps);
     event MaxStalenessUpdated(uint256 secondsStale);
+    event MinLiquidityUpdated(uint256 liquidity);
 
     error OutOfBounds();
 
     constructor(address initialOwner) Ownable(initialOwner) {
         twapWindow = 30 minutes;
         maxDeviationBps = 1500;
-        maxStaleness = 1 hours;
+        maxStaleness = 10 minutes;
+        minLiquidity = WiredPool.liquidity() / 2;
         _record();
     }
 
@@ -90,8 +102,10 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         uint256 cumulative;
         if (count == 0) {
             idx = 0;
+            unbrokenSince = block.timestamp;
         } else {
             Observation memory last = _obs[_newest];
+            if (block.timestamp - last.timestamp > maxStaleness) unbrokenSince = block.timestamp;
             cumulative = last.cumulative + uint256(last.spot) * (block.timestamp - last.timestamp);
             idx = (_newest + 1) % CAPACITY;
             uint256 high = uint256(last.spot) * (BPS + MAX_STEP_BPS) / BPS;
@@ -127,10 +141,11 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
 
     /// @inheritdoc IInkwellOracle
     function liquidationPrice() external view override returns (uint256 wethPerUnit, bool ready) {
-        uint256 spotG = WiredPool.grossSpot();
         (uint256 twapG, bool covered) = _twapGross();
         ready = covered && _fresh();
-        wethPerUnit = WiredPool.applyHookFee(spotG > twapG ? spotG : twapG, WiredPool.hookFeeBps());
+        uint256 feeBps = WiredPool.hookFeeBps();
+        if (feeBps > MAX_LIQUIDATION_FEE_BPS) feeBps = MAX_LIQUIDATION_FEE_BPS;
+        wethPerUnit = WiredPool.applyHookFee(twapG, feeBps);
     }
 
     /// @inheritdoc IInkwellOracle
@@ -166,7 +181,7 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         spotG = WiredPool.grossSpot();
         bool covered;
         (twapG, covered) = _twapGross();
-        safe = covered && spotG > 0 && twapG > 0 && _fresh();
+        safe = covered && spotG > 0 && twapG > 0 && _fresh() && WiredPool.liquidity() >= minLiquidity;
         if (safe) {
             uint256 diff = spotG > twapG ? spotG - twapG : twapG - spotG;
             // |spot - twap| / twap > maxDeviation  <=>  diff * BPS > maxDeviation * twap
@@ -179,7 +194,8 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
     }
 
     /// @dev Gross TWAP over [now - twapWindow, now]. If the oldest observation is newer than the window
-    /// start, averages from the oldest observation instead and reports covered = false.
+    /// start, averages from the oldest observation instead. `covered` is false then, and also when the
+    /// observations inside the window have a gap longer than maxStaleness.
     function _twapGross() private view returns (uint256 twapG, bool covered) {
         uint256 count = observationCount;
         if (count == 0) return (WiredPool.grossSpot(), false);
@@ -187,8 +203,9 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         uint256 window = twapWindow;
         uint256 start = nowTs > window ? nowTs - window : 0;
         Observation memory oldest = _at(count - 1);
-        covered = oldest.timestamp <= start;
-        uint256 from = covered ? start : oldest.timestamp;
+        bool full = oldest.timestamp <= start;
+        covered = full && unbrokenSince <= start;
+        uint256 from = full ? start : oldest.timestamp;
         if (from >= nowTs) return (_obs[_newest].spot, covered);
         twapG = (_cumulativeAt(nowTs) - _cumulativeAt(from)) / (nowTs - from);
     }
@@ -234,5 +251,10 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         if (secondsStale < MIN_STALENESS || secondsStale > MAX_STALENESS) revert OutOfBounds();
         maxStaleness = secondsStale;
         emit MaxStalenessUpdated(secondsStale);
+    }
+
+    function setMinLiquidity(uint256 liquidity) external onlyOwner {
+        minLiquidity = liquidity;
+        emit MinLiquidityUpdated(liquidity);
     }
 }

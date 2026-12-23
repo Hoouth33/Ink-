@@ -25,10 +25,13 @@ Copy `.env.example` to `.env` (or `.env.local`). Values are baked in at build ti
 | `VITE_VAULT` | for live mode | `InkwellVault` proxy address |
 | `VITE_ORACLE` | for live mode | `InkwellOracle` address |
 | `VITE_RPC_URL` | no | Ink RPC, default `https://rpc-gel.inkonchain.com` |
-| `VITE_WALLETCONNECT_PROJECT_ID` | no | WalletConnect Cloud project id. Without it only browser-extension wallets are offered. |
+| `VITE_WALLETCONNECT_PROJECT_ID` | for a public site | WalletConnect Cloud project id (free). Without it only browser-extension wallets are offered, so most phones cannot connect. |
+| `VITE_DEMO` | no | Set to `1` to build the demo without addresses |
 
-All three contract addresses must be set for live mode; if only some are, the app stays on mock data and
-shows a configuration error banner. WIRED and WETH addresses are fixed in `src/config/addresses.ts`
+Everything here ends up in the public site. If `VITE_RPC_URL` holds an API key, restrict that key to your domain.
+
+All three contract addresses must be valid for live mode. `npm run build` fails without them, so the demo is never
+published by accident; `npm run dev` uses mock data and shows a banner. WIRED and WETH addresses are fixed in `src/config/addresses.ts`
 (from `contracts/src/libraries/InkAddresses.sol`).
 
 ## Build for static hosting
@@ -41,6 +44,9 @@ VITE_POOL=0x... VITE_VAULT=0x... VITE_ORACLE=0x... npm run build
 Upload `app/dist/` to any static host (IPFS, Cloudflare Pages, Netlify, S3, GitHub Pages). Asset paths are
 relative (`base: './'`) and navigation uses `#borrow` / `#lend` hashes, so no rewrite rules are needed and a
 sub-path works. `npm run preview` serves the built files locally.
+
+`public/_headers` sets the security headers (CSP, no framing) on Cloudflare Pages and Netlify. On another host, copy
+them into its own configuration; GitHub Pages and plain IPFS cannot send them.
 
 `npm run typecheck` runs TypeScript only.
 
@@ -72,7 +78,10 @@ maps error names to sentences by keyword.
   different artwork, and that activated (earning) NFTs are not supported. Acknowledgement is stored per address in
   `localStorage`.
 - **Approve:** WIRED is approved for the exact deposit amount, then deposited (two transactions).
-- Reads refresh every 15 s and after each transaction.
+- Reads refresh every 15 s and after each transaction. If a refresh fails, the last values stay on screen with a warning.
+- **Every write** is simulated first, sent from the account on screen only, and given 50% more gas than estimated: WIRED
+  transfers mint NFTs whose cost varies, and an exact limit can run out. Unused gas is not charged.
+- **Max** stays slightly under the limits that move with interest or price, so the transaction does not revert.
 
 ## Known npm advisories
 

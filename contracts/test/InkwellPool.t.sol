@@ -479,7 +479,7 @@ contract InkwellPoolTest is BaseTest {
 
     function testFuzz_repay_neverOverpays(uint256 amt, uint256 pay, uint256 dt) public {
         amt = bound(amt, 1, 10 ether);
-        pay = bound(pay, 1, 20 ether);
+        pay = bound(pay, 1 gwei, 20 ether);
         dt = bound(dt, 0, YEAR);
         _deposit(lender, 10 ether);
         p.borrowFor(borrower, amt, payable(borrower));

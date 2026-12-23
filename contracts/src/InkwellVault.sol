@@ -38,6 +38,9 @@ contract InkwellVault is
     /// liquidation by rejecting ETH.
     uint256 public constant SURPLUS_ETH_GAS = 50_000;
 
+    /// @notice Smallest debt a borrow can leave, so that every loan is worth a liquidator's gas.
+    uint256 public constant MIN_DEBT = 0.01 ether;
+
     IChimeraToken404 public immutable WIRED;
     IWETH public immutable WETH;
 
@@ -84,6 +87,7 @@ contract InkwellVault is
     error NotWhitelisted();
     error OracleUnsafe();
     error OracleZeroPrice();
+    error DebtTooSmall();
     error ExceedsMaxLtv();
     error ExceedsWalletCap();
     error ExceedsGlobalCap();
@@ -191,6 +195,7 @@ contract InkwellVault is
 
         pool.accrue();
         uint256 newDebt = pool.debtOf(msg.sender) + amount;
+        if (newDebt < MIN_DEBT) revert DebtTooSmall();
         if (newDebt * BPS > _value(_collateral[msg.sender], px) * maxLtvBps) revert ExceedsMaxLtv();
         if (newDebt > walletDebtCap) revert ExceedsWalletCap();
         if (pool.totalDebt() + amount > globalDebtCap) revert ExceedsGlobalCap();
@@ -208,8 +213,8 @@ contract InkwellVault is
     /// actually repaid:
     ///   - proceeds >= debt * (1 + r): repay all, reward = debt * r, surplus to the borrower.
     ///   - otherwise: repaid = proceeds / (1 + r), reward = proceeds - repaid, the rest is written off.
-    /// Uses the oracle's liquidation price, max(spot, twap), so a spot pushed down in the same
-    /// transaction liquidates nobody. The sale floor stops a caller from dumping the pool around the
+    /// Uses the oracle's liquidation price, the twap, so a spot pushed in the same transaction neither
+    /// liquidates a healthy position nor protects an unsafe one. The sale floor stops a caller from dumping the pool around the
     /// sale and pocketing the difference. Runs while the circuit breaker is tripped.
     function liquidate(address borrower, uint256 minWethOut) external nonReentrant {
         uint256 coll = _collateral[borrower];
@@ -313,7 +318,7 @@ contract InkwellVault is
 
     /// @inheritdoc IInkwellVault
     /// @dev Also bounded by the pool's available cash. Returns 0 when borrowing is not possible now
-    /// (paused, not whitelisted, or oracle unsafe).
+    /// (paused, not whitelisted, oracle unsafe, or less than MIN_DEBT would be owed).
     function maxBorrow(address borrower) external view returns (uint256) {
         if (borrowPaused) return 0;
         if (whitelistEnabled && !isWhitelisted[borrower]) return 0;
@@ -331,7 +336,8 @@ contract InkwellVault is
         if (globalRoom < room) room = globalRoom;
 
         uint256 cash_ = pool.cash();
-        return cash_ < room ? cash_ : room;
+        if (cash_ < room) room = cash_;
+        return debt + room < MIN_DEBT ? 0 : room;
     }
 
     /// @inheritdoc IInkwellVault

@@ -9,9 +9,11 @@ type Props = {
   onMax?: () => void
   disabled?: boolean
   id: string
+  /** set when the typed amount cannot be used */
+  problem?: string
 }
 
-export function AmountInput({ value, onChange, unit, max, maxLabel, onMax, disabled, id }: Props) {
+export function AmountInput({ value, onChange, unit, max, maxLabel, onMax, disabled, id, problem }: Props) {
   return (
     <div className="amount">
       <input
@@ -21,7 +23,9 @@ export function AmountInput({ value, onChange, unit, max, maxLabel, onMax, disab
         placeholder="0.0"
         value={value}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value.replace(',', '.'))}
+        aria-invalid={!!problem}
+        aria-describedby={problem ? `${id}-problem` : undefined}
+        onChange={(e) => onChange(e.target.value)}
       />
       <span className="amount-unit">{unit}</span>
       {max !== undefined && (

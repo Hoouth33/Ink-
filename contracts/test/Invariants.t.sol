@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Test} from "forge-std/Test.sol";
 import {BaseTest} from "./Base.t.sol";
 import {InkwellPool} from "../src/InkwellPool.sol";
@@ -74,8 +75,9 @@ contract Handler is Test {
         address u = _user(seed);
         uint256 max = vault.maxBorrow(u);
         if (max == 0) return;
+        amount = bound(amount, Math.min(vault.MIN_DEBT(), max), max);
         vm.prank(u);
-        vault.borrow(bound(amount, 1, max));
+        vault.borrow(amount);
         _assertWithinMaxLtv(u);
         assertLe(pool.totalDebt(), vault.globalDebtCap(), "borrow broke the global cap");
         done["borrow"]++;
@@ -85,7 +87,7 @@ contract Handler is Test {
         address u = _user(seed);
         if (pool.debtOf(u) == 0) return;
         address p = _user(payer);
-        amount = bound(amount, 1, 1 ether);
+        amount = bound(amount, 1 gwei, 1 ether);
         vm.deal(p, p.balance + amount);
         vm.prank(p);
         pool.repayFor{value: amount}(u);
