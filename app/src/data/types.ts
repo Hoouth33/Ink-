@@ -5,6 +5,8 @@ export type PoolState = {
   cash: bigint
   totalDebt: bigint
   totalAssets: bigint
+  /** most ETH the pool accepts in total; deposits above it revert */
+  depositCap: bigint
   /** 1e18 = 100% */
   utilization: bigint
   /** per second, 1e18 scale */

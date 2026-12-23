@@ -73,11 +73,15 @@ contract InkwellPool is
     uint256 public maxRateApr;
     uint256 public kinkUtilization;
 
+    /// @inheritdoc IInkwellPool
+    uint256 public depositCap;
+
     // ---- Events (admin) ----
 
     event VaultSet(address indexed vault);
     event ReserveFactorSet(uint256 reserveFactorBps);
     event RateModelSet(uint256 baseRateApr, uint256 kinkRateApr, uint256 maxRateApr, uint256 kinkUtilization);
+    event DepositCapSet(uint256 cap);
     event ReservesWithdrawn(address indexed to, uint256 amount);
 
     // ---- Errors ----
@@ -86,6 +90,7 @@ contract InkwellPool is
     error ZeroAddress();
     error ZeroShares();
     error OnlyVault();
+    error ExceedsDepositCap();
     error InsufficientShares();
     error InsufficientCash();
     error NoDebt();
@@ -127,6 +132,9 @@ contract InkwellPool is
         maxRateApr = 1e18;
         kinkUtilization = 0.8e18;
         emit RateModelSet(0.02e18, 0.2e18, 1e18, 0.8e18);
+
+        depositCap = 10 ether;
+        emit DepositCapSet(10 ether);
     }
 
     /// @dev Only WETH may send native ETH (when unwrapping).
@@ -143,7 +151,9 @@ contract InkwellPool is
         if (msg.value == 0) revert ZeroAmount();
         _accrue();
         // Price shares on the state before this deposit.
-        shares = _convertToShares(msg.value, _totalAssets());
+        uint256 assetsBefore = _totalAssets();
+        if (assetsBefore + msg.value > depositCap) revert ExceedsDepositCap();
+        shares = _convertToShares(msg.value, assetsBefore);
         if (shares == 0) revert ZeroShares();
 
         WETH.deposit{value: msg.value}();
@@ -429,6 +439,12 @@ contract InkwellPool is
         if (vault_ == address(0)) revert ZeroAddress();
         vault = vault_;
         emit VaultSet(vault_);
+    }
+
+    /// @notice Lowering the cap below the current assets only blocks new deposits.
+    function setDepositCap(uint256 cap) external onlyOwner {
+        depositCap = cap;
+        emit DepositCapSet(cap);
     }
 
     function setReserveFactor(uint256 bps) external onlyOwner {

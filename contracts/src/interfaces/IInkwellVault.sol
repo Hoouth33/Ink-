@@ -35,10 +35,12 @@ interface IInkwellVault {
 
     // ---- Liquidation ----
 
-    /// @notice Anyone can liquidate a position whose LTV is above the liquidation threshold.
+    /// @notice Anyone can liquidate a position whose LTV is above the liquidation threshold at
+    /// IInkwellOracle.liquidationPrice(), i.e. at both the spot and the TWAP.
+    /// The sale must also bring at least `minSaleBps` of the collateral's value at that price.
     /// Sells all of the borrower's collateral through the liquidator, repays the debt, pays the
     /// caller a reward, returns any surplus WETH-as-ETH to the borrower, writes off any shortfall.
-    /// @param minWethOut slippage protection for the sale.
+    /// @param minWethOut the caller's own slippage protection; the stricter of the two limits applies.
     function liquidate(address borrower, uint256 minWethOut) external;
 
     // ---- Views ----
@@ -57,6 +59,7 @@ interface IInkwellVault {
     function maxLtvBps() external view returns (uint256); // default 3500
     function liquidationLtvBps() external view returns (uint256); // default 5000
     function liquidationRewardBps() external view returns (uint256); // default 500, of debt repaid
+    function minSaleBps() external view returns (uint256); // default 7000, of value at the liquidation price
     function globalDebtCap() external view returns (uint256); // default 5 ether
     function walletDebtCap() external view returns (uint256); // default 0.7 ether
     function whitelistEnabled() external view returns (bool); // default true

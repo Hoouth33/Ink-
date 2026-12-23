@@ -53,6 +53,9 @@ export default function App() {
             sent and nothing is on chain.
           </Alert>
         )}
+        <Alert kind="warn" title="Unaudited beta">
+          These contracts have not been audited. Only deposit what you can afford to lose.
+        </Alert>
         {error && <Alert kind="err" title="Could not load protocol data">{error}</Alert>}
         {loading && !snapshot && <div className="card loading">Loading protocol data…</div>}
         {snapshot && (page === 'lend' ? <Lend /> : <Borrow />)}
@@ -60,7 +63,7 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <span>Ink mainnet · MVP with a small debt cap and a whitelist. Use at your own risk.</span>
+        <span>Ink mainnet · Unaudited beta with small caps and a borrower whitelist. Use at your own risk.</span>
         <span className="footer-links">
           <a href={addressUrl(WIRED)} target="_blank" rel="noreferrer">WIRED</a>
           {CONTRACTS && (

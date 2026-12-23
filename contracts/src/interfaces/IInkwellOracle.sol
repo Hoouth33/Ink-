@@ -13,8 +13,15 @@ interface IInkwellOracle {
     /// @return wethPerUnit price of 1e18 WIRED in wei.
     /// @return safe false when the circuit breaker is tripped (spot and twap diverge by more than the
     /// allowed deviation) or observations are stale. The vault blocks new borrows and collateral
-    /// withdrawals when not safe, but still allows liquidations at this price.
+    /// withdrawals when not safe. Never use this price to liquidate: spot can be pushed down at will.
     function price() external view returns (uint256 wethPerUnit, bool safe);
+
+    /// @notice Price for liquidations: max(spot, twap), net of the hook fee. A position is only at risk
+    /// when both agree, so pushing the spot down inside one transaction cannot liquidate anybody.
+    /// @return wethPerUnit price of 1e18 WIRED in wei.
+    /// @return ready false when the TWAP window is not covered or observations are stale. The circuit
+    /// breaker does not matter here: a real crash trips it, and liquidations must still run.
+    function liquidationPrice() external view returns (uint256 wethPerUnit, bool ready);
 
     /// @notice Spot price now, net of the hook fee.
     function spotPrice() external view returns (uint256 wethPerUnit);

@@ -59,6 +59,7 @@ export function useChainProtocol(): Protocol {
       { ...oracle, functionName: 'twapPrice' },
       { ...oracle, functionName: 'lastObservation' },
       { ...oracle, functionName: 'maxStaleness' },
+      { ...pool, functionName: 'depositCap' },
     ],
     query: { refetchInterval: REFETCH_MS },
   })
@@ -111,6 +112,7 @@ export function useChainProtocol(): Protocol {
         cash: big(0),
         totalDebt: big(1),
         totalAssets: big(2),
+        depositCap: big(18),
         utilization: big(3),
         supplyRatePerSecond: big(4),
         borrowRatePerSecond: big(5),

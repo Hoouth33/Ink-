@@ -184,7 +184,9 @@ contract EndToEndTest is RiskForkBase {
         _pushDown(8e18);
         console2.log("spot drop (bps)", _bpsDiff(_grossSpot(), spotBefore));
         _warmOracle(5);
-        assertTrue(vault.isLiquidatable(HOLDER), "should be liquidatable after crash");
+        assertFalse(vault.isLiquidatable(HOLDER), "a 5 minute dip is not enough");
+        _warmOracle(31);
+        assertTrue(vault.isLiquidatable(HOLDER), "liquidatable once the TWAP confirms the crash");
 
         // Borrowing is frozen while the oracle is unsafe, but liquidation runs.
         uint256 quote = liquidator.quoteSell(3e18);

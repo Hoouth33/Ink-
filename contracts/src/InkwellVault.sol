@@ -31,6 +31,8 @@ contract InkwellVault is
     uint256 internal constant WAD = 1e18;
     /// @notice Upper bound for the liquidation reward.
     uint256 public constant MAX_LIQUIDATION_REWARD_BPS = 2_000;
+    /// @notice Upper bound for the sale floor, so it always leaves room for fees and price impact.
+    uint256 public constant MAX_MIN_SALE_BPS = 9_000;
     /// @notice Gas forwarded when paying a liquidation surplus to the borrower in native ETH.
     /// If that call fails, the surplus is paid in WETH instead, so a borrower cannot block its own
     /// liquidation by rejecting ETH.
@@ -51,6 +53,7 @@ contract InkwellVault is
     uint256 public maxLtvBps;
     uint256 public liquidationLtvBps;
     uint256 public liquidationRewardBps;
+    uint256 public minSaleBps;
     uint256 public globalDebtCap;
     uint256 public walletDebtCap;
     bool public whitelistEnabled;
@@ -64,6 +67,7 @@ contract InkwellVault is
     event LiquidatorSet(address indexed liquidator);
     event LtvParamsSet(uint256 maxLtvBps, uint256 liquidationLtvBps);
     event LiquidationRewardSet(uint256 liquidationRewardBps);
+    event MinSaleSet(uint256 minSaleBps);
     event GlobalDebtCapSet(uint256 cap);
     event WalletDebtCapSet(uint256 cap);
     event WhitelistEnabledSet(bool enabled);
@@ -121,6 +125,8 @@ contract InkwellVault is
         emit LtvParamsSet(3_500, 5_000);
         liquidationRewardBps = 500;
         emit LiquidationRewardSet(500);
+        minSaleBps = 7_000;
+        emit MinSaleSet(7_000);
         globalDebtCap = 5 ether;
         emit GlobalDebtCapSet(5 ether);
         walletDebtCap = 0.7 ether;
@@ -202,21 +208,23 @@ contract InkwellVault is
     /// actually repaid:
     ///   - proceeds >= debt * (1 + r): repay all, reward = debt * r, surplus to the borrower.
     ///   - otherwise: repaid = proceeds / (1 + r), reward = proceeds - repaid, the rest is written off.
-    /// Works at the oracle's price even when the oracle reports unsafe.
+    /// Uses the oracle's liquidation price, max(spot, twap), so a spot pushed down in the same
+    /// transaction liquidates nobody. The sale floor stops a caller from dumping the pool around the
+    /// sale and pocketing the difference. Runs while the circuit breaker is tripped.
     function liquidate(address borrower, uint256 minWethOut) external nonReentrant {
         uint256 coll = _collateral[borrower];
         if (coll == 0) revert NoCollateral();
 
-        (uint256 px,) = _freshPrice();
+        uint256 value = _value(coll, _freshLiquidationPrice());
         pool.accrue();
         uint256 debt = pool.debtOf(borrower);
-        if (debt == 0 || debt * BPS <= _value(coll, px) * liquidationLtvBps) revert NotLiquidatable();
+        if (debt == 0 || debt * BPS <= value * liquidationLtvBps) revert NotLiquidatable();
 
         // Effects: the borrower loses all collateral.
         _collateral[borrower] = 0;
         totalCollateral -= coll;
 
-        uint256 proceeds = _sell(coll, minWethOut);
+        uint256 proceeds = _sell(coll, Math.max(minWethOut, value * minSaleBps / BPS));
         (uint256 toRepay, uint256 reward, uint256 surplus) = _split(proceeds, debt);
 
         uint256 repaid;
@@ -328,10 +336,12 @@ contract InkwellVault is
 
     /// @inheritdoc IInkwellVault
     function isLiquidatable(address borrower) external view returns (bool) {
-        if (_collateral[borrower] == 0) return false;
+        uint256 coll = _collateral[borrower];
+        if (coll == 0) return false;
         uint256 debt = pool.debtOf(borrower);
         if (debt == 0) return false;
-        return debt * BPS > collateralValue(borrower) * liquidationLtvBps;
+        (uint256 px, bool ready) = oracle.liquidationPrice();
+        return ready && px > 0 && debt * BPS > _value(coll, px) * liquidationLtvBps;
     }
 
     // =====================================================================
@@ -349,6 +359,13 @@ contract InkwellVault is
         if (bps > MAX_LIQUIDATION_REWARD_BPS) revert InvalidParameter();
         liquidationRewardBps = bps;
         emit LiquidationRewardSet(bps);
+    }
+
+    /// @notice Zero turns the sale floor off, in case a collapsed market makes it block liquidations.
+    function setMinSaleBps(uint256 bps) external onlyOwner {
+        if (bps > MAX_MIN_SALE_BPS) revert InvalidParameter();
+        minSaleBps = bps;
+        emit MinSaleSet(bps);
     }
 
     function setGlobalDebtCap(uint256 cap) external onlyOwner {
@@ -401,6 +418,16 @@ contract InkwellVault is
         IInkwellOracle o = oracle;
         try o.poke() {} catch {}
         (px, safe) = o.price();
+        if (px == 0) revert OracleZeroPrice();
+    }
+
+    /// @dev Same as _freshPrice for liquidations. Reverts if the TWAP cannot be trusted.
+    function _freshLiquidationPrice() internal returns (uint256 px) {
+        IInkwellOracle o = oracle;
+        try o.poke() {} catch {}
+        bool ready;
+        (px, ready) = o.liquidationPrice();
+        if (!ready) revert OracleUnsafe();
         if (px == 0) revert OracleZeroPrice();
     }
 

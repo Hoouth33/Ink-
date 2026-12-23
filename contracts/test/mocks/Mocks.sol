@@ -91,6 +91,9 @@ contract MockOracle is IInkwellOracle {
     uint256 public px;
     bool public isSafe = true;
     bool public pokeReverts;
+    /// @dev Zero = liquidations use `px`.
+    uint256 public liqPx;
+    bool public liqReady = true;
     uint256 public pokes;
 
     constructor(uint256 px_) {
@@ -100,6 +103,15 @@ contract MockOracle is IInkwellOracle {
     function set(uint256 px_, bool safe_) external {
         px = px_;
         isSafe = safe_;
+    }
+
+    function setLiquidation(uint256 px_, bool ready_) external {
+        liqPx = px_;
+        liqReady = ready_;
+    }
+
+    function liquidationPrice() external view returns (uint256, bool) {
+        return (liqPx == 0 ? px : liqPx, liqReady);
     }
 
     function setPokeReverts(bool r) external {

@@ -4,9 +4,7 @@ pragma solidity ^0.8.26;
 import {Test, console2} from "forge-std/Test.sol";
 import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
 import {IChimeraToken404, IWETH} from "../../src/interfaces/external/IChimeraToken404.sol";
-import {
-    IPoolManager, IUnlockCallback, PoolKey, SwapParams, V4Lib
-} from "../../src/interfaces/external/IUniswapV4.sol";
+import {IPoolManager, IUnlockCallback, PoolKey, SwapParams, V4Lib} from "../../src/interfaces/external/IUniswapV4.sol";
 
 /// @dev Minimal contract that holds WIRED and sells it on the v4 pool, as the liquidator will.
 contract SmokeSeller is IUnlockCallback {
@@ -25,7 +23,11 @@ contract SmokeSeller is IUnlockCallback {
         require(msg.sender == address(PM), "PM");
         uint256 amountIn = abi.decode(data, (uint256));
         PoolKey memory key = PoolKey(
-            A.WIRED_POOL_CURRENCY0, A.WIRED_POOL_CURRENCY1, A.WIRED_POOL_FEE, A.WIRED_POOL_TICK_SPACING, A.WIRED_POOL_HOOKS
+            A.WIRED_POOL_CURRENCY0,
+            A.WIRED_POOL_CURRENCY1,
+            A.WIRED_POOL_FEE,
+            A.WIRED_POOL_TICK_SPACING,
+            A.WIRED_POOL_HOOKS
         );
         // WIRED is currency1, WETH is currency0: selling WIRED is oneForZero.
         int256 delta = PM.swap(key, SwapParams(false, -int256(amountIn), V4Lib.MAX_SQRT_PRICE - 1), "");
@@ -56,7 +58,11 @@ contract WiredSmokeTest is Test {
     function test_poolIdMatchesKey() public pure {
         bytes32 id = keccak256(
             abi.encode(
-                A.WIRED_POOL_CURRENCY0, A.WIRED_POOL_CURRENCY1, A.WIRED_POOL_FEE, A.WIRED_POOL_TICK_SPACING, A.WIRED_POOL_HOOKS
+                A.WIRED_POOL_CURRENCY0,
+                A.WIRED_POOL_CURRENCY1,
+                A.WIRED_POOL_FEE,
+                A.WIRED_POOL_TICK_SPACING,
+                A.WIRED_POOL_HOOKS
             )
         );
         assertEq(id, A.WIRED_POOL_ID);

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
-import { aprFromRate, fmt, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, parseAmount, toInput } from '../lib/format'
+import { aprFromRate, fmt, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, minBig, parseAmount, toInput } from '../lib/format'
 import { useTx } from '../lib/useTx'
 import { AmountInput } from './AmountInput'
 import { ConnectGate } from './ConnectGate'
@@ -21,6 +21,7 @@ export function Lend() {
   const amount = parseAmount(input)
   const supplyApr = aprFromRate(pool.supplyRatePerSecond)
   const borrowApr = aprFromRate(pool.borrowRatePerSecond)
+  const depositRoom = maxBig(0n, pool.depositCap - pool.totalAssets)
 
   const switchTab = (t: Tab) => {
     setTab(t)
@@ -33,6 +34,8 @@ export function Lend() {
   if (user && amount !== undefined) {
     if (amount === 0n) problem = 'Enter an amount above zero.'
     else if (tab === 'deposit' && amount > user.ethBalance) problem = 'Amount is above your ETH balance.'
+    else if (tab === 'deposit' && amount > depositRoom)
+      problem = depositRoom === 0n ? 'The pool has reached its deposit cap.' : `The pool can take ${fmtEth(depositRoom)} more before it reaches its deposit cap.`
     else if (tab === 'withdraw' && amount > user.supplied) problem = 'Amount is above your supplied balance.'
     else if (tab === 'withdraw' && amount > pool.cash)
       problem = `Only ${fmtEth(pool.cash)} is idle in the pool right now; the rest is lent out. Try a smaller amount or wait for repayments.`
@@ -62,7 +65,7 @@ export function Lend() {
           <Stat label="Supply APR" value={fmtWadPct(supplyApr)} sub={`Borrow APR ${fmtWadPct(borrowApr)}`} />
           <Stat label="Utilization" value={fmtWadPct(pool.utilization, 1)} />
           <Stat label="Pool cash" value={fmtEth(pool.cash, 3)} sub="Available to withdraw or borrow" />
-          <Stat label="Total supplied" value={fmtEth(pool.totalAssets, 3)} sub={`Borrowed ${fmt(pool.totalDebt, 3)}`} />
+          <Stat label="Total supplied" value={fmtEth(pool.totalAssets, 3)} sub={`Borrowed ${fmt(pool.totalDebt, 3)} · Cap ${fmt(pool.depositCap, 2)}`} />
         </div>
         <div className="util-track" aria-hidden>
           <div className="util-fill" style={{ width: `${Math.min(100, Number(pool.utilization) / 1e16)}%` }} />
@@ -96,7 +99,7 @@ export function Lend() {
                   setAll(false)
                 }}
                 disabled={tx.busy}
-                max={tab === 'deposit' ? maxBig(0n, user.ethBalance - GAS_RESERVE) : user.supplied}
+                max={tab === 'deposit' ? minBig(depositRoom, maxBig(0n, user.ethBalance - GAS_RESERVE)) : user.supplied}
                 onMax={
                   tab === 'withdraw'
                     ? () => {

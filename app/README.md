@@ -73,3 +73,14 @@ maps error names to sentences by keyword.
   `localStorage`.
 - **Approve:** WIRED is approved for the exact deposit amount, then deposited (two transactions).
 - Reads refresh every 15 s and after each transaction.
+
+## Known npm advisories
+
+`npm audit` still reports three packages (and the packages that depend on them). `es-toolkit`, `ws` and `uuid` are
+patched through `overrides` in `package.json`. The rest have no compatible fix yet; all are denial-of-service or CSS
+issues in code from the wallet libraries, and none can reach funds or keys:
+
+- `zod` and `decode-uri-component`: used by WalletConnect. Bad input could at worst freeze the user's own tab.
+- `css-what`: RainbowKit's stylesheet tool. It is not in the built site.
+
+Check again when RainbowKit supports wagmi 3, which makes these wallet libraries optional.

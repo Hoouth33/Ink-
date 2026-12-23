@@ -52,7 +52,7 @@ export const oracleAbi = [
   },
   {
     "type": "function",
-    "name": "MAX_TWAP_WINDOW",
+    "name": "MAX_STEP_BPS",
     "inputs": [],
     "outputs": [
       {
@@ -65,7 +65,7 @@ export const oracleAbi = [
   },
   {
     "type": "function",
-    "name": "MAX_UP_STEP_BPS",
+    "name": "MAX_TWAP_WINDOW",
     "inputs": [],
     "outputs": [
       {
@@ -157,6 +157,24 @@ export const oracleAbi = [
         "name": "",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "liquidationPrice",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "wethPerUnit",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "ready",
+        "type": "bool",
+        "internalType": "bool"
       }
     ],
     "stateMutability": "view"

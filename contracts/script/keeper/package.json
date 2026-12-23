@@ -2,12 +2,13 @@
   "name": "inkwell-keeper",
   "private": true,
   "version": "0.1.0",
-  "description": "Pokes the Inkwell oracle and lists liquidatable positions",
+  "description": "Keeps the Inkwell oracle fresh and liquidates positions over the threshold",
   "type": "module",
   "main": "keeper.mjs",
   "scripts": {
     "start": "node keeper.mjs",
-    "once": "node keeper.mjs --once"
+    "once": "node keeper.mjs --once",
+    "test:fork": "node e2e.mjs"
   },
   "engines": { "node": ">=18" },
   "dependencies": {

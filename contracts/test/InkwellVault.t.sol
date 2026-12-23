@@ -309,6 +309,8 @@ contract InkwellVaultTest is BaseTest {
     }
 
     function test_liquidate_exactCover() public {
+        vm.prank(owner);
+        vault.setMinSaleBps(0); // outcomes below the sale floor
         uint256 debt = _setupUnderwater();
         uint256 reward = debt * 500 / 10_000;
         liquidator.setFixedOut(debt + reward);
@@ -324,6 +326,8 @@ contract InkwellVaultTest is BaseTest {
     }
 
     function test_liquidate_proceedsEqualDebt_smallBadDebt() public {
+        vm.prank(owner);
+        vault.setMinSaleBps(0); // outcomes below the sale floor
         uint256 debt = _setupUnderwater();
         liquidator.setFixedOut(debt);
         uint256 assetsBefore = pool.totalAssets();
@@ -336,6 +340,8 @@ contract InkwellVaultTest is BaseTest {
     }
 
     function test_liquidate_withBadDebt() public {
+        vm.prank(owner);
+        vault.setMinSaleBps(0); // outcomes below the sale floor
         uint256 debt = _setupUnderwater();
         liquidator.setRate(0.3e18); // proceeds 0.6 ETH < debt
         uint256 proceeds = 0.6 ether;
@@ -419,6 +425,85 @@ contract InkwellVaultTest is BaseTest {
         vm.prank(keeper);
         vault.liquidate(alice, 0);
         assertEq(pool.debtOf(alice), 0);
+    }
+
+    function test_liquidate_needsLiquidationPriceBelowThreshold() public {
+        _setupUnderwater();
+        // Lending price (spot) crashed, but the TWAP still says the position is fine.
+        oracle.setLiquidation(PRICE, true);
+        assertFalse(vault.isLiquidatable(alice));
+        vm.expectRevert(InkwellVault.NotLiquidatable.selector);
+        vault.liquidate(alice, 0);
+    }
+
+    function test_liquidate_needsReadyOracle() public {
+        _setupUnderwater();
+        oracle.setLiquidation(0, false);
+        assertFalse(vault.isLiquidatable(alice));
+        vm.expectRevert(InkwellVault.OracleUnsafe.selector);
+        vault.liquidate(alice, 0);
+    }
+
+    function test_liquidate_saleFloor() public {
+        uint256 debt = _setupUnderwater();
+        uint256 floor = 1.2 ether * 7_000 / 10_000;
+        liquidator.setFixedOut(floor - 1);
+        vm.expectRevert("slippage");
+        vault.liquidate(alice, 0);
+        liquidator.setFixedOut(floor);
+        vm.prank(keeper);
+        vault.liquidate(alice, 0);
+        assertEq(pool.debtOf(alice), 0);
+        assertEq(keeper.balance, debt * 500 / 10_000);
+    }
+
+    function test_setMinSaleBps() public {
+        assertEq(vault.minSaleBps(), 7_000);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, address(this)));
+        vault.setMinSaleBps(0);
+        vm.startPrank(owner);
+        vm.expectRevert(InkwellVault.InvalidParameter.selector);
+        vault.setMinSaleBps(9_001);
+        vault.setMinSaleBps(8_000);
+        assertEq(vault.minSaleBps(), 8_000);
+    }
+
+    // ---- Zero amounts, zero addresses and unexpected ETH ----
+
+    function test_zeroInputsRevert() public {
+        vm.startPrank(alice);
+        vm.expectRevert(InkwellVault.ZeroAmount.selector);
+        vault.depositCollateral(0);
+        vm.expectRevert(InkwellVault.ZeroAmount.selector);
+        vault.withdrawCollateral(0, alice);
+        vm.expectRevert(InkwellVault.ZeroAddress.selector);
+        vault.withdrawCollateral(1, address(0));
+        vm.expectRevert(InkwellVault.InsufficientCollateral.selector);
+        vault.withdrawCollateral(1, alice);
+        vm.expectRevert(InkwellVault.ZeroAmount.selector);
+        vault.borrow(0);
+        (bool ok,) = address(vault).call{value: 1}("");
+        assertFalse(ok, "direct ETH rejected");
+    }
+
+    /// A liquidator that reports more than it paid is caught by the vault's own balance check.
+    function test_liquidate_lyingLiquidatorReverts() public {
+        _setupUnderwater();
+        LyingLiquidator bad = new LyingLiquidator();
+        vm.prank(owner);
+        vault.setLiquidator(address(bad));
+        vm.expectRevert(InkwellVault.LiquidatorShortfall.selector);
+        vault.liquidate(alice, 0);
+    }
+
+    /// A caller contract that refuses the ETH reward cannot liquidate, and the position is untouched.
+    function test_liquidate_rewardRejectedReverts() public {
+        _setupUnderwater();
+        liquidator.setRate(0.6e18);
+        EthRejecter rej = new EthRejecter();
+        vm.expectRevert("call failed");
+        rej.call(address(vault), abi.encodeCall(vault.liquidate, (alice, 0)));
+        assertEq(vault.collateralOf(alice), 2e18);
     }
 
     // ---------------------------------------------------------------- admin
@@ -574,6 +659,8 @@ contract InkwellVaultTest is BaseTest {
         vm.warp(block.timestamp + dt);
         oracle.set(0.6e18, true);
         liquidator.setRate(rate);
+        vm.prank(owner);
+        vault.setMinSaleBps(0); // cover every sale outcome, bad debt included
         uint256 debt = pool.debtOf(alice);
         uint256 proceeds = 2e18 * rate / 1e18;
         uint256 assetsBefore = pool.totalAssets();
@@ -602,5 +689,11 @@ contract AcceptAll {
         (bool ok, bytes memory ret) = target.call{value: msg.value}(data);
         require(ok, "call failed");
         return ret;
+    }
+}
+
+contract LyingLiquidator {
+    function sellCollateral(uint256, uint256, address) external pure returns (uint256) {
+        return 100 ether;
     }
 }

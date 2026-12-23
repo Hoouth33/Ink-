@@ -12,8 +12,8 @@ import {WiredPool} from "./libraries/WiredPool.sol";
 /// over any window is a difference of two cumulatives found by binary search (O(log n) reads).
 /// Between observations the price is a step function: each recorded spot holds until the next one, and the
 /// newest holds until now. An observation recorded in the current block therefore has zero weight, so a
-/// price pushed and poked within one block does not move the TWAP. Each recorded spot is also capped at
-/// MAX_UP_STEP_BPS above the previous one, which bounds how far a single pushed observation can lift the TWAP.
+/// price pushed and poked within one block does not move the TWAP. Each recorded spot is also kept within
+/// MAX_STEP_BPS of the previous one, which bounds how far a single pushed observation can move the TWAP.
 /// All public prices are net of the ChimeraHook404 fee on WETH output, read live from the hook.
 contract InkwellOracle is IInkwellOracle, Ownable2Step {
     // ---- Constants and hard bounds ----
@@ -30,11 +30,11 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
     uint256 public constant MIN_STALENESS = 5 minutes;
     uint256 public constant MAX_STALENESS = 24 hours;
 
-    /// @notice Largest rise of one recorded observation over the previous one, in bps. Falls are not clamped.
-    /// A pushed spot can lift the TWAP by at most this much per observation, even if the keeper stops and the
-    /// inflated observation stays the newest. Real rises are tracked over a few pokes (lagging is the
-    /// conservative direction for lending, and the deviation breaker blocks borrows while it lags).
-    uint256 public constant MAX_UP_STEP_BPS = 1000;
+    /// @notice Largest move of one recorded observation from the previous one, in bps, either way.
+    /// Up: bounds how far a pushed spot can lift the lending price. Down: bounds how far it can lower the
+    /// liquidation price. Both hold even if the keeper stops and the pushed observation stays the newest.
+    /// Real moves are tracked over a few pokes. Lending is safe meanwhile: price() also takes the live spot.
+    uint256 public constant MAX_STEP_BPS = 1000;
 
     uint256 private constant BPS = 10_000;
 
@@ -94,8 +94,10 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
             Observation memory last = _obs[_newest];
             cumulative = last.cumulative + uint256(last.spot) * (block.timestamp - last.timestamp);
             idx = (_newest + 1) % CAPACITY;
-            uint256 cap = uint256(last.spot) * (BPS + MAX_UP_STEP_BPS) / BPS;
-            if (last.spot != 0 && spot > cap) spot = cap; // a zero record must not pin the price at zero
+            uint256 high = uint256(last.spot) * (BPS + MAX_STEP_BPS) / BPS;
+            uint256 low = uint256(last.spot) * (BPS - MAX_STEP_BPS) / BPS;
+            if (last.spot != 0 && spot > high) spot = high; // a zero record must not pin the price at zero
+            if (spot < low) spot = low;
         }
         _obs[idx] = Observation(uint40(block.timestamp), uint216(spot), cumulative);
         _newest = idx;
@@ -121,6 +123,14 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         uint256 feeBps = WiredPool.hookFeeBps();
         uint256 low = spotG < twapG ? spotG : twapG;
         wethPerUnit = WiredPool.applyHookFee(low, feeBps);
+    }
+
+    /// @inheritdoc IInkwellOracle
+    function liquidationPrice() external view override returns (uint256 wethPerUnit, bool ready) {
+        uint256 spotG = WiredPool.grossSpot();
+        (uint256 twapG, bool covered) = _twapGross();
+        ready = covered && _fresh();
+        wethPerUnit = WiredPool.applyHookFee(spotG > twapG ? spotG : twapG, WiredPool.hookFeeBps());
     }
 
     /// @inheritdoc IInkwellOracle
@@ -156,12 +166,16 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         spotG = WiredPool.grossSpot();
         bool covered;
         (twapG, covered) = _twapGross();
-        safe = covered && spotG > 0 && twapG > 0 && block.timestamp - _obs[_newest].timestamp <= maxStaleness;
+        safe = covered && spotG > 0 && twapG > 0 && _fresh();
         if (safe) {
             uint256 diff = spotG > twapG ? spotG - twapG : twapG - spotG;
             // |spot - twap| / twap > maxDeviation  <=>  diff * BPS > maxDeviation * twap
             if (diff * BPS > maxDeviationBps * twapG) safe = false;
         }
+    }
+
+    function _fresh() private view returns (bool) {
+        return block.timestamp - _obs[_newest].timestamp <= maxStaleness;
     }
 
     /// @dev Gross TWAP over [now - twapWindow, now]. If the oldest observation is newer than the window

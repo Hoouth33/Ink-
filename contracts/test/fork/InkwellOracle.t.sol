@@ -122,8 +122,11 @@ contract InkwellOracleForkTest is RiskForkBase {
 
         vm.warp(t0 + 20 minutes);
         _pushDown(2e18);
-        uint256 s2 = _grossSpot();
         oracle.poke();
+        // The fall is larger than MAX_STEP_BPS, so the record is clamped to -10%.
+        (, uint256 s2,) = oracle.observation(0);
+        assertEq(s2, s1 * 9_000 / 10_000);
+        assertLt(_grossSpot(), s2);
 
         vm.warp(t0 + 35 minutes);
         // window [t0+5m, t0+35m]: s0 for 5m, s1 for 10m, s2 for 15m
@@ -249,9 +252,9 @@ contract InkwellOracleForkTest is RiskForkBase {
             assertLe(later, before + before / 1e6);
         }
         // With nobody poking, the inflated observation stays the newest and holds, but it was recorded at
-        // most MAX_UP_STEP_BPS above the previous one, so the twap can drift up by 10% at most (not +63%).
+        // most MAX_STEP_BPS above the previous one, so the twap can drift up by 10% at most (not +63%).
         uint256 twapEnd = oracle.twapPrice();
-        assertLe(twapEnd, before * (10_000 + oracle.MAX_UP_STEP_BPS()) / 10_000 + 1);
+        assertLe(twapEnd, before * (10_000 + oracle.MAX_STEP_BPS()) / 10_000 + 1);
         // One honest keeper poke restores a correct newest observation; the twap then decays back.
         oracle.poke();
         vm.warp(block.timestamp + 30 minutes);

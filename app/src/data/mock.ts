@@ -46,6 +46,7 @@ type MockState = {
 }
 
 const RESERVE_FACTOR_BPS = 1500n
+const DEPOSIT_CAP = e(10)
 
 function initialState(): MockState {
   const cash = e(3.6)
@@ -185,11 +186,14 @@ class MockStore {
     const supplyRate = (borrowRate * util * (10_000n - RESERVE_FACTOR_BPS)) / WAD / 10_000n
     const price = this.price()
     const ltv = ltvBps(s.collateral, s.userDebt, price)
+    // Liquidations use the higher of spot and TWAP, like the oracle's liquidationPrice().
+    const liquidationLtv = ltvBps(s.collateral, s.userDebt, s.spot > s.twap ? s.spot : s.twap)
     return {
       pool: {
         cash: s.cash,
         totalDebt,
         totalAssets: this.totalAssets(),
+        depositCap: DEPOSIT_CAP,
         utilization: util,
         supplyRatePerSecond: supplyRate,
         borrowRatePerSecond: borrowRate,
@@ -224,7 +228,7 @@ class MockStore {
         ltvBps: ltv,
         maxBorrow: this.maxBorrow(),
         isWhitelisted: s.userWhitelisted,
-        isLiquidatable: ltv !== 0n && ltv > s.liquidationLtvBps,
+        isLiquidatable: liquidationLtv > s.liquidationLtvBps,
       },
     }
   }
@@ -295,6 +299,7 @@ const actions: ProtocolActions = {
       () => {
         req(assets > 0n, 'Enter a valid amount.')
         req(assets <= s.ethBalance, 'Not enough ETH in your wallet to cover this transaction and gas.')
+        req(mockStore.totalAssets() + assets <= DEPOSIT_CAP, 'This would exceed the pool deposit cap.')
       },
       (s) => {
         const shares = mockStore.convertToShares(assets)

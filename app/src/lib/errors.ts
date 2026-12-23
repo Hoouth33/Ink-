@@ -10,6 +10,7 @@ const HINTS: [RegExp, string][] = [
   [/whitelist/i, 'This wallet is not on the borrower whitelist yet.'],
   [/oracle|unsafe|stale|circuit/i, 'The price oracle is not safe right now, so new borrows and collateral withdrawals are paused.'],
   [/paused/i, 'Borrowing is paused by the admin.'],
+  [/depositcap/i, 'The pool has reached its deposit cap. Try a smaller amount.'],
   [/globalcap|global.?debt|globaldebtcap/i, 'This would exceed the protocol-wide debt cap.'],
   [/walletcap|wallet.?debt|walletdebtcap/i, 'This would exceed the per-wallet debt cap.'],
   [/cap/i, 'This would exceed a debt cap.'],

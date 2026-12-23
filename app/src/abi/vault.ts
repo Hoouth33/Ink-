@@ -35,6 +35,19 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_MIN_SALE_BPS",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "SURPLUS_ETH_GAS",
     "inputs": [],
     "outputs": [
@@ -358,6 +371,19 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "minSaleBps",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "oracle",
     "inputs": [],
     "outputs": [
@@ -491,6 +517,19 @@ export const vaultAbi = [
       },
       {
         "name": "liquidationLtv",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setMinSaleBps",
+    "inputs": [
+      {
+        "name": "bps",
         "type": "uint256",
         "internalType": "uint256"
       }
@@ -832,6 +871,19 @@ export const vaultAbi = [
       },
       {
         "name": "liquidationLtvBps",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MinSaleSet",
+    "inputs": [
+      {
+        "name": "minSaleBps",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
