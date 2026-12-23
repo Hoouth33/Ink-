@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "build": {
     "env": {
-      "VITE_DEMO": "1"
+      "VITE_DEMO": "1",
+      "VITE_WALLETCONNECT_PROJECT_ID": "6e9ec4518a8125f14ef8c8bad6f9ad75"
     }
   },
   "headers": [
