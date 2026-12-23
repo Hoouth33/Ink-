@@ -46,11 +46,11 @@ type MockState = {
 }
 
 const RESERVE_FACTOR_BPS = 1500n
-const DEPOSIT_CAP = e(10)
+const DEPOSIT_CAP = e(2)
 
 function initialState(): MockState {
-  const cash = e(3.6)
-  const otherDebt = e(1.4)
+  const cash = e(1.2)
+  const otherDebt = e(0.2)
   return {
     cash,
     otherDebt,
@@ -63,7 +63,7 @@ function initialState(): MockState {
     maxLtvBps: 3500n,
     liquidationLtvBps: 5000n,
     liquidationRewardBps: 500n,
-    globalDebtCap: e(5),
+    globalDebtCap: e(0.7),
     walletDebtCap: e(0.7),
     whitelistEnabled: false,
     userWhitelisted: true,

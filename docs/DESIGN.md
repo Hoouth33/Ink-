@@ -56,8 +56,24 @@ Trade-offs:
 - After a gap of more than 10 minutes, borrowing and liquidations revert until there are 30 minutes of observations without one. The keeper must keep running.
 - Within the 70% sale floor, the caller of a valid liquidation can sandwich the sale and take part of the borrower's surplus (up to about 0.55 ETH over 5 positions in a fork test; lenders lost nothing). A floor of 80% blocked legitimate liquidations after a 7 WIRED crash, so it stays at 70% until partial liquidations exist.
 - If the price falls and recovers, the TWAP lags behind, so a position can be liquidated shortly after the spot is back up.
-- Someone who holds the price down for around 30 minutes, against arbitrage, can still trigger liquidations.
+- Someone who holds the price down for around 30 minutes, against arbitrage, can still trigger liquidations. See the next section.
 - The sale floor also holds back a liquidation while the spot is far below the TWAP, or when the position is so large that its own sale moves the price over ~30%. Someone can cause this on purpose by dumping about 10 WIRED before each liquidation, paying the 3% fee both ways every time. The first clears as the TWAP catches up; for the second the Safe can lower the floor, down to 0. Add partial liquidations before raising the caps much.
+
+### Holding the price down: why the launch cap is 0.7 ETH
+
+The TWAP stops moves inside one transaction, not a real one. Someone can sell about 8 WIRED, wait about 30 minutes while the honest keeper records the low price, liquidate everybody into the bottom of the pool, and buy the WIRED back cheaper. The keeper cannot prevent it. Measured on the fork with nobody buying the dip (`HoldAttack.t.sol`), 8 to 30 WIRED dumped:
+
+| Total debt | Attacker's result | Lenders' worst loss |
+| --- | --- | --- |
+| 4.9 ETH | +3.8 to +7.1 ETH | 2.0 ETH |
+| 1.4 ETH | +0.7 to +0.9 ETH | 0.5 ETH |
+| 0.7 ETH | -0.09 to -0.57 ETH | 0.25 ETH |
+
+What protects lenders and borrowers is therefore that the prize stays below the cost, about 3% of the dump each way. `DeployAll.s.sol` and the Safe batch set the total debt cap to 0.7 ETH and the deposit cap to 2 ETH. With the price already down and the loan at 45% LTV, the attack only just loses, so **do not raise the cap** without a new design (partial liquidations plus a limit on WIRED sold per hour, neither proven yet) or a much deeper WIRED market, and a new run of `HoldAttack.t.sol`. A lower max LTV does not help: more WIRED is sold per ETH of debt. 
+
+The exception is the pool's creator, who can lower the hook fee to 1% first: at today's price they would make about 0.7 ETH even with the launch cap, taken from the borrower. The WIRED team can already replace the token contract, so using WIRED as collateral means trusting them either way.
+
+The same cap limits the opposite attack, holding a pump for 45 minutes and borrowing against the inflated price, to 0.7 ETH.
 
 ## Default parameters (partners to approve)
 
@@ -67,8 +83,8 @@ Trade-offs:
 | Liquidation LTV | 50% | Room for a ~30% drop before liquidation |
 | Liquidation reward | 5% of debt repaid | Pays the caller's gas and risk |
 | Minimum sale result | 70% of value at the liquidation price | Stops a caller from sandwiching the sale |
-| Pool deposit cap | 10 ETH | Limits what lenders can lose |
-| Global debt cap | 5 ETH | Liquidating ~6 WIRED loses ~20% to fee + impact (see below) |
+| Pool deposit cap | 2 ETH at launch (contract default 10) | Limits what lenders can lose |
+| Global debt cap | 0.7 ETH at launch (contract default 5) | Keeps attacks unprofitable (see above) |
 | Per-wallet debt cap | 0.7 ETH | Spreads risk across borrowers. One person can use several wallets, so the global cap is the real limit |
 | Minimum loan | 0.01 ETH | Keeps every loan worth liquidating; fixed in the contract |
 | Longest gap between observations | 10 minutes | See above; the owner can set 5 to 30 minutes |
@@ -81,7 +97,7 @@ Trade-offs:
 - Spot: 2.4228 ETH per WIRED.
 - Selling 1 WIRED returns 2.2710 ETH (−6.3%: 3% hook fee + ~3.4% impact).
 - Selling the next 5 returns 1.878 ETH each on average. All 6 together lose ~20% versus spot.
-- With the 5 ETH cap at 35% LTV, about 6 WIRED back the whole book. After a 30% drop to the 50% liquidation point, a full sale still covers the debt.
+- With 5 ETH of debt at 35% LTV, about 6 WIRED back the whole book. After a 30% drop to the 50% liquidation point, a full sale still covers the debt.
 
 ## Hook constraints the liquidator must respect
 

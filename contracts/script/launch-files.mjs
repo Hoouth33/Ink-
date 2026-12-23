@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const source = process.argv[2] ?? `${root}broadcast/DeployAll.s.sol/57073/run-latest.json`;
 const out = process.env.OUT_DIR ?? `${root}launch`;
-const DEPOSIT_CAP = "10000000000000000000"; // 10 ETH
+const DEPOSIT_CAP = "2000000000000000000"; // 2 ETH
+const DEBT_CAP = "700000000000000000"; // 0.7 ETH in total, see "Holding the price down" in docs/DESIGN.md
 
 const run = JSON.parse(readFileSync(source, "utf8"));
 if (Number(run.chain) !== 57073) throw new Error(`${source} is not an Ink mainnet deployment`);
@@ -53,6 +54,7 @@ const batch = {
   meta: { name: "Open Inkwell", description: "Accept ownership of the four contracts, then open deposits and borrowing." },
   transactions: [
     ...[pool, vault, oracle, liquidator].map((c) => call(c.contractAddress, "acceptOwnership")),
+    call(vault.contractAddress, "setGlobalDebtCap", "uint256", DEBT_CAP),
     call(pool.contractAddress, "setDepositCap", "uint256", DEPOSIT_CAP),
     call(vault.contractAddress, "setCollateralPaused", "bool", "false"),
     call(vault.contractAddress, "setBorrowPaused", "bool", "false"),

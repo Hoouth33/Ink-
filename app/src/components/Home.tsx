@@ -8,7 +8,7 @@ export function Home() {
   const lendRate = snapshot && aprFromRate(snapshot.pool.supplyRatePerSecond)
   const borrowRate = snapshot && aprFromRate(snapshot.pool.borrowRatePerSecond)
   const price = snapshot?.oracle.price
-  const loanFor1 = snapshot && minBig((snapshot.oracle.price * snapshot.vault.maxLtvBps) / 10_000n, snapshot.vault.walletDebtCap)
+  const loanFor1 = snapshot && minBig((snapshot.oracle.price * snapshot.vault.maxLtvBps) / 10_000n, snapshot.vault.walletDebtCap, snapshot.vault.globalDebtCap)
 
   return (
     <div className="home">

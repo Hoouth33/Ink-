@@ -25,6 +25,10 @@ interface ISafe {
 ///   SAFE=0x... PUBLIC_BORROWING=true forge script script/DeployAll.s.sol --rpc-url ink --ledger --broadcast
 /// For a restricted launch, replace PUBLIC_BORROWING=true with WHITELIST=0xa,0xb.
 contract DeployAll is Script {
+    /// @notice Total debt allowed at launch. This is the main defence against someone who dumps WIRED, holds the
+    /// price down for 30 minutes and liquidates everybody: the prize must stay below the cost. See docs/DESIGN.md.
+    uint256 public constant LAUNCH_DEBT_CAP = 0.7 ether;
+
     struct Deployed {
         InkwellPool pool;
         InkwellVault vault;
@@ -48,6 +52,7 @@ contract DeployAll is Script {
         d = deployAll(deployer, safe, whitelist);
         // The deployer still owns the vault here: the Safe has not accepted ownership yet.
         if (publicBorrowing) d.vault.setWhitelistEnabled(false);
+        d.vault.setGlobalDebtCap(LAUNCH_DEBT_CAP);
         vm.stopBroadcast();
 
         console2.log("InkwellPool proxy     ", address(d.pool));
@@ -58,6 +63,7 @@ contract DeployAll is Script {
         console2.log("InkwellLiquidator     ", address(d.liquidator));
         console2.log("Pending owner (Safe)  ", safe);
         console2.log("Whitelist enabled     ", d.vault.whitelistEnabled());
+        console2.log("Total debt cap (wei)  ", d.vault.globalDebtCap());
         console2.log("Next: start the keeper. Then, in the Safe's Transaction Builder,");
         console2.log("load the batch written by script/launch-files.mjs to accept ownership and open.");
     }

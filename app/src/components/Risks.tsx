@@ -44,7 +44,15 @@ export function Risks() {
           changed or borrowing paused, by a wallet that needs the approval of all three of its owners. There is no
           waiting period.
         </li>
-        <li>WIRED is made by another team, which can change its token contract. That could affect your collateral.</li>
+        <li>
+          <strong>The WIRED price can be pushed on purpose.</strong> The market is small. Someone with a lot of WIRED can hold
+          the price down for about half an hour and cause real liquidations. The low limits make this unprofitable, not
+          impossible.
+        </li>
+        <li>
+          WIRED is made by another team, which can change its token contract and the fee of its market. That could hurt your
+          collateral, so using Inkwell also means trusting them.
+        </li>
         <li>
           Prices come from one Uniswap pool. They must be recorded regularly, and liquidations need someone to run them. If
           that stops for 10 minutes, borrowing and liquidations pause for at least 30 minutes, and may come too late.

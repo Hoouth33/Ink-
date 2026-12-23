@@ -102,7 +102,7 @@ async function main() {
     await minute();
     await done(oracle.poke());
   }
-  await done(pool.deposit({ value: parseEther("5") }));
+  await done(pool.deposit({ value: parseEther("2") }));
   await done(new Contract(WIRED, erc20, holder).approve(vaultAddr, parseEther("1")));
   await done(vault.depositCollateral(parseEther("0.87")));
   await done(vault.borrow(parseEther("0.7")));
