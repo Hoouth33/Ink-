@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-import {IInkwellOracle} from "../../src/interfaces/IInkwellOracle.sol";
-import {IInkwellLiquidator} from "../../src/interfaces/IInkwellLiquidator.sol";
+import {IInkpawnOracle} from "../../src/interfaces/IInkpawnOracle.sol";
+import {IInkpawnLiquidator} from "../../src/interfaces/IInkpawnLiquidator.sol";
 import {IChimeraToken404, IWETH} from "../../src/interfaces/external/IChimeraToken404.sol";
 
 /// @dev WETH9-like.
@@ -87,7 +87,7 @@ contract MockWIRED {
     }
 }
 
-contract MockOracle is IInkwellOracle {
+contract MockOracle is IInkpawnOracle {
     uint256 public px;
     bool public isSafe = true;
     bool public pokeReverts;
@@ -153,7 +153,7 @@ contract MockOracle is IInkwellOracle {
 }
 
 /// @dev Sells WIRED at a fixed rate (WETH wei per 1e18 WIRED) out of a pre-funded WETH balance.
-contract MockLiquidator is IInkwellLiquidator {
+contract MockLiquidator is IInkpawnLiquidator {
     IChimeraToken404 public immutable wired;
     IWETH public immutable weth;
     address public vault;

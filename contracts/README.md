@@ -1,4 +1,4 @@
-# Inkwell contracts
+# Inkpawn contracts
 
 Foundry project. The design, parameters and trade-offs are in [`docs/DESIGN.md`](../docs/DESIGN.md).
 

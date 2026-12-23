@@ -9,7 +9,7 @@ export function Risks() {
     <section className="card prose">
       <h2>Risks</h2>
       <p>
-        Inkwell is experimental. <strong>No outside firm has audited it.</strong> Only use money you can afford to lose
+        Inkpawn is experimental. <strong>No outside firm has audited it.</strong> Only use money you can afford to lose
         completely.
       </p>
       <h3>If you lend ETH</h3>
@@ -51,7 +51,7 @@ export function Risks() {
         </li>
         <li>
           WIRED is made by another team, which can change its token contract and the fee of its market. That could hurt your
-          collateral, so using Inkwell also means trusting them.
+          collateral, so using Inkpawn also means trusting them.
         </li>
         <li>
           Prices come from one Uniswap pool. They must be recorded regularly, and liquidations need someone to run them. If

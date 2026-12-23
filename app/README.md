@@ -1,6 +1,6 @@
-# Inkwell web app
+# Inkpawn web app
 
-Static single-page app for Inkwell on Ink mainnet (chain id 57073): lend ETH, or borrow ETH against WIRED.
+Static single-page app for Inkpawn on Ink mainnet (chain id 57073): lend ETH, or borrow ETH against WIRED.
 Vite + React + TypeScript, wagmi v2 + viem, RainbowKit. No backend.
 
 ## Run
@@ -21,9 +21,9 @@ Copy `.env.example` to `.env` (or `.env.local`). Values are baked in at build ti
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `VITE_POOL` | for live mode | `InkwellPool` proxy address |
-| `VITE_VAULT` | for live mode | `InkwellVault` proxy address |
-| `VITE_ORACLE` | for live mode | `InkwellOracle` address |
+| `VITE_POOL` | for live mode | `InkpawnPool` proxy address |
+| `VITE_VAULT` | for live mode | `InkpawnVault` proxy address |
+| `VITE_ORACLE` | for live mode | `InkpawnOracle` address |
 | `VITE_RPC_URL` | no | Ink RPC, default `https://rpc-gel.inkonchain.com` |
 | `VITE_WALLETCONNECT_PROJECT_ID` | for a public site | WalletConnect Cloud project id (free). Without it only browser-extension wallets are offered, so most phones cannot connect. |
 | `VITE_DEMO` | no | Set to `1` to build the demo without addresses |
@@ -61,7 +61,7 @@ npm run abi
 ```
 
 If the implementations add custom errors, point `scripts/gen-abis.mjs` at the implementation contracts
-(e.g. `src/InkwellVault.sol:InkwellVault`) so reverts decode to readable messages; `src/lib/errors.ts`
+(e.g. `src/InkpawnVault.sol:InkpawnVault`) so reverts decode to readable messages; `src/lib/errors.ts`
 maps error names to sentences by keyword.
 
 ## Layout

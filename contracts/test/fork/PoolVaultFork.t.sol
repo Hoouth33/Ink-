@@ -6,8 +6,8 @@ import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.s
 
 import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
 import {IChimeraToken404, IWETH} from "../../src/interfaces/external/IChimeraToken404.sol";
-import {InkwellPool} from "../../src/InkwellPool.sol";
-import {InkwellVault} from "../../src/InkwellVault.sol";
+import {InkpawnPool} from "../../src/InkpawnPool.sol";
+import {InkpawnVault} from "../../src/InkpawnVault.sol";
 import {MockOracle, MockLiquidator} from "../mocks/Mocks.sol";
 
 /// @dev Pool + vault on an Ink mainnet fork with the real WIRED token and WETH; oracle and liquidator mocked.
@@ -21,8 +21,8 @@ contract PoolVaultForkTest is Test {
     address lender = makeAddr("lender");
     address keeper = makeAddr("keeper");
 
-    InkwellPool pool;
-    InkwellVault vault;
+    InkpawnPool pool;
+    InkpawnVault vault;
     MockOracle oracle;
     MockLiquidator liquidator;
 
@@ -32,16 +32,16 @@ contract PoolVaultForkTest is Test {
         oracle = new MockOracle(2.35e18);
         liquidator = new MockLiquidator(A.WIRED, A.WETH);
 
-        InkwellPool poolImpl = new InkwellPool(A.WETH);
-        pool = InkwellPool(
-            payable(new ERC1967Proxy(address(poolImpl), abi.encodeCall(InkwellPool.initialize, (owner, address(0)))))
+        InkpawnPool poolImpl = new InkpawnPool(A.WETH);
+        pool = InkpawnPool(
+            payable(new ERC1967Proxy(address(poolImpl), abi.encodeCall(InkpawnPool.initialize, (owner, address(0)))))
         );
-        InkwellVault vaultImpl = new InkwellVault(A.WIRED, A.WETH);
-        vault = InkwellVault(
+        InkpawnVault vaultImpl = new InkpawnVault(A.WIRED, A.WETH);
+        vault = InkpawnVault(
             payable(new ERC1967Proxy(
                     address(vaultImpl),
                     abi.encodeCall(
-                        InkwellVault.initialize, (owner, address(pool), address(oracle), address(liquidator))
+                        InkpawnVault.initialize, (owner, address(pool), address(oracle), address(liquidator))
                     )
                 ))
         );

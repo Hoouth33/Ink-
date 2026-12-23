@@ -4,20 +4,20 @@ pragma solidity ^0.8.26;
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {Test} from "forge-std/Test.sol";
 import {BaseTest} from "./Base.t.sol";
-import {InkwellPool} from "../src/InkwellPool.sol";
-import {InkwellVault} from "../src/InkwellVault.sol";
+import {InkpawnPool} from "../src/InkpawnPool.sol";
+import {InkpawnVault} from "../src/InkpawnVault.sol";
 import {MockOracle, MockLiquidator, MockWIRED} from "./mocks/Mocks.sol";
 
 /// @dev Random users doing random things in random order, with prices and time moving.
 contract Handler is Test {
-    InkwellPool immutable pool;
-    InkwellVault immutable vault;
+    InkpawnPool immutable pool;
+    InkpawnVault immutable vault;
     MockOracle immutable oracle;
     MockLiquidator immutable liquidator;
     address[] public users;
     mapping(bytes32 => uint256) public done;
 
-    constructor(InkwellPool p, InkwellVault v, MockOracle o, MockLiquidator l, address[] memory u) {
+    constructor(InkpawnPool p, InkpawnVault v, MockOracle o, MockLiquidator l, address[] memory u) {
         (pool, vault, oracle, liquidator, users) = (p, v, o, l, u);
     }
 

@@ -1,4 +1,4 @@
-# Inkwell
+# Inkpawn
 
 Borrow ETH against WIRED on Ink. MVP: pool lending, WIRED only, capped, open to all borrowers.
 

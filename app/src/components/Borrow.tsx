@@ -30,7 +30,7 @@ import { hasAckedNftWarning, NftWarningModal } from './NftWarning'
 import { Alert, Details, Row, Stat } from './Stat'
 import { TxStatus } from './TxStatus'
 
-/** InkwellVault.MIN_DEBT, fixed in the contract. */
+/** InkpawnVault.MIN_DEBT, fixed in the contract. */
 const MIN_LOAN = 10n ** 16n
 
 type Tab = 'deposit' | 'borrow' | 'repay' | 'withdraw'

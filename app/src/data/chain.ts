@@ -194,7 +194,7 @@ export function useChainProtocol(): Protocol {
   if (goodGlobal && !(poolMatches && oracleMatches))
     error = `This site is out of date with the contracts. ${poolMatches ? 'Only repaying is possible' : 'Nothing can be sent'} until it is updated.`
   else if (!goodGlobal && globalFailed)
-    error = 'Could not reach the Inkwell contracts on Ink. Retrying every few seconds.'
+    error = 'Could not reach the Inkpawn contracts on Ink. Retrying every few seconds.'
 
   const refresh = useCallback(() => {
     void global.refetch()

@@ -11,7 +11,7 @@ export function ConnectGate({ children }: { children: ReactNode }) {
   if (wrongChain)
     return (
       <div className="gate">
-        <p>Your wallet is on another network. Inkwell works on the Ink network.</p>
+        <p>Your wallet is on another network. Inkpawn works on the Ink network.</p>
         <button className="btn" disabled={isPending} onClick={() => switchChain({ chainId: ink.id })}>
           Switch to Ink
         </button>

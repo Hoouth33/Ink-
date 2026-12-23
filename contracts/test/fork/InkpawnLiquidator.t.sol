@@ -4,19 +4,19 @@ pragma solidity ^0.8.26;
 import {console2} from "forge-std/Test.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {RiskForkBase} from "./RiskForkBase.sol";
-import {InkwellLiquidator} from "../../src/InkwellLiquidator.sol";
-import {InkwellOracle} from "../../src/InkwellOracle.sol";
-import {IInkwellLiquidator} from "../../src/interfaces/IInkwellLiquidator.sol";
+import {InkpawnLiquidator} from "../../src/InkpawnLiquidator.sol";
+import {InkpawnOracle} from "../../src/InkpawnOracle.sol";
+import {IInkpawnLiquidator} from "../../src/interfaces/IInkpawnLiquidator.sol";
 
-contract InkwellLiquidatorForkTest is RiskForkBase {
-    InkwellLiquidator liq;
+contract InkpawnLiquidatorForkTest is RiskForkBase {
+    InkpawnLiquidator liq;
     address owner = makeAddr("owner");
     address vault = makeAddr("vault");
     address recipient = makeAddr("recipient");
 
     function setUp() public {
         _fork();
-        liq = new InkwellLiquidator(vault, owner);
+        liq = new InkpawnLiquidator(vault, owner);
     }
 
     /// @dev Move `amount` of HOLDER's real WIRED into the liquidator, as the vault would.
@@ -83,14 +83,14 @@ contract InkwellLiquidatorForkTest is RiskForkBase {
         uint256 quote = liq.quoteSell(1e18);
         _fund(1e18);
         vm.expectEmit(address(liq));
-        emit IInkwellLiquidator.Sold(1e18, quote, recipient);
+        emit IInkpawnLiquidator.Sold(1e18, quote, recipient);
         _sell(1e18, 0);
     }
 
     function test_revertsBelowMinWethOut() public {
         uint256 quote = liq.quoteSell(1e18);
         _fund(1e18);
-        vm.expectRevert(abi.encodeWithSelector(InkwellLiquidator.Slippage.selector, quote, quote + 1));
+        vm.expectRevert(abi.encodeWithSelector(InkpawnLiquidator.Slippage.selector, quote, quote + 1));
         _sell(1e18, quote + 1);
         // Nothing moved: the WIRED is still there for a retry.
         assertEq(WIRED.balanceOf(address(liq)), 1e18);
@@ -100,23 +100,23 @@ contract InkwellLiquidatorForkTest is RiskForkBase {
 
     function test_rejectsNonVault() public {
         _fund(1e18);
-        vm.expectRevert(InkwellLiquidator.NotVault.selector);
+        vm.expectRevert(InkpawnLiquidator.NotVault.selector);
         liq.sellCollateral(1e18, 0, recipient);
         vm.prank(owner);
-        vm.expectRevert(InkwellLiquidator.NotVault.selector);
+        vm.expectRevert(InkpawnLiquidator.NotVault.selector);
         liq.sellCollateral(1e18, 0, recipient);
     }
 
     function test_rejectsDirectCallback() public {
-        vm.expectRevert(InkwellLiquidator.NotPoolManager.selector);
-        liq.unlockCallback(abi.encode(InkwellLiquidator.SellData(1e18, 0, address(this))));
+        vm.expectRevert(InkpawnLiquidator.NotPoolManager.selector);
+        liq.unlockCallback(abi.encode(InkpawnLiquidator.SellData(1e18, 0, address(this))));
     }
 
     function test_revertsWithoutCollateral() public {
         _fund(1e18);
-        vm.expectRevert(abi.encodeWithSelector(InkwellLiquidator.InsufficientWired.selector, 1e18, 2e18));
+        vm.expectRevert(abi.encodeWithSelector(InkpawnLiquidator.InsufficientWired.selector, 1e18, 2e18));
         _sell(2e18, 0);
-        vm.expectRevert(InkwellLiquidator.ZeroAmount.selector);
+        vm.expectRevert(InkpawnLiquidator.ZeroAmount.selector);
         _sell(0, 0);
     }
 
@@ -139,7 +139,7 @@ contract InkwellLiquidatorForkTest is RiskForkBase {
         liq.setVault(newVault);
         _fund(1e18);
         vm.prank(vault);
-        vm.expectRevert(InkwellLiquidator.NotVault.selector);
+        vm.expectRevert(InkpawnLiquidator.NotVault.selector);
         liq.sellCollateral(1e18, 0, recipient);
         vm.prank(newVault);
         liq.sellCollateral(1e18, 0, recipient);
@@ -163,7 +163,7 @@ contract InkwellLiquidatorForkTest is RiskForkBase {
 
     /// @notice Push spot down ~30% with real sells, then liquidate 6 WIRED.
     function test_crashThenSixWiredStillClears() public {
-        InkwellOracle oracle = new InkwellOracle(owner);
+        InkpawnOracle oracle = new InkpawnOracle(owner);
         for (uint256 i = 0; i < 7; i++) {
             vm.warp(block.timestamp + 5 minutes);
             oracle.poke();

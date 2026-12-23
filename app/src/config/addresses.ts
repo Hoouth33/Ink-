@@ -9,13 +9,13 @@ function readAddress(name: string, raw: string | undefined): Address | undefined
   const value = raw?.trim()
   if (!value) return undefined
   if (!isAddress(value, { strict: false })) {
-    console.warn(`[inkwell] ${name}="${value}" is not a valid address; ignoring it.`)
+    console.warn(`[inkpawn] ${name}="${value}" is not a valid address; ignoring it.`)
     return undefined
   }
   return getAddress(value)
 }
 
-/** Inkwell contracts, filled from env at build time. */
+/** Inkpawn contracts, filled from env at build time. */
 export const POOL = readAddress('VITE_POOL', import.meta.env.VITE_POOL)
 export const VAULT = readAddress('VITE_VAULT', import.meta.env.VITE_VAULT)
 export const ORACLE = readAddress('VITE_ORACLE', import.meta.env.VITE_ORACLE)

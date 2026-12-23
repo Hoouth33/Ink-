@@ -5,10 +5,10 @@ import {Script, console2} from "forge-std/Script.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 
 import {InkAddresses as A} from "../src/libraries/InkAddresses.sol";
-import {InkwellPool} from "../src/InkwellPool.sol";
-import {InkwellVault} from "../src/InkwellVault.sol";
-import {InkwellOracle} from "../src/InkwellOracle.sol";
-import {InkwellLiquidator} from "../src/InkwellLiquidator.sol";
+import {InkpawnPool} from "../src/InkpawnPool.sol";
+import {InkpawnVault} from "../src/InkpawnVault.sol";
+import {InkpawnOracle} from "../src/InkpawnOracle.sol";
+import {InkpawnLiquidator} from "../src/InkpawnLiquidator.sol";
 
 interface ISafe {
     function getThreshold() external view returns (uint256);
@@ -30,10 +30,10 @@ contract DeployAll is Script {
     uint256 public constant LAUNCH_DEBT_CAP = 0.7 ether;
 
     struct Deployed {
-        InkwellPool pool;
-        InkwellVault vault;
-        InkwellOracle oracle;
-        InkwellLiquidator liquidator;
+        InkpawnPool pool;
+        InkpawnVault vault;
+        InkpawnOracle oracle;
+        InkpawnLiquidator liquidator;
         address poolImpl;
         address vaultImpl;
     }
@@ -55,12 +55,12 @@ contract DeployAll is Script {
         d.vault.setGlobalDebtCap(LAUNCH_DEBT_CAP);
         vm.stopBroadcast();
 
-        console2.log("InkwellPool proxy     ", address(d.pool));
-        console2.log("InkwellPool impl      ", d.poolImpl);
-        console2.log("InkwellVault proxy    ", address(d.vault));
-        console2.log("InkwellVault impl     ", d.vaultImpl);
-        console2.log("InkwellOracle         ", address(d.oracle));
-        console2.log("InkwellLiquidator     ", address(d.liquidator));
+        console2.log("InkpawnPool proxy     ", address(d.pool));
+        console2.log("InkpawnPool impl      ", d.poolImpl);
+        console2.log("InkpawnVault proxy    ", address(d.vault));
+        console2.log("InkpawnVault impl     ", d.vaultImpl);
+        console2.log("InkpawnOracle         ", address(d.oracle));
+        console2.log("InkpawnLiquidator     ", address(d.liquidator));
         console2.log("Pending owner (Safe)  ", safe);
         console2.log("Whitelist enabled     ", d.vault.whitelistEnabled());
         console2.log("Total debt cap (wei)  ", d.vault.globalDebtCap());
@@ -78,26 +78,26 @@ contract DeployAll is Script {
 
     /// @param admin the account that sends these calls (the deployer when broadcasting).
     function deployAll(address admin, address safe, address[] memory whitelist) public returns (Deployed memory d) {
-        d.oracle = new InkwellOracle(admin);
+        d.oracle = new InkpawnOracle(admin);
         // The liquidator needs a vault at construction; point it at the admin until the vault exists.
-        d.liquidator = new InkwellLiquidator(admin, admin);
+        d.liquidator = new InkpawnLiquidator(admin, admin);
 
-        InkwellPool poolImpl = new InkwellPool(A.WETH);
+        InkpawnPool poolImpl = new InkpawnPool(A.WETH);
         d.poolImpl = address(poolImpl);
-        d.pool = InkwellPool(
+        d.pool = InkpawnPool(
             payable(address(
-                    new ERC1967Proxy(address(poolImpl), abi.encodeCall(InkwellPool.initialize, (admin, address(0))))
+                    new ERC1967Proxy(address(poolImpl), abi.encodeCall(InkpawnPool.initialize, (admin, address(0))))
                 ))
         );
 
-        InkwellVault vaultImpl = new InkwellVault(A.WIRED, A.WETH);
+        InkpawnVault vaultImpl = new InkpawnVault(A.WIRED, A.WETH);
         d.vaultImpl = address(vaultImpl);
-        d.vault = InkwellVault(
+        d.vault = InkpawnVault(
             payable(address(
                     new ERC1967Proxy(
                         address(vaultImpl),
                         abi.encodeCall(
-                            InkwellVault.initialize, (admin, address(d.pool), address(d.oracle), address(d.liquidator))
+                            InkpawnVault.initialize, (admin, address(d.pool), address(d.oracle), address(d.liquidator))
                         )
                     )
                 ))

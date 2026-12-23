@@ -34,10 +34,10 @@ const proxyOf = (name) => {
     `${name} proxy`,
   );
 };
-const pool = proxyOf("InkwellPool");
-const vault = proxyOf("InkwellVault");
-const oracle = named("InkwellOracle");
-const liquidator = named("InkwellLiquidator");
+const pool = proxyOf("InkpawnPool");
+const vault = proxyOf("InkpawnVault");
+const oracle = named("InkpawnOracle");
+const liquidator = named("InkpawnLiquidator");
 const startBlock = Number(receipts.get(vault.hash).blockNumber);
 
 const call = (to, name, type, value) => ({
@@ -51,7 +51,7 @@ const batch = {
   version: "1.0",
   chainId: "57073",
   createdAt: Date.now(),
-  meta: { name: "Open Inkwell", description: "Accept ownership of the four contracts, then open deposits and borrowing." },
+  meta: { name: "Open Inkpawn", description: "Accept ownership of the four contracts, then open deposits and borrowing." },
   transactions: [
     ...[pool, vault, oracle, liquidator].map((c) => call(c.contractAddress, "acceptOwnership")),
     call(vault.contractAddress, "setGlobalDebtCap", "uint256", DEBT_CAP),

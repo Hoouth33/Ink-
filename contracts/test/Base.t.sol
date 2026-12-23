@@ -4,8 +4,8 @@ pragma solidity ^0.8.26;
 import {Test} from "forge-std/Test.sol";
 import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 
-import {InkwellPool} from "../src/InkwellPool.sol";
-import {InkwellVault} from "../src/InkwellVault.sol";
+import {InkpawnPool} from "../src/InkpawnPool.sol";
+import {InkpawnVault} from "../src/InkpawnVault.sol";
 import {MockWETH, MockWIRED, MockOracle, MockLiquidator} from "./mocks/Mocks.sol";
 
 /// @dev Deploys the full stack (pool + vault behind UUPS proxies) with mocks.
@@ -23,8 +23,8 @@ abstract contract BaseTest is Test {
     MockWIRED internal wired;
     MockOracle internal oracle;
     MockLiquidator internal liquidator;
-    InkwellPool internal pool;
-    InkwellVault internal vault;
+    InkpawnPool internal pool;
+    InkpawnVault internal vault;
 
     function setUp() public virtual {
         vm.warp(1_800_000_000);
@@ -62,20 +62,20 @@ abstract contract BaseTest is Test {
         }
     }
 
-    function deployPool(address owner_, address vault_) internal returns (InkwellPool) {
-        InkwellPool impl = new InkwellPool(address(weth));
+    function deployPool(address owner_, address vault_) internal returns (InkpawnPool) {
+        InkpawnPool impl = new InkpawnPool(address(weth));
         return
-            InkwellPool(
-                payable(new ERC1967Proxy(address(impl), abi.encodeCall(InkwellPool.initialize, (owner_, vault_))))
+            InkpawnPool(
+                payable(new ERC1967Proxy(address(impl), abi.encodeCall(InkpawnPool.initialize, (owner_, vault_))))
             );
     }
 
-    function deployVault(address owner_, address pool_) internal returns (InkwellVault) {
-        InkwellVault impl = new InkwellVault(address(wired), address(weth));
-        return InkwellVault(
+    function deployVault(address owner_, address pool_) internal returns (InkpawnVault) {
+        InkpawnVault impl = new InkpawnVault(address(wired), address(weth));
+        return InkpawnVault(
             payable(new ERC1967Proxy(
                     address(impl),
-                    abi.encodeCall(InkwellVault.initialize, (owner_, pool_, address(oracle), address(liquidator)))
+                    abi.encodeCall(InkpawnVault.initialize, (owner_, pool_, address(oracle), address(liquidator)))
                 ))
         );
     }

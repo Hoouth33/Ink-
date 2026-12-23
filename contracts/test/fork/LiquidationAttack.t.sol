@@ -5,8 +5,8 @@ import {console2} from "forge-std/Test.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {RiskForkBase} from "./RiskForkBase.sol";
 import {DeployAll} from "../../script/DeployAll.s.sol";
-import {InkwellVault} from "../../src/InkwellVault.sol";
-import {InkwellLiquidator} from "../../src/InkwellLiquidator.sol";
+import {InkpawnVault} from "../../src/InkpawnVault.sol";
+import {InkpawnLiquidator} from "../../src/InkpawnLiquidator.sol";
 import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
 
 interface IHookFees {
@@ -87,7 +87,7 @@ contract LiquidationAttackTest is RiskForkBase {
         uint256 proceeds = _pushDown(inventory);
         for (uint256 i; i < VICTIMS; i++) {
             assertFalse(d.vault.isLiquidatable(victims[i]));
-            vm.expectRevert(InkwellVault.NotLiquidatable.selector);
+            vm.expectRevert(InkpawnVault.NotLiquidatable.selector);
             d.vault.liquidate(victims[i], 0);
         }
         trader.buyWired(proceeds);
@@ -203,9 +203,9 @@ contract LiquidationAttackTest is RiskForkBase {
     function test_noBorrowOrLiquidationRightAfterAnOutage() public {
         vm.warp(block.timestamp + 10 minutes + 1);
         vm.prank(victims[0]);
-        vm.expectRevert(InkwellVault.OracleUnsafe.selector);
+        vm.expectRevert(InkpawnVault.OracleUnsafe.selector);
         d.vault.borrow(0.01 ether);
-        vm.expectRevert(InkwellVault.OracleUnsafe.selector);
+        vm.expectRevert(InkpawnVault.OracleUnsafe.selector);
         d.vault.liquidate(victims[0], 0);
         _keeper(31);
         (, bool safe) = d.oracle.price();
@@ -298,7 +298,7 @@ contract LiquidationAttackTest is RiskForkBase {
         _keeper(31);
         assertTrue(d.vault.isLiquidatable(victims[0]));
         _pushDown(10e18);
-        vm.expectPartialRevert(InkwellLiquidator.Slippage.selector);
+        vm.expectPartialRevert(InkpawnLiquidator.Slippage.selector);
         d.vault.liquidate(victims[0], 0);
     }
 

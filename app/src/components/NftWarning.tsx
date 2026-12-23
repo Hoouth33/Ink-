@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-const KEY = 'inkwell:nft-warning-ack'
+const KEY = 'inkpawn:nft-warning-ack'
 
 export function hasAckedNftWarning(address: string): boolean {
   try {

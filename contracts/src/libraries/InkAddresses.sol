@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-/// @notice Ink mainnet (chain id 57073) addresses used by Inkwell.
+/// @notice Ink mainnet (chain id 57073) addresses used by Inkpawn.
 /// @dev Verified on-chain on 2026-12-19 at block 64222598. See docs/CHIMERA_NOTES.md.
 library InkAddresses {
     uint256 internal constant CHAIN_ID = 57073;

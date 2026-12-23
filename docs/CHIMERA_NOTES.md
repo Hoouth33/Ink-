@@ -44,4 +44,4 @@ Risks to track:
 | `venueEnforcement` | true (likely blocks transfers to unapproved contracts) |
 | `paused` / `pauseRenounced` | false / false (owner can still pause transfers) |
 
-Blocker: confirm on a fork whether a WIRED-style transfer into an Inkwell contract reverts, then ask the QUOTRONS team to allow our contracts.
+Blocker: confirm on a fork whether a WIRED-style transfer into an Inkpawn contract reverts, then ask the QUOTRONS team to allow our contracts.

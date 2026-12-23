@@ -9,11 +9,11 @@ import {
 } from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardTransientUpgradeable.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
-import {IInkwellPool} from "./interfaces/IInkwellPool.sol";
+import {IInkpawnPool} from "./interfaces/IInkpawnPool.sol";
 import {IWETH} from "./interfaces/external/IChimeraToken404.sol";
 
-/// @title InkwellPool
-/// @notice ETH lending pool for Inkwell. Lenders deposit native ETH and receive shares; the vault opens
+/// @title InkpawnPool
+/// @notice ETH lending pool for Inkpawn. Lenders deposit native ETH and receive shares; the vault opens
 /// debt on behalf of borrowers. ETH is held as WETH. Debt grows with a per-second borrow index.
 ///
 /// Accounting notes:
@@ -25,8 +25,8 @@ import {IWETH} from "./interfaces/external/IChimeraToken404.sol";
 ///   the reserve can exceed the WETH held; `cash()` is then 0 until repayments arrive.
 /// - `totalAssets() = held WETH + totalDebt - reserves` (the interface's "cash + totalDebt - reserves",
 ///   with cash meaning the gross WETH held).
-contract InkwellPool is
-    IInkwellPool,
+contract InkpawnPool is
+    IInkpawnPool,
     Initializable,
     UUPSUpgradeable,
     Ownable2StepUpgradeable,
@@ -73,7 +73,7 @@ contract InkwellPool is
     uint256 public maxRateApr;
     uint256 public kinkUtilization;
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     uint256 public depositCap;
 
     // ---- Events (admin) ----
@@ -146,7 +146,7 @@ contract InkwellPool is
     // Lenders
     // =====================================================================
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function deposit() external payable nonReentrant returns (uint256 shares) {
         if (msg.value == 0) revert ZeroAmount();
         _accrue();
@@ -164,7 +164,7 @@ contract InkwellPool is
         emit Deposit(msg.sender, msg.value, shares);
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     /// @dev Never paused. Limited only by available cash.
     function withdraw(uint256 shares, address payable to) external nonReentrant returns (uint256 assets) {
         if (shares == 0) revert ZeroAmount();
@@ -189,7 +189,7 @@ contract InkwellPool is
     // Borrowing
     // =====================================================================
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function borrowFor(address borrower, uint256 amount, address payable to) external onlyVault nonReentrant {
         if (amount == 0) revert ZeroAmount();
         if (borrower == address(0) || to == address(0)) revert ZeroAddress();
@@ -207,7 +207,7 @@ contract InkwellPool is
         _sendEth(to, amount);
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     /// @dev Never paused. Anyone can repay for anyone.
     function repayFor(address borrower) external payable nonReentrant returns (uint256 repaid) {
         if (msg.value == 0) revert ZeroAmount();
@@ -225,7 +225,7 @@ contract InkwellPool is
         if (refund > 0) _sendNative(payable(msg.sender), refund);
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     /// @dev Anyone can call. Pulls only the amount applied to the debt.
     function repayWithWETH(address borrower, uint256 amount) external nonReentrant returns (uint256 repaid) {
         if (amount == 0) revert ZeroAmount();
@@ -248,7 +248,7 @@ contract InkwellPool is
         if (_scaledDebt[borrower] == scaledBefore && msg.sender != vault) revert ZeroAmount();
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function writeOff(address borrower, uint256 amount) external onlyVault nonReentrant {
         if (amount == 0) revert ZeroAmount();
         _accrue();
@@ -281,7 +281,7 @@ contract InkwellPool is
     // Interest
     // =====================================================================
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function accrue() external {
         _accrue();
     }
@@ -375,25 +375,25 @@ contract InkwellPool is
         return shares.mulDiv(totalAssets_ + VIRTUAL_ASSETS, _totalShares + VIRTUAL_SHARES, Math.Rounding.Floor);
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function debtOf(address borrower) external view returns (uint256) {
         (uint256 index,) = _previewAccrue();
         return _debtAt(_scaledDebt[borrower], index);
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function totalDebt() public view returns (uint256) {
         (uint256 index,) = _previewAccrue();
         return _debtAt(_totalScaledDebt, index);
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function cash() public view returns (uint256) {
         (, uint256 reserves_) = _previewAccrue();
         return _cashOf(_held, reserves_);
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function reserves() external view returns (uint256) {
         (, uint256 reserves_) = _previewAccrue();
         return reserves_;
@@ -404,7 +404,7 @@ contract InkwellPool is
         return _held;
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function totalAssets() public view returns (uint256) {
         (uint256 index, uint256 reserves_) = _previewAccrue();
         return _totalAssetsAt(_debtAt(_totalScaledDebt, index), reserves_);
@@ -420,18 +420,18 @@ contract InkwellPool is
         return gross > reserves_ ? gross - reserves_ : 0;
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function utilization() public view returns (uint256) {
         (uint256 index, uint256 reserves_) = _previewAccrue();
         return _utilization(_debtAt(_totalScaledDebt, index), _cashOf(_held, reserves_));
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     function borrowRatePerSecond() public view returns (uint256) {
         return _borrowRatePerSecond(utilization());
     }
 
-    /// @inheritdoc IInkwellPool
+    /// @inheritdoc IInkpawnPool
     /// @dev borrowRate * utilization * (1 - reserveFactor).
     function supplyRatePerSecond() external view returns (uint256) {
         uint256 u = utilization();

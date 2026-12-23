@@ -2,10 +2,10 @@
 pragma solidity ^0.8.26;
 
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
-import {IInkwellOracle} from "./interfaces/IInkwellOracle.sol";
+import {IInkpawnOracle} from "./interfaces/IInkpawnOracle.sol";
 import {WiredPool} from "./libraries/WiredPool.sol";
 
-/// @title InkwellOracle
+/// @title InkpawnOracle
 /// @notice Own TWAP of the WIRED/WETH Uniswap v4 pool spot price, with a circuit breaker.
 /// @dev Observations are recorded by `poke()` into a ring buffer. Each observation stores the gross spot
 /// (before the hook fee) and the running time-weighted sum of gross spot up to its timestamp, so the TWAP
@@ -17,7 +17,7 @@ import {WiredPool} from "./libraries/WiredPool.sol";
 /// A gap between observations longer than `maxStaleness` restarts the TWAP coverage: otherwise the single old
 /// observation before the gap would stand for the whole window, and one poke would make it look trustworthy.
 /// All public prices are net of the ChimeraHook404 fee on WETH output, read live from the hook.
-contract InkwellOracle is IInkwellOracle, Ownable2Step {
+contract InkpawnOracle is IInkpawnOracle, Ownable2Step {
     // ---- Constants and hard bounds ----
 
     /// @notice Ring buffer size. CAPACITY * MIN_INTERVAL (256 min) covers the longest allowed window.
@@ -89,7 +89,7 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
 
     // ---- Observations ----
 
-    /// @inheritdoc IInkwellOracle
+    /// @inheritdoc IInkpawnOracle
     function poke() external override {
         if (block.timestamp < uint256(_obs[_newest].timestamp) + MIN_INTERVAL) return;
         _record();
@@ -130,7 +130,7 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
 
     // ---- Views ----
 
-    /// @inheritdoc IInkwellOracle
+    /// @inheritdoc IInkpawnOracle
     function price() external view override returns (uint256 wethPerUnit, bool safe) {
         uint256 spotG;
         uint256 twapG;
@@ -140,7 +140,7 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         wethPerUnit = WiredPool.applyHookFee(low, feeBps);
     }
 
-    /// @inheritdoc IInkwellOracle
+    /// @inheritdoc IInkpawnOracle
     function liquidationPrice() external view override returns (uint256 wethPerUnit, bool ready) {
         (uint256 twapG, bool covered) = _twapGross();
         ready = covered && _fresh();
@@ -149,18 +149,18 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         wethPerUnit = WiredPool.applyHookFee(twapG, feeBps);
     }
 
-    /// @inheritdoc IInkwellOracle
+    /// @inheritdoc IInkpawnOracle
     function spotPrice() external view override returns (uint256) {
         return WiredPool.applyHookFee(WiredPool.grossSpot(), WiredPool.hookFeeBps());
     }
 
-    /// @inheritdoc IInkwellOracle
+    /// @inheritdoc IInkpawnOracle
     function twapPrice() external view override returns (uint256) {
         (uint256 twapG,) = _twapGross();
         return WiredPool.applyHookFee(twapG, WiredPool.hookFeeBps());
     }
 
-    /// @inheritdoc IInkwellOracle
+    /// @inheritdoc IInkpawnOracle
     function lastObservation() external view override returns (uint256) {
         return _obs[_newest].timestamp;
     }

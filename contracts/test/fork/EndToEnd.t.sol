@@ -5,10 +5,10 @@ import {console2} from "forge-std/Test.sol";
 import {RiskForkBase} from "./RiskForkBase.sol";
 import {DeployAll} from "../../script/DeployAll.s.sol";
 import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
-import {InkwellPool} from "../../src/InkwellPool.sol";
-import {InkwellVault} from "../../src/InkwellVault.sol";
-import {InkwellOracle} from "../../src/InkwellOracle.sol";
-import {InkwellLiquidator} from "../../src/InkwellLiquidator.sol";
+import {InkpawnPool} from "../../src/InkpawnPool.sol";
+import {InkpawnVault} from "../../src/InkpawnVault.sol";
+import {InkpawnOracle} from "../../src/InkpawnOracle.sol";
+import {InkpawnLiquidator} from "../../src/InkpawnLiquidator.sol";
 
 /// @notice The whole protocol, deployed by the real deploy script, against real WIRED, WETH and the
 /// real v4 pool at the pinned block. Covers: deploy + Safe handover, oracle warm-up, lend, borrow,
@@ -19,10 +19,10 @@ contract EndToEndTest is RiskForkBase {
     address constant KEEPER = address(0xBEEF);
     address constant STRANGER = address(0xCAFE);
 
-    InkwellPool pool;
-    InkwellVault vault;
-    InkwellOracle oracle;
-    InkwellLiquidator liquidator;
+    InkpawnPool pool;
+    InkpawnVault vault;
+    InkpawnOracle oracle;
+    InkpawnLiquidator liquidator;
 
     function setUp() public {
         _fork();
@@ -38,14 +38,14 @@ contract EndToEndTest is RiskForkBase {
         assertTrue(vault.collateralPaused());
         vm.startPrank(HOLDER);
         WIRED.approve(address(vault), 1e18);
-        vm.expectRevert(InkwellVault.CollateralPaused.selector);
+        vm.expectRevert(InkpawnVault.CollateralPaused.selector);
         vault.depositCollateral(1e18);
-        vm.expectRevert(InkwellVault.BorrowPaused.selector);
+        vm.expectRevert(InkpawnVault.BorrowPaused.selector);
         vault.borrow(0.1 ether);
         vm.stopPrank();
         vm.deal(LENDER, 1 ether);
         vm.prank(LENDER);
-        vm.expectRevert(InkwellPool.ExceedsDepositCap.selector);
+        vm.expectRevert(InkpawnPool.ExceedsDepositCap.selector);
         pool.deposit{value: 1 ether}();
 
         vm.startPrank(SAFE);
@@ -96,7 +96,7 @@ contract EndToEndTest is RiskForkBase {
         vm.startPrank(HOLDER);
         WIRED.approve(address(vault), 2e18);
         vault.depositCollateral(2e18);
-        vm.expectRevert(InkwellVault.OracleUnsafe.selector);
+        vm.expectRevert(InkpawnVault.OracleUnsafe.selector);
         vault.borrow(0.1 ether);
         vm.stopPrank();
 
@@ -119,12 +119,12 @@ contract EndToEndTest is RiskForkBase {
 
         // Wallet cap holds.
         vm.prank(HOLDER);
-        vm.expectRevert(InkwellVault.ExceedsWalletCap.selector);
+        vm.expectRevert(InkpawnVault.ExceedsWalletCap.selector);
         vault.borrow(0.01 ether);
 
         // Strangers cannot borrow.
         vm.prank(STRANGER);
-        vm.expectRevert(InkwellVault.NotWhitelisted.selector);
+        vm.expectRevert(InkpawnVault.NotWhitelisted.selector);
         vault.borrow(0.01 ether);
 
         // A month passes; interest accrues.
@@ -165,7 +165,7 @@ contract EndToEndTest is RiskForkBase {
         vault.setBorrowPaused(true);
 
         vm.prank(HOLDER);
-        vm.expectRevert(InkwellVault.BorrowPaused.selector);
+        vm.expectRevert(InkpawnVault.BorrowPaused.selector);
         vault.borrow(0.1 ether);
 
         vm.deal(HOLDER, HOLDER.balance + 1 ether);
@@ -235,7 +235,7 @@ contract EndToEndTest is RiskForkBase {
         _warmOracle(31);
         _openPosition(2e18, 0.5 ether);
         vm.prank(KEEPER);
-        vm.expectRevert(InkwellVault.NotLiquidatable.selector);
+        vm.expectRevert(InkpawnVault.NotLiquidatable.selector);
         vault.liquidate(HOLDER, 0);
     }
 }

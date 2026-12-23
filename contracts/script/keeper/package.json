@@ -1,8 +1,8 @@
 {
-  "name": "inkwell-keeper",
+  "name": "inkpawn-keeper",
   "private": true,
   "version": "0.1.0",
-  "description": "Keeps the Inkwell oracle fresh and liquidates positions over the threshold",
+  "description": "Keeps the Inkpawn oracle fresh and liquidates positions over the threshold",
   "type": "module",
   "main": "keeper.mjs",
   "scripts": {

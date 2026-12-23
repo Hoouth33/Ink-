@@ -42,7 +42,7 @@ export default function App() {
           <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden>
             <path d="M16 4c-4.5 6.5-8 10.5-8 14.5a8 8 0 0 0 16 0C24 14.5 20.5 10.5 16 4z" fill="currentColor" />
           </svg>
-          <span>Inkwell</span>
+          <span>Inkpawn</span>
           {mode === 'mock' && <span className="pill pill-demo">Demo</span>}
         </a>
         <ConnectButton chainStatus="icon" showBalance={false} accountStatus={{ smallScreen: 'avatar', largeScreen: 'address' }} />
@@ -60,7 +60,7 @@ export default function App() {
         {CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{CONFIG_PROBLEM}</Alert>}
         {mode === 'mock' && (
           <p className="notice notice-demo">
-            <strong>Demo.</strong> Inkwell is not live yet. Try everything: the numbers are made up and no real money moves.
+            <strong>Demo.</strong> Inkpawn is not live yet. Try everything: the numbers are made up and no real money moves.
           </p>
         )}
         {mode !== 'mock' && page !== 'home' && page !== 'risks' && (
