@@ -22,6 +22,8 @@ export type VaultState = {
   walletDebtCap: bigint
   whitelistEnabled: boolean
   borrowPaused: boolean
+  /** wallets without debt cannot add collateral */
+  collateralPaused: boolean
 }
 
 export type OracleState = {

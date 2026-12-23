@@ -2,6 +2,7 @@ import { ConnectButton } from '@rainbow-me/rainbowkit'
 import { useEffect, useState } from 'react'
 import { Borrow } from './components/Borrow'
 import { DemoControls } from './components/DemoControls'
+import { Home } from './components/Home'
 import { Lend } from './components/Lend'
 import { Risks } from './components/Risks'
 import { Alert } from './components/Stat'
@@ -9,15 +10,16 @@ import { CONFIG_PROBLEM, CONTRACTS, WIRED } from './config/addresses'
 import { addressUrl } from './config/chain'
 import { useProtocol } from './data/ProtocolProvider'
 
-type Page = 'borrow' | 'lend' | 'risks'
+type Page = 'home' | 'borrow' | 'lend' | 'risks'
 const PAGES: { id: Page; label: string }[] = [
+  { id: 'home', label: 'Home' },
   { id: 'borrow', label: 'Borrow' },
   { id: 'lend', label: 'Lend' },
   { id: 'risks', label: 'Risks' },
 ]
 
 function pageFromHash(): Page {
-  return PAGES.find((p) => window.location.hash === `#${p.id}`)?.id ?? 'borrow'
+  return PAGES.find((p) => window.location.hash === `#${p.id}`)?.id ?? 'home'
 }
 
 export default function App() {
@@ -25,7 +27,10 @@ export default function App() {
   const [page, setPage] = useState<Page>(pageFromHash)
 
   useEffect(() => {
-    const onHash = () => setPage(pageFromHash())
+    const onHash = () => {
+      setPage(pageFromHash())
+      window.scrollTo(0, 0)
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -33,19 +38,19 @@ export default function App() {
   return (
     <div className="app">
       <header className="header">
-        <div className="brand">
+        <a className="brand" href="#home">
           <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden>
             <path d="M16 4c-4.5 6.5-8 10.5-8 14.5a8 8 0 0 0 16 0C24 14.5 20.5 10.5 16 4z" fill="currentColor" />
           </svg>
           <span>Inkwell</span>
-          {mode === 'mock' && <span className="pill pill-demo">Demo data</span>}
-        </div>
+          {mode === 'mock' && <span className="pill pill-demo">Demo</span>}
+        </a>
         <ConnectButton chainStatus="icon" showBalance={false} accountStatus={{ smallScreen: 'avatar', largeScreen: 'address' }} />
       </header>
 
-      <nav className="tabs" role="tablist">
+      <nav className="tabs">
         {PAGES.map((p) => (
-          <a key={p.id} href={`#${p.id}`} role="tab" aria-selected={page === p.id} className={page === p.id ? 'on' : ''}>
+          <a key={p.id} href={`#${p.id}`} aria-current={page === p.id ? 'page' : undefined} className={page === p.id ? 'on' : ''}>
             {p.label}
           </a>
         ))}
@@ -54,22 +59,23 @@ export default function App() {
       <main>
         {CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{CONFIG_PROBLEM}</Alert>}
         {mode === 'mock' && (
-          <Alert kind="info" title="Demo mode">
-            No contract addresses are configured, so everything here is simulated in your browser. No transaction is
-            sent and nothing is on chain.
-          </Alert>
+          <p className="notice notice-demo">
+            <strong>Demo.</strong> Inkwell is not live yet. Try everything: the numbers are made up and no real money moves.
+          </p>
         )}
-        <Alert kind="warn" title="Unaudited beta">
-          These contracts have not been audited. Only deposit what you can afford to lose.{' '}
-          <a href="#risks">Read the risks</a>.
-        </Alert>
+        {mode !== 'mock' && page !== 'home' && page !== 'risks' && (
+          <p className="notice">
+            <strong>New and not audited.</strong> Only use what you can afford to lose.
+          </p>
+        )}
         {error && <Alert kind="err" title="Something is wrong">{error}</Alert>}
         {stale && (
           <Alert kind="warn" title="Connection problem">
             The numbers below may be out of date. Retrying every few seconds.
           </Alert>
         )}
-        {loading && !snapshot && <div className="card loading">Loading protocol data…</div>}
+        {page === 'home' && <Home />}
+        {loading && !snapshot && page !== 'home' && page !== 'risks' && <div className="card loading">Loading…</div>}
         {/* Both forms stay mounted, so changing page never loses a pending transaction. */}
         {snapshot && (
           <>
@@ -82,11 +88,11 @@ export default function App() {
           </>
         )}
         {page === 'risks' && <Risks />}
-        {mode === 'mock' && <DemoControls />}
+        {mode === 'mock' && page !== 'home' && page !== 'risks' && <DemoControls />}
       </main>
 
       <footer className="footer">
-        <span>Ink mainnet · Unaudited beta with small caps. Use at your own risk.</span>
+        <span>Runs on the Ink network. New and not audited: use at your own risk.</span>
         <span className="footer-links">
           <a href={addressUrl(WIRED)} target="_blank" rel="noreferrer">WIRED</a>
           {CONTRACTS && (

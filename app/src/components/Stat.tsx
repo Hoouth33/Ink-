@@ -27,3 +27,13 @@ export function Alert({ kind, title, children, id }: { kind: 'warn' | 'err' | 'i
     </div>
   )
 }
+
+/** Extra numbers for people who want them, closed by default. */
+export function Details({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="card details">
+      <summary>{title}</summary>
+      {children}
+    </details>
+  )
+}

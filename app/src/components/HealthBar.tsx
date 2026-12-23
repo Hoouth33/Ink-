@@ -9,19 +9,19 @@ export function HealthBar({ ltvBps, maxLtvBps, liquidationLtvBps, isLiquidatable
   // The contract decides: it liquidates at the average price, which can be above the price behind this LTV.
   const zone = isLiquidatable ? 'danger' : ltvBps > maxLtvBps ? 'warn' : 'ok'
   const label =
-    zone === 'danger' ? 'Liquidatable' : zone === 'warn' ? 'Above max LTV: borrowing and withdrawals blocked' : 'Healthy'
+    zone === 'danger' ? 'Your WIRED can be sold now' : zone === 'warn' ? 'Close to the limit' : 'Safe'
   return (
     <div className="health">
       <div className="health-head">
         <span>
-          LTV <strong className={`z-${zone}`}>{fmtBps(ltvBps)}</strong>
+          Your loan is <strong className={`z-${zone}`}>{fmtBps(ltvBps)}</strong> of your WIRED's value
           {projectedBps !== undefined && projectedBps !== ltvBps && (
             <span className="muted"> → {fmtBps(projectedBps)} after</span>
           )}
         </span>
-        <span className={`z-${zone}`}>{ltvBps === 0n ? 'No debt' : label}</span>
+        <span className={`z-${zone}`}>{ltvBps === 0n ? 'No loan' : label}</span>
       </div>
-      <div className="health-track" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Number(ltvBps) / 100)} aria-valuetext={fmtBps(ltvBps)} aria-label="Loan to value">
+      <div className="health-track" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Number(ltvBps) / 100)} aria-valuetext={fmtBps(ltvBps)} aria-label="Loan compared with the value of your WIRED">
         <div className={`health-fill f-${zone}`} style={{ width: `${pos(ltvBps)}%` }} />
         {projectedBps !== undefined && projectedBps !== ltvBps && (
           <div className="health-ghost" style={{ left: `${pos(projectedBps)}%` }} />
@@ -30,8 +30,8 @@ export function HealthBar({ ltvBps, maxLtvBps, liquidationLtvBps, isLiquidatable
         <div className="health-mark mark-liq" style={{ left: `${pos(liquidationLtvBps)}%` }} />
       </div>
       <div className="health-legend">
-        <span style={{ left: `${pos(maxLtvBps)}%` }}>Max {fmtBps(maxLtvBps, 0)}</span>
-        <span style={{ left: `${pos(liquidationLtvBps)}%` }}>Liquidation {fmtBps(liquidationLtvBps, 0)}</span>
+        <span style={{ left: `${pos(maxLtvBps)}%` }}>Borrow limit {fmtBps(maxLtvBps, 0)}</span>
+        <span style={{ left: `${pos(liquidationLtvBps)}%` }}>Sold at {fmtBps(liquidationLtvBps, 0)}</span>
       </div>
     </div>
   )

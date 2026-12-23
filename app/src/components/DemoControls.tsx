@@ -8,11 +8,11 @@ export function DemoControls() {
   const { oracle, vault, user } = snapshot
   return (
     <details className="card demo">
-      <summary>Demo controls (mock data)</summary>
+      <summary>Demo controls: change the price and test the warnings</summary>
       <div className="demo-grid">
         <label className="check">
           <input type="checkbox" checked={oracle.safe} onChange={(e) => mockControls.setOracleSafe(e.target.checked)} />
-          Oracle safe
+          Price OK
         </label>
         <label className="check">
           <input
@@ -20,7 +20,7 @@ export function DemoControls() {
             checked={vault.borrowPaused}
             onChange={(e) => mockControls.setBorrowPaused(e.target.checked)}
           />
-          Borrowing paused by admin
+          New loans closed
         </label>
         <label className="check">
           <input
@@ -28,7 +28,7 @@ export function DemoControls() {
             checked={user?.isWhitelisted ?? false}
             onChange={(e) => mockControls.setWhitelisted(e.target.checked)}
           />
-          Wallet whitelisted
+          Wallet can borrow
         </label>
         <div className="demo-buttons">
           <button className="btn btn-ghost btn-sm" onClick={() => mockControls.movePrice(-10)}>

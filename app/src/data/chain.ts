@@ -75,6 +75,7 @@ export function useChainProtocol(): Protocol {
       { ...oracle, functionName: 'liquidationPrice' },
       { ...vault, functionName: 'oracle' },
       { ...vault, functionName: 'pool' },
+      { ...vault, functionName: 'collateralPaused' },
     ],
     query: { refetchInterval: REFETCH_MS },
   })
@@ -133,6 +134,7 @@ export function useChainProtocol(): Protocol {
         walletDebtCap: big(10),
         whitelistEnabled: v<boolean>(11)!,
         borrowPaused: v<boolean>(12)!,
+        collateralPaused: v<boolean>(22)!,
       },
       oracle: {
         price,
@@ -144,8 +146,11 @@ export function useChainProtocol(): Protocol {
         liquidationPrice: v<readonly [bigint, boolean]>(19)![0],
       },
     }
-    const wired = isAddressEqual(v<Address>(20)!, c.oracle) && isAddressEqual(v<Address>(21)!, c.pool)
-    return { state, wired }
+    return {
+      state,
+      oracleMatches: isAddressEqual(v<Address>(20)!, c.oracle),
+      poolMatches: isAddressEqual(v<Address>(21)!, c.pool),
+    }
   }, [global.data, c.oracle, c.pool])
 
   const freshUser = useMemo((): UserState | undefined => {
@@ -184,8 +189,10 @@ export function useChainProtocol(): Protocol {
     (user.isError || supplied.isError || eth.isError || [user.data, supplied.data].some((d) => d && !allOk(d as Result[])))
   const account: AccountStatus = !address ? 'disconnected' : goodUser ? 'ready' : userFailed ? 'error' : 'loading'
   let error: string | undefined
-  if (goodGlobal && !goodGlobal.wired)
-    error = 'This site points at an old oracle or pool. Do not use it until it is updated.'
+  const poolMatches = goodGlobal?.poolMatches ?? false
+  const oracleMatches = goodGlobal?.oracleMatches ?? false
+  if (goodGlobal && !(poolMatches && oracleMatches))
+    error = `This site is out of date with the contracts. ${poolMatches ? 'Only repaying is possible' : 'Nothing can be sent'} until it is updated.`
   else if (!goodGlobal && globalFailed)
     error = 'Could not reach the Inkwell contracts on Ink. Retrying every few seconds.'
 
@@ -205,6 +212,9 @@ export function useChainProtocol(): Protocol {
      */
     const send = async (call: Call): Promise<Hash> => {
       if (!address) throw new Error('Connect a wallet first.')
+      // A new oracle does not affect repayments; with another pool even those could go to the wrong place.
+      if (!poolMatches || (!oracleMatches && call.functionName !== 'repayFor'))
+        throw new Error('This site is out of date with the contracts, so nothing was sent.')
       const full = { ...call, account: address, chainId: ink.id }
       await simulateContract(wagmiConfig, full)
       // WIRED transfers mint NFTs whose gas cost changes from block to block; unused gas is not charged.
@@ -247,7 +257,7 @@ export function useChainProtocol(): Protocol {
       poke: () => send({ address: c.oracle, abi: oracleAbi as Abi, functionName: 'poke' }),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [writeContractAsync, address, c.pool, c.vault, c.oracle, c.wired])
+  }, [writeContractAsync, address, poolMatches, oracleMatches, c.pool, c.vault, c.oracle, c.wired])
 
   const wait = useCallback(async (hash: Hash) => {
     let replaced = false

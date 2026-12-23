@@ -11,7 +11,7 @@ export function ConnectGate({ children }: { children: ReactNode }) {
   if (wrongChain)
     return (
       <div className="gate">
-        <p>Your wallet is on another network. Inkwell runs on Ink.</p>
+        <p>Your wallet is on another network. Inkwell works on the Ink network.</p>
         <button className="btn" disabled={isPending} onClick={() => switchChain({ chainId: ink.id })}>
           Switch to Ink
         </button>
@@ -30,8 +30,9 @@ export function ConnectGate({ children }: { children: ReactNode }) {
   if (!snapshot?.user)
     return (
       <div className="gate">
-        <p>Connect a wallet to see your position.</p>
+        <p>Connect your wallet to start. Nothing moves without your approval.</p>
         <ConnectButton />
+        <a href="#home">New here? See how it works</a>
       </div>
     )
   return <>{children}</>

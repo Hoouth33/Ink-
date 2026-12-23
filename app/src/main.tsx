@@ -1,4 +1,5 @@
 import '@rainbow-me/rainbowkit/styles.css'
+import '@fontsource-variable/bricolage-grotesque'
 import './styles.css'
 import { darkTheme, RainbowKitProvider } from '@rainbow-me/rainbowkit'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'

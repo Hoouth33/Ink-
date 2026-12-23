@@ -165,6 +165,19 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "collateralPaused",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "collateralValue",
     "inputs": [
       {
@@ -482,6 +495,19 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "setCollateralPaused",
+    "inputs": [
+      {
+        "name": "paused",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setGlobalDebtCap",
     "inputs": [
       {
@@ -742,6 +768,19 @@ export const vaultAbi = [
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "CollateralPausedSet",
+    "inputs": [
+      {
+        "name": "paused",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
       }
     ],
     "anonymous": false
@@ -1065,6 +1104,11 @@ export const vaultAbi = [
   {
     "type": "error",
     "name": "BorrowPaused",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "CollateralPaused",
     "inputs": []
   },
   {

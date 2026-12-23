@@ -206,6 +206,7 @@ class MockStore {
         walletDebtCap: s.walletDebtCap,
         whitelistEnabled: s.whitelistEnabled,
         borrowPaused: s.borrowPaused,
+        collateralPaused: false,
       },
       oracle: {
         price,
