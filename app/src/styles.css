@@ -865,3 +865,10 @@ main > .alert {
     transition: none !important;
   }
 }
+
+.crash {
+  padding-top: 15vh;
+}
+.crash p {
+  max-width: 55ch;
+}
