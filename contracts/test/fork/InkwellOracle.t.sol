@@ -340,7 +340,17 @@ contract InkwellOracleForkTest is RiskForkBase {
         }
     }
 
+    function test_cannotDeployWithoutLiquidity() public {
+        uint256 poolSlot = uint256(keccak256(abi.encode(A.WIRED_POOL_ID, uint256(6))));
+        vm.store(A.POOL_MANAGER, bytes32(poolSlot + 3), 0);
+        vm.expectRevert(InkwellOracle.OutOfBounds.selector);
+        new InkwellOracle(owner);
+    }
+
     function test_setMinLiquidity_onlyOwner() public {
+        vm.prank(owner);
+        vm.expectRevert(InkwellOracle.OutOfBounds.selector);
+        oracle.setMinLiquidity(0);
         vm.prank(owner);
         oracle.setMinLiquidity(1);
         assertEq(oracle.minLiquidity(), 1);

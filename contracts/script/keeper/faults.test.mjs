@@ -33,7 +33,7 @@ const abi = new Interface([
 const rpcError = (message) => Object.assign(new Error(message), { code: -32005 });
 
 /** `minesAt(sent)` decides whether the newest transaction is mined; `receiptFailures` breaks receipt reads. */
-async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200 } = {}) {
+async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000 } = {}) {
   const sent = [];
   const mined = new Map();
   let requests = 0;
@@ -62,7 +62,7 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
       case "eth_getBlockByNumber":
         return { number: toQuantity(5000), hash: ZeroHash, parentHash: ZeroHash, timestamp: toQuantity(2000), nonce: "0x0000000000000000", difficulty: "0x0", gasLimit: toQuantity(3e7), gasUsed: "0x0", miner: VAULT, extraData: "0x", baseFeePerGas: toQuantity(1000), transactions: [] };
       case "eth_getBalance": return toQuantity(ETH);
-      case "eth_gasPrice": case "eth_maxPriorityFeePerGas": return toQuantity(1000);
+      case "eth_gasPrice": case "eth_maxPriorityFeePerGas": return toQuantity(gasPrice);
       case "eth_estimateGas": return toQuantity(100_000);
       case "eth_getLogs": return [];
       case "eth_getTransactionCount": return toQuantity(new Set([...mined.values()].map((t) => t.nonce)).size);
@@ -136,6 +136,16 @@ test("a stuck transaction is replaced at the same nonce with a higher fee", asyn
   assert.equal(rpc.sent[0].nonce, rpc.sent[1].nonce);
   assert.ok(rpc.sent[1].maxFee * 100n >= rpc.sent[0].maxFee * 110n);
   assert.ok(rpc.sent[1].tip * 100n >= rpc.sent[0].tip * 110n);
+});
+
+test("an absurd fee from the RPC is capped", async (t) => {
+  const rpc = await fakeRpc({ gasPrice: 5_000_000_000_000n });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url]);
+  assert.equal(code, 0, out);
+  assert.match(out, /WARNING: the fee is limited/);
+  assert.equal(rpc.sent[0].maxFee, 1_000_000_000n);
+  assert.ok(rpc.sent[0].tip <= rpc.sent[0].maxFee);
 });
 
 test("one failing borrower check does not block other liquidations, and dust is skipped", async (t) => {

@@ -26,6 +26,7 @@ ORACLE_ADDRESS=0x... VAULT_ADDRESS=0x... START_BLOCK=... npm start
 | `STATE_FILE` | Where scan progress is saved, default `keeper-state.json`. Safe to delete: it scans again. |
 | `CHECK_INTERVAL_SEC` | Seconds between checks, default 30 |
 | `POKE_INTERVAL_SEC` | Oracle observation age that triggers a poke, default 60 (the contract minimum) |
+| `MAX_FEE_GWEI` | Highest gas price it will ever sign, default 1. Ink normally costs under 0.01 |
 | `HEARTBEAT_URL` | Optional. Requested after every round without errors. Point it at a monitor (for example healthchecks.io) that alerts you when the requests stop, which also covers a low balance |
 | `DRY_RUN=1` | Read only, no key needed |
 

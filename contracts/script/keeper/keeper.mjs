@@ -11,9 +11,11 @@ import {
   Transaction,
   Wallet,
   formatEther,
+  formatUnits,
   getAddress,
   isAddress,
   parseEther,
+  parseUnits,
 } from "ethers";
 
 const ORACLE_ABI = [
@@ -55,6 +57,7 @@ const once = process.argv.includes("--once");
 const dryRun = env.DRY_RUN === "1" || env.DRY_RUN === "true";
 const checkSec = positive("CHECK_INTERVAL_SEC", 30);
 const pokeSec = positive("POKE_INTERVAL_SEC", 60);
+const maxFee = parseUnits(String(positive("MAX_FEE_GWEI", 1)), "gwei");
 const rpcUrls = (env.INK_RPC_URL || DEFAULT_RPCS).split(",").map((u) => u.trim()).filter(Boolean);
 
 function fail(msg) {
@@ -185,7 +188,10 @@ async function discoverBorrowers() {
 
 let lastSent = null; // nonce and fees of the newest broadcast, to outbid it if it gets stuck
 
-/** Fees for `nonce`: the market price, and at least 25% above anything we already sent with that nonce. */
+/**
+ * Fees for `nonce`: the market price, and at least 25% above anything we already sent with that nonce. Never above
+ * MAX_FEE_GWEI, so a broken or hostile RPC cannot make the keeper burn its balance.
+ */
 async function feesFor(nonce) {
   const market = await provider.getFeeData();
   let maxFeePerGas = market.maxFeePerGas ?? market.gasPrice;
@@ -196,6 +202,11 @@ async function feesFor(nonce) {
     maxFeePerGas = max(maxFeePerGas, outbid(lastSent.maxFeePerGas));
     maxPriorityFeePerGas = max(maxPriorityFeePerGas, outbid(lastSent.maxPriorityFeePerGas));
   }
+  if (maxFeePerGas > maxFee) {
+    log(`WARNING: the fee is limited to MAX_FEE_GWEI (${formatUnits(maxFee, "gwei")}), the RPC asked for more`);
+    maxFeePerGas = maxFee;
+  }
+  if (maxPriorityFeePerGas > maxFeePerGas) maxPriorityFeePerGas = maxFeePerGas;
   return { maxFeePerGas, maxPriorityFeePerGas };
 }
 

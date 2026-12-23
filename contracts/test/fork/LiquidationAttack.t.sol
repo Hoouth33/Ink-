@@ -42,6 +42,7 @@ contract LiquidationAttackTest is RiskForkBase {
         d.pool.acceptOwnership();
         d.vault.acceptOwnership();
         d.pool.setDepositCap(10 ether);
+        d.vault.setCollateralPaused(false);
         d.vault.setBorrowPaused(false);
         vm.stopPrank();
 

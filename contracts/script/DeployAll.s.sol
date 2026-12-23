@@ -10,6 +10,11 @@ import {InkwellVault} from "../src/InkwellVault.sol";
 import {InkwellOracle} from "../src/InkwellOracle.sol";
 import {InkwellLiquidator} from "../src/InkwellLiquidator.sol";
 
+interface ISafe {
+    function getThreshold() external view returns (uint256);
+    function getOwners() external view returns (address[] memory);
+}
+
 /// @notice Deploys the whole protocol in one run and hands every contract to the Safe.
 /// Order: oracle, liquidator (vault set to the deployer for now), pool, vault, then the
 /// liquidator and pool are pointed at the vault. Every contract uses two-step ownership,
@@ -35,6 +40,7 @@ contract DeployAll is Script {
         address[] memory whitelist = vm.envOr("WHITELIST", ",", new address[](0));
         bool publicBorrowing = vm.envOr("PUBLIC_BORROWING", false);
         require(safe.code.length > 0, "DeployAll: SAFE has no code");
+        _requireMultisig(safe);
         require(!publicBorrowing || whitelist.length == 0, "DeployAll: set WHITELIST or PUBLIC_BORROWING, not both");
 
         vm.startBroadcast();
@@ -52,8 +58,16 @@ contract DeployAll is Script {
         console2.log("InkwellLiquidator     ", address(d.liquidator));
         console2.log("Pending owner (Safe)  ", safe);
         console2.log("Whitelist enabled     ", d.vault.whitelistEnabled());
-        console2.log("Next: start the keeper. Then, from the Safe: acceptOwnership() on all four,");
-        console2.log("pool.setDepositCap(10 ether) and vault.setBorrowPaused(false) to open.");
+        console2.log("Next: start the keeper. Then, in the Safe's Transaction Builder,");
+        console2.log("load the batch written by script/launch-files.mjs to accept ownership and open.");
+    }
+
+    /// @dev A Safe that one key can control would defeat the handover.
+    function _requireMultisig(address safe) internal view {
+        uint256 threshold = ISafe(safe).getThreshold();
+        address[] memory owners = ISafe(safe).getOwners();
+        require(threshold >= 2 && owners.length >= threshold, "DeployAll: SAFE needs at least 2 signatures");
+        console2.log("Safe signatures needed", threshold, "of", owners.length);
     }
 
     /// @param admin the account that sends these calls (the deployer when broadcasting).
@@ -91,6 +105,7 @@ contract DeployAll is Script {
         // Closed until the Safe owns everything: nobody's money is ever in contracts a single key controls.
         d.pool.setDepositCap(0);
         d.vault.setBorrowPaused(true);
+        d.vault.setCollateralPaused(true);
 
         d.pool.transferOwnership(safe);
         d.vault.transferOwnership(safe);

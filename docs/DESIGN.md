@@ -57,7 +57,7 @@ Trade-offs:
 - Within the 70% sale floor, the caller of a valid liquidation can sandwich the sale and take part of the borrower's surplus (up to about 0.55 ETH over 5 positions in a fork test; lenders lost nothing). A floor of 80% blocked legitimate liquidations after a 7 WIRED crash, so it stays at 70% until partial liquidations exist.
 - If the price falls and recovers, the TWAP lags behind, so a position can be liquidated shortly after the spot is back up.
 - Someone who holds the price down for around 30 minutes, against arbitrage, can still trigger liquidations.
-- The sale floor also holds back a liquidation while the spot is far below the TWAP, or when the position is so large that its own sale moves the price over ~30%. The first clears as the TWAP catches up; for the second the Safe can lower the floor, down to 0. Add partial liquidations before raising the caps much.
+- The sale floor also holds back a liquidation while the spot is far below the TWAP, or when the position is so large that its own sale moves the price over ~30%. Someone can cause this on purpose by dumping about 10 WIRED before each liquidation, paying the 3% fee both ways every time. The first clears as the TWAP catches up; for the second the Safe can lower the floor, down to 0. Add partial liquidations before raising the caps much.
 
 ## Default parameters (partners to approve)
 

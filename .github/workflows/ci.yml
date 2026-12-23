@@ -19,6 +19,12 @@ jobs:
           version: v1.9.0
       - run: forge fmt --check
       - run: forge test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Keeper against a local fork
+        working-directory: contracts/script/keeper
+        run: npm ci && npm run test:fork
   keeper:
     runs-on: ubuntu-latest
     defaults:
@@ -43,6 +49,9 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
+      - run: npm test
+      # Known advisories without a compatible fix are listed in app/README.md.
+      - run: npm audit --omit=dev --audit-level=critical
       - run: npm run build
         env:
           VITE_DEMO: "1"

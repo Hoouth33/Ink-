@@ -213,11 +213,7 @@ contract InkwellPool is
         if (msg.value == 0) revert ZeroAmount();
         _accrue();
 
-        uint256 scaledBefore = _scaledDebt[borrower];
-        repaid = _reduceDebt(borrower, msg.value);
-        if (repaid == 0) revert NoDebt();
-        // A few wei can round down to no reduction at all: do not keep them.
-        if (_scaledDebt[borrower] == scaledBefore) revert ZeroAmount();
+        repaid = _repay(borrower, msg.value);
 
         WETH.deposit{value: repaid}();
         _held += repaid;
@@ -235,13 +231,21 @@ contract InkwellPool is
         if (amount == 0) revert ZeroAmount();
         _accrue();
 
-        repaid = _reduceDebt(borrower, amount);
-        if (repaid == 0) revert NoDebt();
+        repaid = _repay(borrower, amount);
 
         _held += repaid;
         emit Repay(msg.sender, borrower, repaid);
 
         if (!WETH.transferFrom(msg.sender, address(this), repaid)) revert InsufficientCash();
+    }
+
+    function _repay(address borrower, uint256 amount) internal returns (uint256 repaid) {
+        uint256 scaledBefore = _scaledDebt[borrower];
+        repaid = _reduceDebt(borrower, amount);
+        if (repaid == 0) revert NoDebt();
+        // A few wei can round down to no reduction at all: do not keep them. The vault is exempt, so that tiny
+        // sale proceeds never block a liquidation.
+        if (_scaledDebt[borrower] == scaledBefore && msg.sender != vault) revert ZeroAmount();
     }
 
     /// @inheritdoc IInkwellPool

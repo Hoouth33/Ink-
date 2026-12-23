@@ -146,6 +146,32 @@ contract InkwellVaultTest is BaseTest {
         vm.expectRevert(InkwellPool.ZeroAmount.selector);
         pool.repayFor{value: 1}(alice);
         assertEq(weth.balanceOf(address(pool)), held);
+
+        weth.approve(address(pool), 1);
+        vm.expectRevert(InkwellPool.ZeroAmount.selector);
+        pool.repayWithWETH(alice, 1);
+        assertEq(weth.balanceOf(address(pool)), held);
+    }
+
+    function test_collateralPaused_onlyBlocksWalletsWithoutDebt() public {
+        lend(10 ether);
+        depositAndBorrow(alice, 1e18, 0.5 ether);
+        vm.prank(owner);
+        vault.setCollateralPaused(true);
+
+        vm.prank(bob);
+        vm.expectRevert(InkwellVault.CollateralPaused.selector);
+        vault.depositCollateral(1e18);
+
+        vm.startPrank(alice);
+        vault.depositCollateral(1e18); // protecting a loan
+        pool.repayFor{value: 1 ether}(alice);
+        vault.withdrawCollateral(2e18, alice); // leaving is never paused
+        vm.stopPrank();
+
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
+        vault.setCollateralPaused(false);
     }
 
     function test_setVault_onlyWithoutDebt() public {

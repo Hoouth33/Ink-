@@ -54,6 +54,7 @@ const batch = {
   transactions: [
     ...[pool, vault, oracle, liquidator].map((c) => call(c.contractAddress, "acceptOwnership")),
     call(pool.contractAddress, "setDepositCap", "uint256", DEPOSIT_CAP),
+    call(vault.contractAddress, "setCollateralPaused", "bool", "false"),
     call(vault.contractAddress, "setBorrowPaused", "bool", "false"),
   ],
 };

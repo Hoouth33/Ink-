@@ -35,6 +35,18 @@ contract EndToEndTest is RiskForkBase {
         // Nothing works until the Safe takes over and opens it.
         assertEq(pool.depositCap(), 0);
         assertTrue(vault.borrowPaused());
+        assertTrue(vault.collateralPaused());
+        vm.startPrank(HOLDER);
+        WIRED.approve(address(vault), 1e18);
+        vm.expectRevert(InkwellVault.CollateralPaused.selector);
+        vault.depositCollateral(1e18);
+        vm.expectRevert(InkwellVault.BorrowPaused.selector);
+        vault.borrow(0.1 ether);
+        vm.stopPrank();
+        vm.deal(LENDER, 1 ether);
+        vm.prank(LENDER);
+        vm.expectRevert(InkwellPool.ExceedsDepositCap.selector);
+        pool.deposit{value: 1 ether}();
 
         vm.startPrank(SAFE);
         pool.acceptOwnership();
@@ -42,6 +54,7 @@ contract EndToEndTest is RiskForkBase {
         oracle.acceptOwnership();
         liquidator.acceptOwnership();
         pool.setDepositCap(10 ether);
+        vault.setCollateralPaused(false);
         vault.setBorrowPaused(false);
         vm.stopPrank();
 

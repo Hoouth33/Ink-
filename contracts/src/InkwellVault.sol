@@ -62,6 +62,8 @@ contract InkwellVault is
     bool public whitelistEnabled;
     bool public borrowPaused;
     mapping(address => bool) public isWhitelisted;
+    /// @notice Blocks collateral from wallets without debt. Borrowers can always add collateral to protect a loan.
+    bool public collateralPaused;
 
     // ---- Events (admin) ----
 
@@ -76,6 +78,7 @@ contract InkwellVault is
     event WhitelistEnabledSet(bool enabled);
     event WhitelistSet(address indexed who, bool allowed);
     event BorrowPausedSet(bool paused);
+    event CollateralPausedSet(bool paused);
     event SurplusPaid(address indexed borrower, uint256 amount, bool asWeth);
 
     // ---- Errors ----
@@ -84,6 +87,7 @@ contract InkwellVault is
     error ZeroAddress();
     error InvalidParameter();
     error BorrowPaused();
+    error CollateralPaused();
     error NotWhitelisted();
     error OracleUnsafe();
     error OracleZeroPrice();
@@ -151,6 +155,7 @@ contract InkwellVault is
     /// @inheritdoc IInkwellVault
     function depositCollateral(uint256 amount) external nonReentrant {
         if (amount == 0) revert ZeroAmount();
+        if (collateralPaused && pool.debtOf(msg.sender) == 0) revert CollateralPaused();
         uint256 before = WIRED.balanceOf(address(this));
         if (!WIRED.transferFrom(msg.sender, address(this), amount)) revert TransferFailed();
         // Credit what actually arrived, in case the (upgradeable) token ever takes a fee.
@@ -399,6 +404,11 @@ contract InkwellVault is
     function setBorrowPaused(bool paused) external onlyOwner {
         borrowPaused = paused;
         emit BorrowPausedSet(paused);
+    }
+
+    function setCollateralPaused(bool paused) external onlyOwner {
+        collateralPaused = paused;
+        emit CollateralPausedSet(paused);
     }
 
     function setOracle(address oracle_) external onlyOwner {

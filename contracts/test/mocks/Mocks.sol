@@ -211,3 +211,14 @@ contract EthRejecter {
         return ret;
     }
 }
+
+/// @dev Just enough of a 2-of-3 Safe for the deploy script's check. Used by script/keeper/e2e.mjs.
+contract MockSafe {
+    function getThreshold() external pure returns (uint256) {
+        return 2;
+    }
+
+    function getOwners() external pure returns (address[] memory) {
+        return new address[](3);
+    }
+}

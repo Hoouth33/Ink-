@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { Contract, ContractFactory, JsonRpcProvider, Wallet, parseEther, toQuantity } from "ethers";
+import { Contract, ContractFactory, JsonRpcProvider, Wallet, getAddress, parseEther, toQuantity } from "ethers";
 
 const FORK_BLOCK = 64222598;
 const PORT = 8599;
@@ -18,7 +18,7 @@ const UPSTREAM = process.env.INK_RPC_URL ?? "https://rpc-gel.inkonchain.com";
 const DEPLOYER_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"; // anvil #0
 const KEEPER_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"; // anvil #1
 const WIRED = "0xC7d264d906B488ef6660005af5450c979F58006c";
-const WETH = "0x4200000000000000000000000000000000000006";
+const SAFE = getAddress("0x" + "5afe".repeat(10));
 const POOL_MANAGER = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32";
 const HOLDER = "0x0cC7CEdb0935ceaB0B4A6B38eE7dcfd403b19A7b";
 
@@ -47,18 +47,23 @@ async function main() {
     }
   }
 
-  // Deploy with the real script. WETH stands in for the Safe: the script only needs an address with code.
+  // Deploy with the real script, to a stand-in Safe.
   // Broadcast records go to a temp folder so they never look like a mainnet deployment.
+  execFileSync("forge", ["build"], { cwd: contracts, stdio: "pipe" });
+  const mockSafe = JSON.parse(readFileSync(join(contracts, "out/Mocks.sol/MockSafe.json"), "utf8"));
+  await provider.send("anvil_setCode", [SAFE, mockSafe.deployedBytecode.object]);
   execFileSync(
     "forge",
     ["script", "script/DeployAll.s.sol", "--rpc-url", RPC, "--broadcast", "--private-key", DEPLOYER_KEY],
-    { cwd: contracts, env: { ...process.env, SAFE: WETH, WHITELIST: HOLDER, FOUNDRY_BROADCAST: work }, stdio: "pipe" },
+    { cwd: contracts, env: { ...process.env, SAFE, PUBLIC_BORROWING: "true", FOUNDRY_BROADCAST: work }, stdio: "pipe" },
   );
-  const run = JSON.parse(readFileSync(join(work, "DeployAll.s.sol/57073/run-latest.json"), "utf8"));
-  const created = run.transactions.filter((t) => t.transactionType === "CREATE");
-  const proxies = created.filter((t) => t.contractName === "ERC1967Proxy");
-  const oracleAddr = created.find((t) => t.contractName === "InkwellOracle").contractAddress;
-  const [poolAddr, vaultAddr] = proxies.map((t) => t.contractAddress);
+  const record = join(work, "DeployAll.s.sol/57073/run-latest.json");
+  execFileSync(process.execPath, ["script/launch-files.mjs", record], { cwd: contracts, env: { ...process.env, OUT_DIR: work }, stdio: "pipe" });
+  const batch = JSON.parse(readFileSync(join(work, "safe-open.json"), "utf8"));
+  const settings = Object.fromEntries(
+    ["keeper.env", "app.env"].flatMap((f) => readFileSync(join(work, f), "utf8").trim().split("\n").map((l) => l.split("="))),
+  );
+  const [poolAddr, vaultAddr, oracleAddr] = [settings.VITE_POOL, settings.VAULT_ADDRESS, settings.ORACLE_ADDRESS];
 
   const deployer = new Wallet(DEPLOYER_KEY, provider);
   const as = async (who) => {
@@ -72,12 +77,16 @@ async function main() {
     await provider.send("evm_mine", []);
   };
 
-  // The script leaves everything closed; the "Safe" takes over and opens it.
-  const admin = ["function acceptOwnership()", "function setDepositCap(uint256)", "function setBorrowPaused(bool)"];
-  const safe = await as(WETH);
-  for (const a of [poolAddr, vaultAddr]) await done(new Contract(a, admin, safe).acceptOwnership());
-  await done(new Contract(poolAddr, admin, safe).setDepositCap(parseEther("10")));
-  await done(new Contract(vaultAddr, admin, safe).setBorrowPaused(false));
+  // The script leaves everything closed; run the generated batch as the Safe.
+  const safe = await as(SAFE);
+  for (const { to, contractMethod: m, contractInputsValues: v } of batch.transactions) {
+    const contract = new Contract(to, [{ type: "function", stateMutability: "nonpayable", outputs: [], ...m }], safe);
+    await done(contract[m.name](...m.inputs.map((i) => (i.type === "bool" ? v[i.name] === "true" : v[i.name]))));
+  }
+  const view = ["function owner() view returns (address)", "function depositCap() view returns (uint256)", "function borrowPaused() view returns (bool)", "function collateralPaused() view returns (bool)"];
+  for (const { to } of batch.transactions.slice(0, 4)) check((await new Contract(to, view, provider).owner()) === SAFE, `the Safe owns ${to}`);
+  const opened = new Contract(vaultAddr, view, provider);
+  check(!(await opened.borrowPaused()) && !(await opened.collateralPaused()), "the launch batch opens the vault");
 
   const oracle = new Contract(oracleAddr, ["function poke()"], deployer);
   const pool = new Contract(poolAddr, ["function deposit() payable", "function debtOf(address) view returns (uint256)"], deployer);

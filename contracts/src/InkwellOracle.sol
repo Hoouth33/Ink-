@@ -83,6 +83,7 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
         maxDeviationBps = 1500;
         maxStaleness = 10 minutes;
         minLiquidity = WiredPool.liquidity() / 2;
+        if (minLiquidity == 0) revert OutOfBounds();
         _record();
     }
 
@@ -254,6 +255,7 @@ contract InkwellOracle is IInkwellOracle, Ownable2Step {
     }
 
     function setMinLiquidity(uint256 liquidity) external onlyOwner {
+        if (liquidity == 0) revert OutOfBounds();
         minLiquidity = liquidity;
         emit MinLiquidityUpdated(liquidity);
     }
