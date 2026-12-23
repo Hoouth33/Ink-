@@ -39,32 +39,32 @@ export default function App() {
     <div className="app">
       <header className="header">
         <a className="brand" href="#home">
-          <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden>
-            <path d="M16 4c-4.5 6.5-8 10.5-8 14.5a8 8 0 0 0 16 0C24 14.5 20.5 10.5 16 4z" fill="currentColor" />
+          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden>
+            <rect width="32" height="32" rx="4" fill="currentColor" />
+            <path className="cut" d="M16 6.5c-3.9 5.6-6.5 8.9-6.5 12.4a6.5 6.5 0 0 0 13 0c0-3.5-2.6-6.8-6.5-12.4z" />
+            <path d="M12.5 19.2h7" stroke="currentColor" strokeWidth="2" />
           </svg>
-          <span>Inkpawn</span>
-          {mode === 'mock' && <span className="pill pill-demo">Demo</span>}
+          InkVault
         </a>
-        <ConnectButton chainStatus="icon" showBalance={false} accountStatus={{ smallScreen: 'avatar', largeScreen: 'address' }} />
+        <nav>
+          {PAGES.map((p) => (
+            <a key={p.id} href={`#${p.id}`} aria-current={page === p.id ? 'page' : undefined}>
+              {p.label}
+            </a>
+          ))}
+        </nav>
+        <ConnectButton chainStatus="none" showBalance={false} accountStatus="address" />
       </header>
-
-      <nav className="tabs">
-        {PAGES.map((p) => (
-          <a key={p.id} href={`#${p.id}`} aria-current={page === p.id ? 'page' : undefined} className={page === p.id ? 'on' : ''}>
-            {p.label}
-          </a>
-        ))}
-      </nav>
 
       <main>
         {CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{CONFIG_PROBLEM}</Alert>}
         {mode === 'mock' && (
-          <p className="notice notice-demo">
-            <strong>Demo.</strong> Inkpawn is not live yet. Try everything: the numbers are made up and no real money moves.
+          <p className="strip">
+            <strong>Demo.</strong> InkVault is not live yet. The numbers are made up and no real money moves.
           </p>
         )}
         {mode !== 'mock' && page !== 'home' && page !== 'risks' && (
-          <p className="notice">
+          <p className="strip">
             <strong>New and not audited.</strong> Only use what you can afford to lose.
           </p>
         )}
@@ -75,7 +75,7 @@ export default function App() {
           </Alert>
         )}
         {page === 'home' && <Home />}
-        {loading && !snapshot && page !== 'home' && page !== 'risks' && <div className="card loading">Loading…</div>}
+        {loading && !snapshot && page !== 'home' && page !== 'risks' && <div className="loading">Loading…</div>}
         {/* Both forms stay mounted, so changing page never loses a pending transaction. */}
         {snapshot && (
           <>

@@ -7,7 +7,7 @@ export function DemoControls() {
   if (!snapshot) return null
   const { oracle, vault, user } = snapshot
   return (
-    <details className="card demo">
+    <details className="details demo">
       <summary>Demo controls: change the price and test the warnings</summary>
       <div className="demo-grid">
         <label className="check">
@@ -31,13 +31,13 @@ export function DemoControls() {
           Wallet can borrow
         </label>
         <div className="demo-buttons">
-          <button className="btn btn-ghost btn-sm" onClick={() => mockControls.movePrice(-10)}>
+          <button className="btn btn-quiet" onClick={() => mockControls.movePrice(-10)}>
             WIRED −10%
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={() => mockControls.movePrice(10)}>
+          <button className="btn btn-quiet" onClick={() => mockControls.movePrice(10)}>
             WIRED +10%
           </button>
-          <button className="btn btn-ghost btn-sm" onClick={() => mockControls.reset()}>
+          <button className="btn btn-quiet" onClick={() => mockControls.reset()}>
             Reset
           </button>
         </div>

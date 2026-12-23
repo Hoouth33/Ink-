@@ -23,7 +23,7 @@ const POOL_MANAGER = "0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32";
 const HOLDER = "0x0cC7CEdb0935ceaB0B4A6B38eE7dcfd403b19A7b";
 
 const contracts = fileURLToPath(new URL("../..", import.meta.url));
-const work = mkdtempSync(join(tmpdir(), "inkpawn-keeper-"));
+const work = mkdtempSync(join(tmpdir(), "inkvault-keeper-"));
 const children = [];
 let keeperLog = "";
 

@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { useAccount } from 'wagmi'
 import type { Address, Hash } from 'viem'
 import { SECONDS_PER_YEAR, WAD, maxBig, minBig } from '../lib/format'
+import { borrowApr } from '../lib/rates'
 import { ltvBps } from '../lib/risk'
 import type { Protocol, ProtocolActions, Snapshot } from './types'
 
@@ -79,12 +80,8 @@ function initialState(): MockState {
   }
 }
 
-/** Interest curve from DESIGN.md: 2% base, 20% at 80% utilization, 100% at 100%. Returns APR as 1e18. */
-function borrowApr(util: bigint): bigint {
-  const kink = (WAD * 80n) / 100n
-  if (util <= kink) return (WAD * 2n) / 100n + (((WAD * 18n) / 100n) * util) / kink
-  return (WAD * 20n) / 100n + (((WAD * 80n) / 100n) * (util - kink)) / (WAD - kink)
-}
+/** Interest curve from DESIGN.md. */
+const RATE_MODEL = { base: e(0.02), atKink: e(0.2), max: e(1), kink: e(0.8), reserveBps: RESERVE_FACTOR_BPS }
 
 class MockStore {
   state: MockState = initialState()
@@ -139,7 +136,7 @@ class MockStore {
     const dt = BigInt(Math.floor((now - s.lastAccrual) / 1000))
     if (dt <= 0n) return
     s.lastAccrual += Number(dt) * 1000
-    const rate = borrowApr(this.util()) / SECONDS_PER_YEAR
+    const rate = borrowApr(RATE_MODEL, this.util()) / SECONDS_PER_YEAR
     const userInterest = (s.userDebt * rate * dt) / WAD
     const otherInterest = (s.otherDebt * rate * dt) / WAD
     s.userDebt += userInterest
@@ -182,7 +179,7 @@ class MockStore {
     const s = this.state
     const totalDebt = this.totalDebt()
     const util = this.util()
-    const borrowRate = borrowApr(util) / SECONDS_PER_YEAR
+    const borrowRate = borrowApr(RATE_MODEL, util) / SECONDS_PER_YEAR
     const supplyRate = (borrowRate * util * (10_000n - RESERVE_FACTOR_BPS)) / WAD / 10_000n
     const price = this.price()
     const ltv = ltvBps(s.collateral, s.userDebt, price)
@@ -197,6 +194,7 @@ class MockStore {
         utilization: util,
         supplyRatePerSecond: supplyRate,
         borrowRatePerSecond: borrowRate,
+        rateModel: RATE_MODEL,
       },
       vault: {
         maxLtvBps: s.maxLtvBps,

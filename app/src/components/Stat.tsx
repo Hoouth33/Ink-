@@ -19,11 +19,18 @@ export function Row({ label, value }: { label: string; value: ReactNode }) {
   )
 }
 
-export function Alert({ kind, title, children, id }: { kind: 'warn' | 'err' | 'info'; title: string; children?: ReactNode; id?: string }) {
+type AlertProps = { kind: 'ok' | 'warn' | 'err' | 'info'; title: string; children?: ReactNode; id?: string; onClose?: () => void }
+
+export function Alert({ kind, title, children, id, onClose }: AlertProps) {
   return (
     <div id={id} className={`alert alert-${kind}`} role={kind === 'err' ? 'alert' : undefined}>
       <strong>{title}</strong>
       {children && <div>{children}</div>}
+      {onClose && (
+        <button className="close" onClick={onClose} aria-label="Dismiss">
+          ×
+        </button>
+      )}
     </div>
   )
 }
@@ -31,7 +38,7 @@ export function Alert({ kind, title, children, id }: { kind: 'warn' | 'err' | 'i
 /** Extra numbers for people who want them, closed by default. */
 export function Details({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <details className="card details">
+    <details className="details">
       <summary>{title}</summary>
       {children}
     </details>

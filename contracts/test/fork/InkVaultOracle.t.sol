@@ -4,18 +4,18 @@ pragma solidity ^0.8.26;
 import {console2} from "forge-std/Test.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {RiskForkBase} from "./RiskForkBase.sol";
-import {InkpawnOracle} from "../../src/InkpawnOracle.sol";
+import {InkVaultOracle} from "../../src/InkVaultOracle.sol";
 import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
 import {WiredPool} from "../../src/libraries/WiredPool.sol";
-import {IInkpawnOracle} from "../../src/interfaces/IInkpawnOracle.sol";
+import {IInkVaultOracle} from "../../src/interfaces/IInkVaultOracle.sol";
 
-contract InkpawnOracleForkTest is RiskForkBase {
-    InkpawnOracle oracle;
+contract InkVaultOracleForkTest is RiskForkBase {
+    InkVaultOracle oracle;
     address owner = makeAddr("owner");
 
     function setUp() public {
         _fork();
-        oracle = new InkpawnOracle(owner);
+        oracle = new InkVaultOracle(owner);
     }
 
     /// @dev Poke every 5 minutes for `minutes_` minutes (the keeper's cadence).
@@ -203,7 +203,7 @@ contract InkpawnOracleForkTest is RiskForkBase {
 
         vm.warp(block.timestamp + 5 minutes);
         vm.expectEmit(address(oracle));
-        emit IInkpawnOracle.CircuitBreaker(true, oracle.spotPrice(), oracle.twapPrice());
+        emit IInkVaultOracle.CircuitBreaker(true, oracle.spotPrice(), oracle.twapPrice());
         oracle.poke();
         assertTrue(oracle.tripped());
     }
@@ -343,13 +343,13 @@ contract InkpawnOracleForkTest is RiskForkBase {
     function test_cannotDeployWithoutLiquidity() public {
         uint256 poolSlot = uint256(keccak256(abi.encode(A.WIRED_POOL_ID, uint256(6))));
         vm.store(A.POOL_MANAGER, bytes32(poolSlot + 3), 0);
-        vm.expectRevert(InkpawnOracle.OutOfBounds.selector);
-        new InkpawnOracle(owner);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
+        new InkVaultOracle(owner);
     }
 
     function test_setMinLiquidity_onlyOwner() public {
         vm.prank(owner);
-        vm.expectRevert(InkpawnOracle.OutOfBounds.selector);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
         oracle.setMinLiquidity(0);
         vm.prank(owner);
         oracle.setMinLiquidity(1);
@@ -362,17 +362,17 @@ contract InkpawnOracleForkTest is RiskForkBase {
 
     function test_adminBounds() public {
         vm.startPrank(owner);
-        vm.expectRevert(InkpawnOracle.OutOfBounds.selector);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
         oracle.setTwapWindow(4 minutes);
-        vm.expectRevert(InkpawnOracle.OutOfBounds.selector);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
         oracle.setTwapWindow(4 hours + 1);
-        vm.expectRevert(InkpawnOracle.OutOfBounds.selector);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
         oracle.setMaxDeviationBps(99);
-        vm.expectRevert(InkpawnOracle.OutOfBounds.selector);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
         oracle.setMaxDeviationBps(5001);
-        vm.expectRevert(InkpawnOracle.OutOfBounds.selector);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
         oracle.setMaxStaleness(4 minutes);
-        vm.expectRevert(InkpawnOracle.OutOfBounds.selector);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
         oracle.setMaxStaleness(30 minutes + 1);
 
         oracle.setTwapWindow(1 hours);

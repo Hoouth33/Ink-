@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-/// @title Inkpawn lending pool (Session A)
+/// @title InkVault lending pool (Session A)
 /// @notice Holds lenders' ETH (as WETH internally) and tracks every borrower's debt with interest.
 /// Only the collateral vault can open debt or write it off. Anyone can repay on a borrower's behalf.
 /// All amounts are in wei (18 decimals). Rates are per second, scaled by 1e18.
-interface IInkpawnPool {
+interface IInkVaultPool {
     event Deposit(address indexed lender, uint256 assets, uint256 shares);
     event Withdraw(address indexed lender, address indexed to, uint256 assets, uint256 shares);
     event Borrow(address indexed borrower, address indexed to, uint256 amount);

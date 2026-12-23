@@ -1,0 +1,257 @@
+import { useState, type ReactNode } from 'react'
+import { useProtocol } from '../data/ProtocolProvider'
+import {
+  aprFromRate,
+  fmtBps,
+  fmtEth,
+  fmtWadPct,
+  fmtWired,
+  GAS_RESERVE,
+  maxBig,
+  minBig,
+  parseAmount,
+  toInput,
+} from '../lib/format'
+import {
+  maxBorrowAmount,
+  maxCollateralWithdrawal,
+  maxWithdrawableCollateral,
+  repayAllValue,
+} from '../lib/risk'
+import { MIN_LOAN, priceCushionBps } from '../lib/loan'
+import { useTx } from '../lib/useTx'
+import { AmountInput } from './AmountInput'
+import { Cushion } from './Cushion'
+import { hasAckedNftWarning, NftWarningModal } from './NftWarning'
+import { Alert, Row, Stat } from './Stat'
+import { TxStatus } from './TxStatus'
+
+type Tab = 'deposit' | 'borrow' | 'repay' | 'withdraw'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'repay', label: 'Repay' },
+  { id: 'deposit', label: 'Add WIRED' },
+  { id: 'borrow', label: 'More ETH' },
+  { id: 'withdraw', label: 'WIRED back' },
+]
+
+/** An open position: what you owe, how far WIRED can fall, and the four things you can do. */
+export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab; onNewLoan: () => void; onEmptied: () => void }) {
+  const { snapshot, actions } = useProtocol()
+  const tx = useTx()
+  const [tab, setTab] = useState<Tab>(startWith)
+  const [input, setInput] = useState('')
+  const [repayAll, setRepayAll] = useState(false)
+  const [showNftWarning, setShowNftWarning] = useState(false)
+
+  if (!snapshot?.user) return null
+  const { pool, vault, oracle, user } = snapshot
+  const amount = parseAmount(input)
+  const notWhitelisted = vault.whitelistEnabled && !user.isWhitelisted
+  const borrowBlocked = vault.borrowPaused || !oracle.safe || notWhitelisted
+
+  const switchTab = (t: Tab) => {
+    setTab(t)
+    setInput('')
+    setRepayAll(false)
+    tx.reset()
+  }
+
+  return (
+    <>
+      <div className="figures">
+        <Stat label="You owe" value={fmtEth(user.debt, 5)} sub={user.debt > 0n ? `Costs ${fmtWadPct(aprFromRate(pool.borrowRatePerSecond))} a year today` : 'Nothing to repay'} />
+        <Stat label="WIRED you left" value={fmtWired(user.collateral)} sub={`Worth about ${fmtEth(user.collateralValue)}`} />
+      </div>
+      {user.debt > 0n && <Cushion debt={user.debt} collateral={user.collateral} vault={vault} oracle={oracle} />}
+      {renderActions()}
+      {user.debt === 0n && !tx.busy && (
+        <button className="link" onClick={onNewLoan}>
+          Get a loan instead
+        </button>
+      )}
+      {showNftWarning && (
+        <NftWarningModal
+          address={user.address}
+          onCancel={() => setShowNftWarning(false)}
+          onAccept={() => {
+            setShowNftWarning(false)
+            void depositFlow()
+          }}
+        />
+      )}
+    </>
+  )
+
+  async function depositFlow() {
+    if (!user || amount === undefined || amount === 0n) return
+    const twoSteps = user.wiredAllowance < amount
+    if (twoSteps) {
+      const ok = await tx.run('Step 1 of 2, allow WIRED', () => actions.approveWired(amount))
+      if (!ok) return
+    }
+    if (await tx.run(twoSteps ? 'Step 2 of 2, add WIRED' : 'Add WIRED', () => actions.depositCollateral(amount))) {
+      setInput('')
+    }
+  }
+
+  /** The position after the typed amount, for the preview. */
+  function after(): { collateral: bigint; debt: bigint } | undefined {
+    if (!user || amount === undefined || amount === 0n) return undefined
+    const { collateral, debt } = user
+    if (tab === 'deposit') return { collateral: collateral + amount, debt }
+    if (tab === 'withdraw') return { collateral: maxBig(0n, collateral - amount), debt }
+    if (tab === 'borrow') return { collateral, debt: debt + amount }
+    return { collateral, debt: maxBig(0n, debt - amount) }
+  }
+
+  function renderActions() {
+    if (!user) return null
+    const withdrawable = maxWithdrawableCollateral(user, vault, oracle)
+    const repayMax = user.debt === 0n ? 0n : minBig(repayAllValue(user.debt), maxBig(0n, user.ethBalance - GAS_RESERVE))
+
+    let max: bigint
+    let unit = 'ETH'
+    let problem: string | undefined
+    let button: string
+    let question: string
+    let balance: string
+    let onMax: (() => void) | undefined
+    let note: ReactNode = null
+
+    switch (tab) {
+      case 'deposit': {
+        unit = 'WIRED'
+        max = user.wiredBalance
+        question = 'How much WIRED do you want to leave as a guarantee?'
+        balance = `Wallet: ${fmtWired(user.wiredBalance)}`
+        button = 'Add WIRED'
+        if (vault.collateralPaused && user.debt === 0n) problem = 'Adding WIRED is not open right now.'
+        else if (user.wiredBalance === 0n) problem = 'You have no WIRED in this wallet.'
+        else if (amount !== undefined && amount > user.wiredBalance) problem = `You have ${fmtWired(user.wiredBalance)} in your wallet.`
+        note = (
+          <p className="hint">
+            {amount !== undefined && amount > 0n && user.wiredAllowance < amount && 'Your wallet will ask you to confirm twice. '}
+            Your WIRED NFTs may come back with different art.
+          </p>
+        )
+        break
+      }
+      case 'borrow': {
+        max = maxBorrowAmount(user, pool)
+        question = 'How much ETH do you want?'
+        balance = `You can take: ${fmtEth(user.maxBorrow)}`
+        button = 'Get ETH'
+        if (vault.borrowPaused) problem = 'New loans are closed right now.'
+        else if (!oracle.safe) problem = 'New loans are paused for now.'
+        else if (notWhitelisted) problem = 'This wallet cannot borrow yet.'
+        else if (user.collateral === 0n) problem = 'Add WIRED first.'
+        else if (user.maxBorrow === 0n) problem = 'You cannot take more ETH now. Add WIRED, repay a part, or wait for free ETH.'
+        else if (amount !== undefined && amount > user.maxBorrow) problem = `You can take up to ${fmtEth(user.maxBorrow)} now.`
+        else if (amount !== undefined && user.debt + amount < MIN_LOAN) problem = 'The smallest loan is 0.01 ETH.'
+        break
+      }
+      case 'repay': {
+        max = repayMax
+        question = 'How much do you want to repay?'
+        balance = `You owe: ${fmtEth(user.debt, 5)}`
+        button = 'Repay ETH'
+        onMax = () => {
+          setInput(toInput(repayMax))
+          setRepayAll(repayMax >= user.debt)
+        }
+        if (user.debt === 0n) problem = 'You have no loan to repay.'
+        else if (amount !== undefined && amount > user.ethBalance) problem = `You have ${fmtEth(user.ethBalance)} in your wallet.`
+        note = repayAll && <p className="hint">This includes a little extra for interest. What is not needed comes back to you.</p>
+        break
+      }
+      case 'withdraw': {
+        unit = 'WIRED'
+        max = !oracle.safe && user.debt > 0n ? 0n : maxCollateralWithdrawal(user, vault, oracle)
+        question = 'How much WIRED do you want back?'
+        balance = `Here: ${fmtWired(user.collateral)}`
+        button = 'Get WIRED back'
+        if (user.collateral === 0n) problem = 'You have no WIRED here.'
+        else if (!oracle.safe && user.debt > 0n) problem = 'You have a loan, so WIRED cannot be taken out while loans are paused.'
+        else if (amount !== undefined && amount > withdrawable)
+          problem = user.debt > 0n ? `With your loan open, you can take back up to ${fmtWired(withdrawable)}. Repay more to get more.` : `You have ${fmtWired(user.collateral)} here.`
+        break
+      }
+    }
+
+    if (amount === 0n) problem = 'Enter an amount above zero.'
+    else if (input.trim() && amount === undefined) problem = 'Enter a valid number, for example 1.25.'
+    const next = after()
+    const disabled = tx.busy || amount === undefined || amount === 0n || !!problem
+
+    const submit = async () => {
+      if (amount === undefined || amount === 0n) return
+      let ok = false
+      switch (tab) {
+        case 'deposit':
+          if (user.collateral === 0n && !hasAckedNftWarning(user.address)) {
+            setShowNftWarning(true)
+            return
+          }
+          return depositFlow()
+        case 'borrow':
+          ok = await tx.run('Get more ETH', () => actions.borrow(amount))
+          break
+        case 'repay':
+          ok = await tx.run('Repay', () => actions.repay(amount))
+          break
+        case 'withdraw':
+          ok = await tx.run('Get WIRED back', () => actions.withdrawCollateral(amount))
+          break
+      }
+      if (ok) {
+        setInput('')
+        setRepayAll(false)
+        // Everything repaid: the next step is taking the WIRED back. Keep the success message on screen.
+        if (tab === 'repay' && amount >= user.debt) setTab('withdraw')
+        if (tab === 'withdraw' && amount >= user.collateral) onEmptied()
+      }
+    }
+
+    return (
+      <>
+        <div className="tabs" role="tablist" aria-label="Loan steps">
+          {TABS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <label htmlFor="borrow-amount" className="field-label">
+          <span>{question}</span>
+          <span>{balance}</span>
+        </label>
+        <AmountInput
+          id="borrow-amount"
+          unit={unit}
+          value={input}
+          onChange={(v) => {
+            setInput(v)
+            setRepayAll(false)
+          }}
+          disabled={tx.busy}
+          max={max}
+          onMax={onMax}
+          problem={problem}
+        />
+        {note}
+        {problem && <Alert id="borrow-amount-problem" kind={tab === 'borrow' && borrowBlocked ? 'err' : 'warn'} title={problem} />}
+        {!problem && next && (
+          <div className="terms">
+            <Row label="You will owe" value={fmtEth(next.debt, 5)} />
+            <Row label="WIRED left here" value={fmtWired(next.collateral)} />
+            {next.debt > 0n && <Row label="WIRED can fall" value={fmtBps(priceCushionBps(next.debt, next.collateral, vault, oracle), 0)} />}
+          </div>
+        )}
+        <button className="btn btn-block" disabled={disabled} onClick={submit}>
+          {button}
+        </button>
+        <TxStatus state={tx.state} onClose={tx.reset} />
+      </>
+    )
+  }
+}

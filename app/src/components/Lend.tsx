@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, minBig, parseAmount, toInput, WAD } from '../lib/format'
+import { ratesAfter } from '../lib/rates'
 import { maxDepositAmount } from '../lib/risk'
 import { useTx } from '../lib/useTx'
-import { AmountInput } from './AmountInput'
-import { ConnectGate } from './ConnectGate'
-import { Alert, Details, Row, Stat } from './Stat'
+import { SliderField } from './SliderField'
+import { Details, Row, Stat } from './Stat'
 import { TxStatus } from './TxStatus'
+import { WalletButton } from './WalletButton'
 
 type Tab = 'deposit' | 'withdraw'
 
@@ -14,15 +15,21 @@ export function Lend() {
   const { snapshot, actions } = useProtocol()
   const tx = useTx()
   const [tab, setTab] = useState<Tab>('deposit')
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState('0.5')
   const [all, setAll] = useState(false)
 
   if (!snapshot) return null
   const { pool, user } = snapshot
+  const closed = pool.depositCap === 0n
   const amount = parseAmount(input)
   const withdrawMax = minBig(user?.supplied ?? 0n, pool.cash)
   const lendRate = aprFromRate(pool.supplyRatePerSecond)
   const depositRoom = maxBig(0n, pool.depositCap - pool.totalAssets)
+
+  // Without a wallet, or before opening, the slider still shows an example.
+  const room = maxDepositAmount(pool, user ? maxBig(0n, user.ethBalance - GAS_RESERVE) : 2n * WAD)
+  const full = !closed && depositRoom < WAD / 1000n
+  const maxDeposit = closed || full ? 2n * WAD : room
 
   const switchTab = (t: Tab) => {
     setTab(t)
@@ -33,13 +40,11 @@ export function Lend() {
 
   let problem: string | undefined
   if (input.trim() && amount === undefined) problem = 'Enter a valid number, for example 1.25.'
-  if (user && amount !== undefined) {
-    if (amount === 0n) problem = 'Enter an amount above zero.'
-    else if (tab === 'deposit') {
-      if (pool.depositCap === 0n) problem = 'Lending is not open yet.'
+  if (user && amount !== undefined && !closed) {
+    if (tab === 'deposit') {
+      if (full) problem = undefined
       else if (amount > user.ethBalance) problem = `You have ${fmtEth(user.ethBalance)} in your wallet.`
       else if (amount + GAS_RESERVE / 10n > user.ethBalance) problem = 'Keep at least 0.0001 ETH in your wallet for network fees.'
-      else if (depositRoom === 0n) problem = 'The pool is full right now.'
       else if (amount > depositRoom) problem = `The pool only has room for ${fmtEth(depositRoom)} more.`
     } else if (amount > user.supplied) problem = `You have ${fmtEth(user.supplied)} here.`
     else if (amount > pool.cash)
@@ -58,90 +63,86 @@ export function Lend() {
     }
   }
 
+  const total = (user?.supplied ?? 0n) + (tab === 'deposit' && amount ? amount : 0n)
+  // Lending more spreads the same interest over more ETH, so the rate falls.
+  const rateAfter = ratesAfter(pool, { lend: tab === 'deposit' && amount ? amount : 0n }).lend
+  const yearly = (total * rateAfter) / WAD
+
   return (
     <>
       <header className="page-head">
-        <h1>Lend ETH and earn interest</h1>
-        <p>
-          Right now you earn <strong>{fmtWadPct(lendRate)} a year</strong>. You can lose money if WIRED falls very fast.{' '}
-          <a href="#risks">See the risks</a>
-        </p>
+        <h1>Lend ETH</h1>
+        <p>People borrow it against their WIRED and pay you interest. Take it out whenever the pool has free ETH.</p>
       </header>
-      <div className="grid">
-        <section className="card action">
-          <ConnectGate>
-            {user && (
-              <>
-                <div className="tabs-sm" role="tablist">
-                  {(['deposit', 'withdraw'] as Tab[]).map((t) => (
-                    <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t)}>
-                      {t === 'deposit' ? 'Lend' : 'Take out'}
-                    </button>
-                  ))}
-                </div>
-                <label htmlFor="lend-amount" className="field-label">
-                  <span>{tab === 'deposit' ? 'How much do you want to lend?' : 'How much do you want to take out?'}</span>
-                  <span>{tab === 'deposit' ? `Wallet: ${fmtEth(user.ethBalance)}` : `Here: ${fmtEth(user.supplied)}`}</span>
-                </label>
-                <AmountInput
-                  id="lend-amount"
-                  unit="ETH"
-                  value={input}
-                  onChange={(v) => {
-                    setInput(v)
-                    setAll(false)
-                  }}
-                  disabled={tx.busy}
-                  max={tab === 'deposit' ? maxDepositAmount(pool, maxBig(0n, user.ethBalance - GAS_RESERVE)) : withdrawMax}
-                  problem={problem}
-                  onMax={
-                    tab === 'withdraw'
-                      ? () => {
-                          setInput(toInput(withdrawMax))
-                          setAll(withdrawMax === user.supplied)
-                        }
-                      : undefined
-                  }
-                />
-                {problem && <Alert id="lend-amount-problem" kind="warn" title={problem} />}
-                {!problem && amount !== undefined && (
-                  <div className="preview">
-                    <h3>After this</h3>
-                    {tab === 'deposit' ? (
-                      <>
-                        <Row label="Your ETH here" value={fmtEth(user.supplied + amount)} />
-                        <Row label="You would earn, at today's rate" value={`about ${fmtEth(((user.supplied + amount) * lendRate) / WAD)} a year`} />
-                      </>
-                    ) : (
-                      <Row label="Your ETH here" value={fmtEth(all ? 0n : maxBig(0n, user.supplied - amount))} />
-                    )}
-                  </div>
-                )}
-                <button className="btn btn-block" disabled={tx.busy || amount === undefined || amount === 0n || !!problem} onClick={submit}>
-                  {tab === 'deposit' ? 'Lend ETH' : 'Take out ETH'}
+      <div className="split">
+        <section className="panel">
+          {user && user.supplied > 0n && (
+            <div className="figures">
+              <Stat label="Your ETH here, with interest" value={fmtEth(user.supplied)} />
+              <Stat label="Earning today" value={`${fmtWadPct(lendRate)} a year`} />
+            </div>
+          )}
+          {user && user.supplied > 0n && (
+            <div className="tabs" role="tablist">
+              {(['deposit', 'withdraw'] as Tab[]).map((t) => (
+                <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t)}>
+                  {t === 'deposit' ? 'Lend more' : 'Take out'}
                 </button>
-                <TxStatus state={tx.state} onClose={tx.reset} />
+              ))}
+            </div>
+          )}
+          <SliderField
+            id="lend-amount"
+            label={tab === 'deposit' ? 'I lend' : 'I take out'}
+            unit="ETH"
+            value={input}
+            onChange={(v) => {
+              setInput(v)
+              setAll(tab === 'withdraw' && user !== undefined && v === toInput(user.supplied))
+            }}
+            max={tab === 'deposit' ? maxDeposit : withdrawMax}
+            decimals={3}
+            disabled={tx.busy}
+            problem={problem}
+          />
+          <div className="terms">
+            {tab === 'deposit' ? (
+              <>
+                <Row label="You would earn" value={`about ${fmtEth(yearly)} a year`} />
+                <Row label="Yearly rate with this ETH, then it varies" value={fmtWadPct(rateAfter)} />
               </>
+            ) : (
+              <Row label="Left here" value={fmtEth(all ? 0n : maxBig(0n, (user?.supplied ?? 0n) - (amount ?? 0n)))} />
             )}
-          </ConnectGate>
+          </div>
+          {tab === 'deposit' && full && <p className="notice">The pool is full right now. You can still see what you would earn.</p>}
+          {tab === 'deposit' && closed && <p className="notice">Lending is not open yet. You can still see what you would earn.</p>}
+          <WalletButton disabled={tx.busy || (tab === 'deposit' && (closed || full)) || amount === undefined || amount === 0n || !!problem} onClick={() => void submit()}>
+            {tab === 'deposit' ? 'Lend' : 'Take out'} {amount && !problem ? fmtEth(amount) : 'ETH'}
+          </WalletButton>
+          <TxStatus state={tx.state} onClose={tx.reset} />
         </section>
 
-        <div className="stack">
-          {user && (
-            <section className="card">
-              <h2>Your ETH here</h2>
-              <Stat label="Balance, with interest" value={fmtEth(user.supplied)} sub={user.supplied > 0n ? `Earning ${fmtWadPct(lendRate)} a year today` : 'You have not lent anything yet'} />
-            </section>
-          )}
+        <aside className="facts">
+          <h2>How it works</h2>
+          <ul>
+            <li>
+              <strong>You can lose money.</strong> If WIRED falls very fast, selling it may not cover the loans, and lenders
+              take the loss.
+            </li>
+            <li>If most of the ETH is lent out, you may have to wait to take yours.</li>
+            <li>The rate goes up when more people borrow, and down when fewer do.</li>
+          </ul>
+          <a href="#risks">Read all the risks</a>
           <Details title="Pool details">
-            <Row label="Total ETH in the pool" value={fmtEth(pool.totalAssets, 3)} />
+            <Row label="Total in the pool" value={fmtEth(pool.totalAssets, 3)} />
             <Row label="Lent out" value={`${fmtEth(pool.totalDebt, 3)} (${fmtWadPct(pool.utilization, 0)})`} />
             <Row label="Free to take out" value={fmtEth(pool.cash, 3)} />
             <Row label="Most the pool accepts" value={fmtEth(pool.depositCap, 2)} />
             <Row label="Borrowers pay" value={`${fmtWadPct(aprFromRate(pool.borrowRatePerSecond))} a year`} />
             {user && <Row label="Your pool shares" value={fmt(user.shares)} />}
           </Details>
-        </div>
+        </aside>
       </div>
     </>
   )

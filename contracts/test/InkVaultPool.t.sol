@@ -2,13 +2,13 @@
 pragma solidity ^0.8.26;
 
 import {BaseTest} from "./Base.t.sol";
-import {InkpawnPool} from "../src/InkpawnPool.sol";
-import {IInkpawnPool} from "../src/interfaces/IInkpawnPool.sol";
+import {InkVaultPool} from "../src/InkVaultPool.sol";
+import {IInkVaultPool} from "../src/interfaces/IInkVaultPool.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 
 /// @dev Pool unit tests. Uses a pool whose "vault" is this test contract, so debt can be opened directly.
-contract InkpawnPoolTest is BaseTest {
-    InkpawnPool internal p;
+contract InkVaultPoolTest is BaseTest {
+    InkVaultPool internal p;
     address internal borrower = makeAddr("borrower");
     address internal lender2 = makeAddr("lender2");
 
@@ -66,18 +66,18 @@ contract InkpawnPoolTest is BaseTest {
     function test_withdraw_reverts() public {
         uint256 s = _deposit(lender, 1 ether);
         vm.startPrank(lender);
-        vm.expectRevert(InkpawnPool.ZeroAmount.selector);
+        vm.expectRevert(InkVaultPool.ZeroAmount.selector);
         p.withdraw(0, payable(lender));
-        vm.expectRevert(InkpawnPool.InsufficientShares.selector);
+        vm.expectRevert(InkVaultPool.InsufficientShares.selector);
         p.withdraw(s + 1, payable(lender));
-        vm.expectRevert(InkpawnPool.ZeroAddress.selector);
+        vm.expectRevert(InkVaultPool.ZeroAddress.selector);
         p.withdraw(s, payable(address(0)));
         vm.stopPrank();
     }
 
     function test_deposit_zeroReverts() public {
         vm.prank(lender);
-        vm.expectRevert(InkpawnPool.ZeroAmount.selector);
+        vm.expectRevert(InkVaultPool.ZeroAmount.selector);
         p.deposit{value: 0}();
     }
 
@@ -85,7 +85,7 @@ contract InkpawnPoolTest is BaseTest {
         uint256 s = _deposit(lender, 1 ether);
         p.borrowFor(borrower, 0.6 ether, payable(borrower));
         vm.prank(lender);
-        vm.expectRevert(InkpawnPool.InsufficientCash.selector);
+        vm.expectRevert(InkVaultPool.InsufficientCash.selector);
         p.withdraw(s, payable(lender));
         // Partial withdrawal within cash works.
         vm.prank(lender);
@@ -122,7 +122,7 @@ contract InkpawnPoolTest is BaseTest {
     function test_borrowFor_onlyVault() public {
         _deposit(lender, 1 ether);
         vm.prank(alice);
-        vm.expectRevert(InkpawnPool.OnlyVault.selector);
+        vm.expectRevert(InkVaultPool.OnlyVault.selector);
         p.borrowFor(alice, 0.1 ether, payable(alice));
     }
 
@@ -130,13 +130,13 @@ contract InkpawnPoolTest is BaseTest {
         _deposit(lender, 1 ether);
         p.borrowFor(borrower, 0.1 ether, payable(borrower));
         vm.prank(alice);
-        vm.expectRevert(InkpawnPool.OnlyVault.selector);
+        vm.expectRevert(InkVaultPool.OnlyVault.selector);
         p.writeOff(borrower, 0.1 ether);
     }
 
     function test_borrowFor_exceedsCash() public {
         _deposit(lender, 1 ether);
-        vm.expectRevert(InkpawnPool.InsufficientCash.selector);
+        vm.expectRevert(InkVaultPool.InsufficientCash.selector);
         p.borrowFor(borrower, 1 ether + 1, payable(borrower));
     }
 
@@ -155,20 +155,20 @@ contract InkpawnPoolTest is BaseTest {
 
     function test_adminSetters_validation() public {
         vm.startPrank(owner);
-        vm.expectRevert(InkpawnPool.InvalidParameter.selector);
+        vm.expectRevert(InkVaultPool.InvalidParameter.selector);
         p.setReserveFactor(5_001);
-        vm.expectRevert(InkpawnPool.InvalidParameter.selector);
+        vm.expectRevert(InkVaultPool.InvalidParameter.selector);
         p.setRateModel(0.3e18, 0.2e18, 1e18, 0.8e18);
-        vm.expectRevert(InkpawnPool.InvalidParameter.selector);
+        vm.expectRevert(InkVaultPool.InvalidParameter.selector);
         p.setRateModel(0.02e18, 0.2e18, 1e18, 1e18);
-        vm.expectRevert(InkpawnPool.ZeroAddress.selector);
+        vm.expectRevert(InkVaultPool.ZeroAddress.selector);
         p.setVault(address(0));
 
         vm.expectEmit(address(p));
-        emit InkpawnPool.ReserveFactorSet(1000);
+        emit InkVaultPool.ReserveFactorSet(1000);
         p.setReserveFactor(1000);
         vm.expectEmit(address(p));
-        emit InkpawnPool.RateModelSet(0.01e18, 0.1e18, 2e18, 0.9e18);
+        emit InkVaultPool.RateModelSet(0.01e18, 0.1e18, 2e18, 0.9e18);
         p.setRateModel(0.01e18, 0.1e18, 2e18, 0.9e18);
         vm.stopPrank();
     }
@@ -260,7 +260,7 @@ contract InkpawnPoolTest is BaseTest {
 
         address payable treasury = payable(makeAddr("treasury"));
         vm.prank(owner);
-        vm.expectRevert(InkpawnPool.InsufficientCash.selector);
+        vm.expectRevert(InkVaultPool.InsufficientCash.selector);
         p.withdrawReserves(res + 1, treasury);
         vm.prank(owner);
         p.withdrawReserves(res, treasury);
@@ -283,7 +283,7 @@ contract InkpawnPoolTest is BaseTest {
         assertGt(p.reserves(), 0);
         assertEq(p.utilization(), 1e18);
         vm.prank(owner);
-        vm.expectRevert(InkpawnPool.InsufficientCash.selector);
+        vm.expectRevert(InkVaultPool.InsufficientCash.selector);
         p.withdrawReserves(1, payable(owner));
     }
 
@@ -297,7 +297,7 @@ contract InkpawnPoolTest is BaseTest {
 
         uint256 balBefore = bob.balance;
         vm.expectEmit(address(p));
-        emit IInkpawnPool.Repay(bob, borrower, debt);
+        emit IInkVaultPool.Repay(bob, borrower, debt);
         vm.prank(bob);
         uint256 repaid = p.repayFor{value: 2 ether}(borrower);
         assertEq(repaid, debt);
@@ -317,7 +317,7 @@ contract InkpawnPoolTest is BaseTest {
 
     function test_repayFor_noDebtReverts() public {
         vm.prank(bob);
-        vm.expectRevert(InkpawnPool.NoDebt.selector);
+        vm.expectRevert(InkVaultPool.NoDebt.selector);
         p.repayFor{value: 1 ether}(borrower);
     }
 
@@ -344,7 +344,7 @@ contract InkpawnPoolTest is BaseTest {
         assertEq(p.totalAssets(), 5 ether);
         assertApproxEqAbs(p.convertToAssets(p.sharesOf(lender)), 3 ether, 1);
         assertApproxEqAbs(p.convertToAssets(p.sharesOf(lender2)), 2 ether, 1);
-        vm.expectRevert(InkpawnPool.NoDebt.selector);
+        vm.expectRevert(InkVaultPool.NoDebt.selector);
         p.writeOff(borrower, 1);
     }
 
@@ -361,10 +361,10 @@ contract InkpawnPoolTest is BaseTest {
         vm.prank(owner);
         pool.setDepositCap(assets + 1 ether);
         vm.startPrank(lender);
-        vm.expectRevert(InkpawnPool.ExceedsDepositCap.selector);
+        vm.expectRevert(InkVaultPool.ExceedsDepositCap.selector);
         pool.deposit{value: 1 ether + 1}();
         uint256 shares = pool.deposit{value: 1 ether}();
-        vm.expectRevert(InkpawnPool.ExceedsDepositCap.selector);
+        vm.expectRevert(InkVaultPool.ExceedsDepositCap.selector);
         pool.deposit{value: 1}();
         vm.stopPrank();
 
@@ -378,24 +378,24 @@ contract InkpawnPoolTest is BaseTest {
     // ---- Input guards ----
 
     function test_inputGuards() public {
-        vm.expectRevert(InkpawnPool.ZeroAmount.selector);
+        vm.expectRevert(InkVaultPool.ZeroAmount.selector);
         pool.repayFor{value: 0}(alice);
-        vm.expectRevert(InkpawnPool.ZeroAmount.selector);
+        vm.expectRevert(InkVaultPool.ZeroAmount.selector);
         pool.repayWithWETH(alice, 0);
-        vm.expectRevert(InkpawnPool.NoDebt.selector);
+        vm.expectRevert(InkVaultPool.NoDebt.selector);
         pool.repayWithWETH(alice, 1);
-        vm.expectRevert(InkpawnPool.ZeroAddress.selector);
+        vm.expectRevert(InkVaultPool.ZeroAddress.selector);
         pool.withdraw(0 + 1, payable(address(0)));
 
         address v = pool.vault();
         vm.startPrank(v);
-        vm.expectRevert(InkpawnPool.ZeroAmount.selector);
+        vm.expectRevert(InkVaultPool.ZeroAmount.selector);
         pool.borrowFor(alice, 0, payable(alice));
-        vm.expectRevert(InkpawnPool.ZeroAddress.selector);
+        vm.expectRevert(InkVaultPool.ZeroAddress.selector);
         pool.borrowFor(address(0), 1, payable(alice));
-        vm.expectRevert(InkpawnPool.ZeroAmount.selector);
+        vm.expectRevert(InkVaultPool.ZeroAmount.selector);
         pool.writeOff(alice, 0);
-        vm.expectRevert(InkpawnPool.NoDebt.selector);
+        vm.expectRevert(InkVaultPool.NoDebt.selector);
         pool.writeOff(alice, 1);
         vm.stopPrank();
     }

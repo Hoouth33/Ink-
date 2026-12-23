@@ -9,17 +9,17 @@ import {
 } from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardTransientUpgradeable.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
-import {IInkpawnVault} from "./interfaces/IInkpawnVault.sol";
-import {IInkpawnPool} from "./interfaces/IInkpawnPool.sol";
-import {IInkpawnOracle} from "./interfaces/IInkpawnOracle.sol";
-import {IInkpawnLiquidator} from "./interfaces/IInkpawnLiquidator.sol";
+import {IInkVaultCollateral} from "./interfaces/IInkVaultCollateral.sol";
+import {IInkVaultPool} from "./interfaces/IInkVaultPool.sol";
+import {IInkVaultOracle} from "./interfaces/IInkVaultOracle.sol";
+import {IInkVaultLiquidator} from "./interfaces/IInkVaultLiquidator.sol";
 import {IChimeraToken404, IWETH} from "./interfaces/external/IChimeraToken404.sol";
 
-/// @title InkpawnVault
+/// @title InkVaultCollateral
 /// @notice Holds borrowers' WIRED (ERC20 side) as collateral, enforces LTV, caps, whitelist and
 /// pause, and runs liquidations through the liquidator. Debt lives in the pool.
-contract InkpawnVault is
-    IInkpawnVault,
+contract InkVaultCollateral is
+    IInkVaultCollateral,
     Initializable,
     UUPSUpgradeable,
     Ownable2StepUpgradeable,
@@ -46,9 +46,9 @@ contract InkpawnVault is
 
     // ---- Storage ----
 
-    IInkpawnPool public pool;
-    IInkpawnOracle public oracle;
-    IInkpawnLiquidator public liquidator;
+    IInkVaultPool public pool;
+    IInkVaultOracle public oracle;
+    IInkVaultLiquidator public liquidator;
 
     mapping(address => uint256) internal _collateral;
     uint256 public totalCollateral;
@@ -121,11 +121,11 @@ contract InkpawnVault is
         // Must happen before any WIRED arrives, or deposits would mint NFTs to the vault.
         WIRED.setSkipNFT(true);
 
-        pool = IInkpawnPool(pool_);
+        pool = IInkVaultPool(pool_);
         emit PoolSet(pool_);
-        oracle = IInkpawnOracle(oracle_);
+        oracle = IInkVaultOracle(oracle_);
         emit OracleSet(oracle_);
-        liquidator = IInkpawnLiquidator(liquidator_);
+        liquidator = IInkVaultLiquidator(liquidator_);
         emit LiquidatorSet(liquidator_);
 
         maxLtvBps = 3_500;
@@ -152,7 +152,7 @@ contract InkpawnVault is
     // Borrowers
     // =====================================================================
 
-    /// @inheritdoc IInkpawnVault
+    /// @inheritdoc IInkVaultCollateral
     function depositCollateral(uint256 amount) external nonReentrant {
         if (amount == 0) revert ZeroAmount();
         if (collateralPaused && pool.debtOf(msg.sender) == 0) revert CollateralPaused();
@@ -166,7 +166,7 @@ contract InkpawnVault is
         emit CollateralDeposited(msg.sender, received);
     }
 
-    /// @inheritdoc IInkpawnVault
+    /// @inheritdoc IInkVaultCollateral
     /// @dev A position with no debt can always withdraw, without reading the oracle.
     function withdrawCollateral(uint256 amount, address to) external nonReentrant {
         if (amount == 0) revert ZeroAmount();
@@ -189,7 +189,7 @@ contract InkpawnVault is
         if (!WIRED.transfer(to, amount)) revert TransferFailed();
     }
 
-    /// @inheritdoc IInkpawnVault
+    /// @inheritdoc IInkVaultCollateral
     function borrow(uint256 amount) external nonReentrant {
         if (amount == 0) revert ZeroAmount();
         if (borrowPaused) revert BorrowPaused();
@@ -213,7 +213,7 @@ contract InkpawnVault is
     // Liquidation
     // =====================================================================
 
-    /// @inheritdoc IInkpawnVault
+    /// @inheritdoc IInkVaultCollateral
     /// @dev Proceeds are split so that the caller's reward is `liquidationRewardBps` of the debt
     /// actually repaid:
     ///   - proceeds >= debt * (1 + r): repay all, reward = debt * r, surplus to the borrower.
@@ -261,7 +261,7 @@ contract InkpawnVault is
 
     /// @dev Send `amount` WIRED to the liquidator and sell it. Returns the WETH that actually arrived.
     function _sell(uint256 amount, uint256 minWethOut) internal returns (uint256 proceeds) {
-        IInkpawnLiquidator liq = liquidator;
+        IInkVaultLiquidator liq = liquidator;
         if (!WIRED.transfer(address(liq), amount)) revert TransferFailed();
         uint256 wethBefore = WETH.balanceOf(address(this));
         uint256 reported = liq.sellCollateral(amount, minWethOut, address(this));
@@ -306,13 +306,13 @@ contract InkpawnVault is
         return _collateral[borrower];
     }
 
-    /// @inheritdoc IInkpawnVault
+    /// @inheritdoc IInkVaultCollateral
     function collateralValue(address borrower) public view returns (uint256) {
         (uint256 px,) = oracle.price();
         return _value(_collateral[borrower], px);
     }
 
-    /// @inheritdoc IInkpawnVault
+    /// @inheritdoc IInkVaultCollateral
     function ltvOf(address borrower) public view returns (uint256) {
         uint256 debt = pool.debtOf(borrower);
         if (debt == 0) return 0;
@@ -321,7 +321,7 @@ contract InkpawnVault is
         return debt.mulDiv(BPS, value, Math.Rounding.Ceil);
     }
 
-    /// @inheritdoc IInkpawnVault
+    /// @inheritdoc IInkVaultCollateral
     /// @dev Also bounded by the pool's available cash. Returns 0 when borrowing is not possible now
     /// (paused, not whitelisted, oracle unsafe, or less than MIN_DEBT would be owed).
     function maxBorrow(address borrower) external view returns (uint256) {
@@ -345,7 +345,7 @@ contract InkpawnVault is
         return debt + room < MIN_DEBT ? 0 : room;
     }
 
-    /// @inheritdoc IInkpawnVault
+    /// @inheritdoc IInkVaultCollateral
     function isLiquidatable(address borrower) external view returns (bool) {
         uint256 coll = _collateral[borrower];
         if (coll == 0) return false;
@@ -413,13 +413,13 @@ contract InkpawnVault is
 
     function setOracle(address oracle_) external onlyOwner {
         if (oracle_ == address(0)) revert ZeroAddress();
-        oracle = IInkpawnOracle(oracle_);
+        oracle = IInkVaultOracle(oracle_);
         emit OracleSet(oracle_);
     }
 
     function setLiquidator(address liquidator_) external onlyOwner {
         if (liquidator_ == address(0)) revert ZeroAddress();
-        liquidator = IInkpawnLiquidator(liquidator_);
+        liquidator = IInkVaultLiquidator(liquidator_);
         emit LiquidatorSet(liquidator_);
     }
 
@@ -431,7 +431,7 @@ contract InkpawnVault is
 
     /// @dev Poke the oracle opportunistically (never reverts), then read the price.
     function _freshPrice() internal returns (uint256 px, bool safe) {
-        IInkpawnOracle o = oracle;
+        IInkVaultOracle o = oracle;
         try o.poke() {} catch {}
         (px, safe) = o.price();
         if (px == 0) revert OracleZeroPrice();
@@ -439,7 +439,7 @@ contract InkpawnVault is
 
     /// @dev Same as _freshPrice for liquidations. Reverts if the TWAP cannot be trusted.
     function _freshLiquidationPrice() internal returns (uint256 px) {
-        IInkpawnOracle o = oracle;
+        IInkVaultOracle o = oracle;
         try o.poke() {} catch {}
         bool ready;
         (px, ready) = o.liquidationPrice();

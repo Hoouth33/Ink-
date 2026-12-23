@@ -1,4 +1,4 @@
-// Regenerates src/abi/*.ts from the Inkpawn implementation contracts (so custom errors decode) with `forge inspect`.
+// Regenerates src/abi/*.ts from the InkVault implementation contracts (so custom errors decode) with `forge inspect`.
 // Run from app/: `npm run abi` (needs Foundry on PATH).
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -10,9 +10,9 @@ const contractsDir = join(here, '..', '..', 'contracts')
 const outDir = join(here, '..', 'src', 'abi')
 
 const targets = [
-  { file: 'src/InkpawnPool.sol', name: 'InkpawnPool', exportName: 'poolAbi', out: 'pool.ts' },
-  { file: 'src/InkpawnVault.sol', name: 'InkpawnVault', exportName: 'vaultAbi', out: 'vault.ts' },
-  { file: 'src/InkpawnOracle.sol', name: 'InkpawnOracle', exportName: 'oracleAbi', out: 'oracle.ts' },
+  { file: 'src/InkVaultPool.sol', name: 'InkVaultPool', exportName: 'poolAbi', out: 'pool.ts' },
+  { file: 'src/InkVaultCollateral.sol', name: 'InkVaultCollateral', exportName: 'vaultAbi', out: 'vault.ts' },
+  { file: 'src/InkVaultOracle.sol', name: 'InkVaultOracle', exportName: 'oracleAbi', out: 'oracle.ts' },
   {
     file: 'src/interfaces/external/IChimeraToken404.sol',
     name: 'IChimeraToken404',

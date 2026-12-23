@@ -2,14 +2,14 @@
 pragma solidity ^0.8.26;
 
 import {BaseTest} from "./Base.t.sol";
-import {InkpawnPool} from "../src/InkpawnPool.sol";
-import {InkpawnVault} from "../src/InkpawnVault.sol";
-import {IInkpawnVault} from "../src/interfaces/IInkpawnVault.sol";
+import {InkVaultPool} from "../src/InkVaultPool.sol";
+import {InkVaultCollateral} from "../src/InkVaultCollateral.sol";
+import {IInkVaultCollateral} from "../src/interfaces/IInkVaultCollateral.sol";
 import {EthRejecter} from "./mocks/Mocks.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 
-contract InkpawnVaultTest is BaseTest {
+contract InkVaultCollateralTest is BaseTest {
     function setUp() public override {
         super.setUp();
         lend(20 ether);
@@ -37,7 +37,7 @@ contract InkpawnVaultTest is BaseTest {
     function test_depositAndWithdrawCollateral() public {
         vm.prank(alice);
         vm.expectEmit(address(vault));
-        emit IInkpawnVault.CollateralDeposited(alice, 2e18);
+        emit IInkVaultCollateral.CollateralDeposited(alice, 2e18);
         vault.depositCollateral(2e18);
         assertEq(vault.collateralOf(alice), 2e18);
         assertEq(vault.totalCollateral(), 2e18);
@@ -64,7 +64,7 @@ contract InkpawnVaultTest is BaseTest {
         depositAndBorrow(alice, 2e18, 0.5 ether);
         oracle.set(PRICE, false);
         vm.prank(alice);
-        vm.expectRevert(InkpawnVault.OracleUnsafe.selector);
+        vm.expectRevert(InkVaultCollateral.OracleUnsafe.selector);
         vault.withdrawCollateral(0.1e18, alice);
     }
 
@@ -72,10 +72,10 @@ contract InkpawnVaultTest is BaseTest {
         // 0.7 ETH debt at 35% LTV needs 2 ETH of collateral = 0.8333 WIRED.
         depositAndBorrow(alice, 2e18, 0.7 ether);
         vm.startPrank(alice);
-        vm.expectRevert(InkpawnVault.ExceedsMaxLtv.selector);
+        vm.expectRevert(InkVaultCollateral.ExceedsMaxLtv.selector);
         vault.withdrawCollateral(1.17e18, alice);
         vault.withdrawCollateral(1.16e18, alice);
-        vm.expectRevert(InkpawnVault.InsufficientCollateral.selector);
+        vm.expectRevert(InkVaultCollateral.InsufficientCollateral.selector);
         vault.withdrawCollateral(1e18, alice);
         vm.stopPrank();
     }
@@ -97,7 +97,7 @@ contract InkpawnVaultTest is BaseTest {
         vault.depositCollateral(2e18);
         assertEq(vault.maxBorrow(alice), 0.7 ether); // wallet cap binds (LTV allows 1.68)
         vm.expectEmit(address(vault));
-        emit IInkpawnVault.Borrowed(alice, 0.7 ether);
+        emit IInkVaultCollateral.Borrowed(alice, 0.7 ether);
         vm.prank(alice);
         vault.borrow(0.7 ether);
         assertEq(alice.balance, balBefore + 0.7 ether);
@@ -113,7 +113,7 @@ contract InkpawnVaultTest is BaseTest {
         vm.startPrank(alice);
         vault.depositCollateral(0.5e18); // 1.2 ETH value → 0.42 ETH max
         assertEq(vault.maxBorrow(alice), 0.42 ether);
-        vm.expectRevert(InkpawnVault.ExceedsMaxLtv.selector);
+        vm.expectRevert(InkVaultCollateral.ExceedsMaxLtv.selector);
         vault.borrow(0.42 ether + 1);
         vault.borrow(0.42 ether);
         vm.stopPrank();
@@ -124,7 +124,7 @@ contract InkpawnVaultTest is BaseTest {
         uint256 min = vault.MIN_DEBT();
         vm.startPrank(alice);
         vault.depositCollateral(1e18);
-        vm.expectRevert(InkpawnVault.DebtTooSmall.selector);
+        vm.expectRevert(InkVaultCollateral.DebtTooSmall.selector);
         vault.borrow(min - 1);
         vault.borrow(min);
         vault.borrow(1); // small top-ups of a real loan are fine
@@ -143,12 +143,12 @@ contract InkpawnVaultTest is BaseTest {
         skip(30 days);
         uint256 held = weth.balanceOf(address(pool));
         vm.prank(alice);
-        vm.expectRevert(InkpawnPool.ZeroAmount.selector);
+        vm.expectRevert(InkVaultPool.ZeroAmount.selector);
         pool.repayFor{value: 1}(alice);
         assertEq(weth.balanceOf(address(pool)), held);
 
         weth.approve(address(pool), 1);
-        vm.expectRevert(InkpawnPool.ZeroAmount.selector);
+        vm.expectRevert(InkVaultPool.ZeroAmount.selector);
         pool.repayWithWETH(alice, 1);
         assertEq(weth.balanceOf(address(pool)), held);
     }
@@ -160,7 +160,7 @@ contract InkpawnVaultTest is BaseTest {
         vault.setCollateralPaused(true);
 
         vm.prank(bob);
-        vm.expectRevert(InkpawnVault.CollateralPaused.selector);
+        vm.expectRevert(InkVaultCollateral.CollateralPaused.selector);
         vault.depositCollateral(1e18);
 
         vm.startPrank(alice);
@@ -178,7 +178,7 @@ contract InkpawnVaultTest is BaseTest {
         lend(10 ether);
         depositAndBorrow(alice, 1e18, 0.5 ether);
         vm.startPrank(owner);
-        vm.expectRevert(InkpawnPool.InvalidParameter.selector);
+        vm.expectRevert(InkVaultPool.InvalidParameter.selector);
         pool.setVault(address(0xBEEF));
         vm.stopPrank();
 
@@ -193,7 +193,7 @@ contract InkpawnVaultTest is BaseTest {
         vm.startPrank(alice);
         vault.depositCollateral(10e18);
         vault.borrow(0.5 ether);
-        vm.expectRevert(InkpawnVault.ExceedsWalletCap.selector);
+        vm.expectRevert(InkVaultCollateral.ExceedsWalletCap.selector);
         vault.borrow(0.2 ether + 1);
         vault.borrow(0.2 ether);
         vm.stopPrank();
@@ -202,13 +202,13 @@ contract InkpawnVaultTest is BaseTest {
     function test_borrow_walletCap_includesInterest() public {
         depositAndBorrow(alice, 10e18, 0.7 ether);
         vm.prank(alice);
-        vm.expectRevert(InkpawnVault.ExceedsWalletCap.selector);
+        vm.expectRevert(InkVaultCollateral.ExceedsWalletCap.selector);
         vault.borrow(1);
         vm.prank(alice);
         pool.repayFor{value: 0.1 ether}(alice);
         vm.warp(block.timestamp + 30 days);
         vm.prank(alice);
-        vm.expectRevert(InkpawnVault.ExceedsWalletCap.selector);
+        vm.expectRevert(InkVaultCollateral.ExceedsWalletCap.selector);
         vault.borrow(0.1 ether);
     }
 
@@ -221,7 +221,7 @@ contract InkpawnVaultTest is BaseTest {
         vault.depositCollateral(10e18);
         assertEq(vault.maxBorrow(bob), 0.5 ether);
         vm.prank(bob);
-        vm.expectRevert(InkpawnVault.ExceedsGlobalCap.selector);
+        vm.expectRevert(InkVaultCollateral.ExceedsGlobalCap.selector);
         vault.borrow(0.5 ether + 1);
         vm.prank(bob);
         vault.borrow(0.5 ether);
@@ -235,7 +235,7 @@ contract InkpawnVaultTest is BaseTest {
         wired.approve(address(vault), type(uint256).max);
         vault.depositCollateral(10e18);
         assertEq(vault.maxBorrow(dave), 0);
-        vm.expectRevert(InkpawnVault.NotWhitelisted.selector);
+        vm.expectRevert(InkVaultCollateral.NotWhitelisted.selector);
         vault.borrow(0.1 ether);
         vm.stopPrank();
 
@@ -253,7 +253,7 @@ contract InkpawnVaultTest is BaseTest {
         assertFalse(vault.isWhitelisted(alice));
         vm.startPrank(alice);
         vault.depositCollateral(1e18);
-        vm.expectRevert(InkpawnVault.NotWhitelisted.selector);
+        vm.expectRevert(InkVaultCollateral.NotWhitelisted.selector);
         vault.borrow(0.1 ether);
         vm.stopPrank();
     }
@@ -265,7 +265,7 @@ contract InkpawnVaultTest is BaseTest {
         vault.setBorrowPaused(true);
         assertEq(vault.maxBorrow(alice), 0);
         vm.prank(alice);
-        vm.expectRevert(InkpawnVault.BorrowPaused.selector);
+        vm.expectRevert(InkVaultCollateral.BorrowPaused.selector);
         vault.borrow(0.1 ether);
         vm.prank(owner);
         vault.setBorrowPaused(false);
@@ -279,7 +279,7 @@ contract InkpawnVaultTest is BaseTest {
         oracle.set(PRICE, false);
         assertEq(vault.maxBorrow(alice), 0);
         vm.prank(alice);
-        vm.expectRevert(InkpawnVault.OracleUnsafe.selector);
+        vm.expectRevert(InkVaultCollateral.OracleUnsafe.selector);
         vault.borrow(0.1 ether);
     }
 
@@ -288,7 +288,7 @@ contract InkpawnVaultTest is BaseTest {
         vault.depositCollateral(2e18);
         oracle.set(0, true);
         vm.prank(alice);
-        vm.expectRevert(InkpawnVault.OracleZeroPrice.selector);
+        vm.expectRevert(InkVaultCollateral.OracleZeroPrice.selector);
         vault.borrow(0.1 ether);
     }
 
@@ -307,7 +307,7 @@ contract InkpawnVaultTest is BaseTest {
         vault.depositCollateral(100e18);
         assertEq(vault.maxBorrow(alice), 20 ether);
         vm.prank(alice);
-        vm.expectRevert(InkpawnPool.InsufficientCash.selector);
+        vm.expectRevert(InkVaultPool.InsufficientCash.selector);
         vault.borrow(20 ether + 1);
     }
 
@@ -346,7 +346,7 @@ contract InkpawnVaultTest is BaseTest {
     function _setupUnderwater() internal returns (uint256 debt) {
         depositAndBorrow(alice, 2e18, 0.7 ether);
         assertFalse(vault.isLiquidatable(alice));
-        vm.expectRevert(InkpawnVault.NotLiquidatable.selector);
+        vm.expectRevert(InkVaultCollateral.NotLiquidatable.selector);
         vault.liquidate(alice, 0);
         // 2 WIRED at 0.6 = 1.2 ETH, LTV 58%.
         oracle.set(0.6e18, true);
@@ -364,7 +364,7 @@ contract InkpawnVaultTest is BaseTest {
         uint256 assetsBefore = pool.totalAssets();
 
         vm.expectEmit(address(vault));
-        emit IInkpawnVault.Liquidated(alice, keeper, 2e18, 1.2 ether, debt, reward, 0);
+        emit IInkVaultCollateral.Liquidated(alice, keeper, 2e18, 1.2 ether, debt, reward, 0);
         vm.prank(keeper);
         vault.liquidate(alice, 1.2 ether);
 
@@ -422,7 +422,7 @@ contract InkpawnVaultTest is BaseTest {
         uint256 assetsBefore = pool.totalAssets();
 
         vm.expectEmit(address(vault));
-        emit IInkpawnVault.Liquidated(alice, keeper, 2e18, proceeds, repaid, reward, badDebt);
+        emit IInkVaultCollateral.Liquidated(alice, keeper, 2e18, proceeds, repaid, reward, badDebt);
         vm.prank(keeper);
         vault.liquidate(alice, 0);
 
@@ -454,7 +454,7 @@ contract InkpawnVaultTest is BaseTest {
     }
 
     function test_liquidate_noCollateralReverts() public {
-        vm.expectRevert(InkpawnVault.NoCollateral.selector);
+        vm.expectRevert(InkVaultCollateral.NoCollateral.selector);
         vault.liquidate(bob, 0);
     }
 
@@ -502,7 +502,7 @@ contract InkpawnVaultTest is BaseTest {
         // Lending price (spot) crashed, but the TWAP still says the position is fine.
         oracle.setLiquidation(PRICE, true);
         assertFalse(vault.isLiquidatable(alice));
-        vm.expectRevert(InkpawnVault.NotLiquidatable.selector);
+        vm.expectRevert(InkVaultCollateral.NotLiquidatable.selector);
         vault.liquidate(alice, 0);
     }
 
@@ -510,7 +510,7 @@ contract InkpawnVaultTest is BaseTest {
         _setupUnderwater();
         oracle.setLiquidation(0, false);
         assertFalse(vault.isLiquidatable(alice));
-        vm.expectRevert(InkpawnVault.OracleUnsafe.selector);
+        vm.expectRevert(InkVaultCollateral.OracleUnsafe.selector);
         vault.liquidate(alice, 0);
     }
 
@@ -532,7 +532,7 @@ contract InkpawnVaultTest is BaseTest {
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, address(this)));
         vault.setMinSaleBps(0);
         vm.startPrank(owner);
-        vm.expectRevert(InkpawnVault.InvalidParameter.selector);
+        vm.expectRevert(InkVaultCollateral.InvalidParameter.selector);
         vault.setMinSaleBps(9_001);
         vault.setMinSaleBps(8_000);
         assertEq(vault.minSaleBps(), 8_000);
@@ -542,15 +542,15 @@ contract InkpawnVaultTest is BaseTest {
 
     function test_zeroInputsRevert() public {
         vm.startPrank(alice);
-        vm.expectRevert(InkpawnVault.ZeroAmount.selector);
+        vm.expectRevert(InkVaultCollateral.ZeroAmount.selector);
         vault.depositCollateral(0);
-        vm.expectRevert(InkpawnVault.ZeroAmount.selector);
+        vm.expectRevert(InkVaultCollateral.ZeroAmount.selector);
         vault.withdrawCollateral(0, alice);
-        vm.expectRevert(InkpawnVault.ZeroAddress.selector);
+        vm.expectRevert(InkVaultCollateral.ZeroAddress.selector);
         vault.withdrawCollateral(1, address(0));
-        vm.expectRevert(InkpawnVault.InsufficientCollateral.selector);
+        vm.expectRevert(InkVaultCollateral.InsufficientCollateral.selector);
         vault.withdrawCollateral(1, alice);
-        vm.expectRevert(InkpawnVault.ZeroAmount.selector);
+        vm.expectRevert(InkVaultCollateral.ZeroAmount.selector);
         vault.borrow(0);
         (bool ok,) = address(vault).call{value: 1}("");
         assertFalse(ok, "direct ETH rejected");
@@ -562,7 +562,7 @@ contract InkpawnVaultTest is BaseTest {
         LyingLiquidator bad = new LyingLiquidator();
         vm.prank(owner);
         vault.setLiquidator(address(bad));
-        vm.expectRevert(InkpawnVault.LiquidatorShortfall.selector);
+        vm.expectRevert(InkVaultCollateral.LiquidatorShortfall.selector);
         vault.liquidate(alice, 0);
     }
 
@@ -605,45 +605,45 @@ contract InkpawnVaultTest is BaseTest {
 
     function test_adminSetters_emitAndValidate() public {
         vm.startPrank(owner);
-        vm.expectRevert(InkpawnVault.InvalidParameter.selector);
+        vm.expectRevert(InkVaultCollateral.InvalidParameter.selector);
         vault.setLtvParams(5000, 5000);
-        vm.expectRevert(InkpawnVault.InvalidParameter.selector);
+        vm.expectRevert(InkVaultCollateral.InvalidParameter.selector);
         vault.setLtvParams(3000, 10_000);
-        vm.expectRevert(InkpawnVault.InvalidParameter.selector);
+        vm.expectRevert(InkVaultCollateral.InvalidParameter.selector);
         vault.setLiquidationReward(2_001);
-        vm.expectRevert(InkpawnVault.ZeroAddress.selector);
+        vm.expectRevert(InkVaultCollateral.ZeroAddress.selector);
         vault.setOracle(address(0));
-        vm.expectRevert(InkpawnVault.ZeroAddress.selector);
+        vm.expectRevert(InkVaultCollateral.ZeroAddress.selector);
         vault.setLiquidator(address(0));
 
         vm.expectEmit(address(vault));
-        emit InkpawnVault.LtvParamsSet(3000, 4500);
+        emit InkVaultCollateral.LtvParamsSet(3000, 4500);
         vault.setLtvParams(3000, 4500);
         vm.expectEmit(address(vault));
-        emit InkpawnVault.LiquidationRewardSet(700);
+        emit InkVaultCollateral.LiquidationRewardSet(700);
         vault.setLiquidationReward(700);
         vm.expectEmit(address(vault));
-        emit InkpawnVault.GlobalDebtCapSet(9 ether);
+        emit InkVaultCollateral.GlobalDebtCapSet(9 ether);
         vault.setGlobalDebtCap(9 ether);
         vm.expectEmit(address(vault));
-        emit InkpawnVault.WalletDebtCapSet(1 ether);
+        emit InkVaultCollateral.WalletDebtCapSet(1 ether);
         vault.setWalletDebtCap(1 ether);
         vm.expectEmit(address(vault));
-        emit InkpawnVault.WhitelistEnabledSet(false);
+        emit InkVaultCollateral.WhitelistEnabledSet(false);
         vault.setWhitelistEnabled(false);
         vm.expectEmit(address(vault));
-        emit InkpawnVault.BorrowPausedSet(true);
+        emit InkVaultCollateral.BorrowPausedSet(true);
         vault.setBorrowPaused(true);
         vm.expectEmit(address(vault));
-        emit InkpawnVault.OracleSet(bob);
+        emit InkVaultCollateral.OracleSet(bob);
         vault.setOracle(bob);
         vm.expectEmit(address(vault));
-        emit InkpawnVault.LiquidatorSet(bob);
+        emit InkVaultCollateral.LiquidatorSet(bob);
         vault.setLiquidator(bob);
         address[] memory list = new address[](1);
         list[0] = bob;
         vm.expectEmit(address(vault));
-        emit InkpawnVault.WhitelistSet(bob, false);
+        emit InkVaultCollateral.WhitelistSet(bob, false);
         vault.setWhitelisted(list, false);
         vm.stopPrank();
     }
@@ -651,8 +651,8 @@ contract InkpawnVaultTest is BaseTest {
     // ---------------------------------------------------------------- upgrades / ownership
 
     function test_upgrade_onlyOwner() public {
-        InkpawnVault newVaultImpl = new InkpawnVault(address(wired), address(weth));
-        InkpawnPool newPoolImpl = new InkpawnPool(address(weth));
+        InkVaultCollateral newVaultImpl = new InkVaultCollateral(address(wired), address(weth));
+        InkVaultPool newPoolImpl = new InkVaultPool(address(weth));
 
         vm.prank(alice);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
@@ -680,10 +680,10 @@ contract InkpawnVaultTest is BaseTest {
         vm.expectRevert(Initializable.InvalidInitialization.selector);
         pool.initialize(alice, alice);
 
-        InkpawnVault impl = new InkpawnVault(address(wired), address(weth));
+        InkVaultCollateral impl = new InkVaultCollateral(address(wired), address(weth));
         vm.expectRevert(Initializable.InvalidInitialization.selector);
         impl.initialize(alice, address(pool), address(oracle), address(liquidator));
-        InkpawnPool pimpl = new InkpawnPool(address(weth));
+        InkVaultPool pimpl = new InkVaultPool(address(weth));
         vm.expectRevert(Initializable.InvalidInitialization.selector);
         pimpl.initialize(alice, alice);
     }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-const KEY = 'inkpawn:nft-warning-ack'
+const KEY = 'inkvault:nft-warning-ack'
 
 export function hasAckedNftWarning(address: string): boolean {
   try {
@@ -56,7 +56,7 @@ export function NftWarningModal({
           will disappear and may come back with different art.
         </label>
         <div className="modal-actions">
-          <button className="btn btn-ghost" onClick={onCancel}>
+          <button className="btn btn-quiet" onClick={onCancel}>
             Cancel
           </button>
           <button

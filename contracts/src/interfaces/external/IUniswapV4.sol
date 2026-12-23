@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-/// @notice Minimal Uniswap v4 types and PoolManager surface used by Inkpawn.
+/// @notice Minimal Uniswap v4 types and PoolManager surface used by InkVault.
 /// Kept local so the repo does not depend on v4-core.
 
 struct PoolKey {

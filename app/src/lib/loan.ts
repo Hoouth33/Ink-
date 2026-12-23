@@ -1,0 +1,41 @@
+import type { OracleState, PoolState, VaultState } from '../data/types'
+import { maxBig, minBig, WAD } from './format'
+
+type Market = { pool: PoolState; vault: VaultState; oracle: OracleState }
+
+/** InkVaultCollateral.MIN_DEBT, fixed in the contract. */
+export const MIN_LOAN = 10n ** 16n
+
+/**
+ * Largest new loan for `collateral` WIRED. It stays slightly under the contract limits, which move with interest and
+ * price while the wallet is confirming. `available` is false when the pool cannot lend now; `max` is then what the
+ * same WIRED would normally allow, so people can still see how a loan looks.
+ */
+export function loanFor(collateral: bigint, { pool, vault, oracle }: Market): { max: bigint; available: boolean } {
+  const byValue = ((collateral * oracle.price) / WAD) * vault.maxLtvBps / 10_000n
+  const normal = minBig(byValue, vault.walletDebtCap, vault.globalDebtCap)
+  const room = minBig(maxBig(0n, vault.globalDebtCap - pool.totalDebt), pool.cash)
+  const available = room >= MIN_LOAN + MIN_LOAN / 10n
+  const limit = available ? minBig(normal, room) : normal
+  return { max: maxBig(0n, limit - limit / 200n - pool.totalDebt / 100_000n), available }
+}
+
+/** How far the average WIRED price can fall, in bps, before the loan can be liquidated. */
+export function priceCushionBps(debt: bigint, collateral: bigint, vault: VaultState, oracle: OracleState): bigint {
+  if (debt === 0n) return 10_000n
+  if (collateral === 0n || oracle.liquidationPrice === 0n) return 0n
+  const soldAt = (debt * 10_000n * WAD) / (vault.liquidationLtvBps * collateral)
+  return maxBig(0n, 10_000n - (soldAt * 10_000n) / oracle.liquidationPrice)
+}
+
+export type Cushion = { level: 'ok' | 'warn' | 'err'; title: string }
+
+/** Words for a cushion. Never "safe": any loan can be liquidated if the price falls enough. */
+export function describeCushion(bps: bigint): Cushion {
+  if (bps >= 5_500n) return { level: 'ok', title: 'Comfortable' }
+  if (bps >= 4_000n) return { level: 'warn', title: 'Some room' }
+  return { level: 'err', title: bps === 0n ? 'No room left' : 'Little room' }
+}
+
+/** Whole WIRED leaving the wallet: how many NFTs disappear. */
+export const nftsLost = (balance: bigint, leaving: bigint) => balance / WAD - (balance - leaving) / WAD

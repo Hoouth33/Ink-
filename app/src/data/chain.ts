@@ -76,6 +76,11 @@ export function useChainProtocol(): Protocol {
       { ...vault, functionName: 'oracle' },
       { ...vault, functionName: 'pool' },
       { ...vault, functionName: 'collateralPaused' },
+      { ...pool, functionName: 'baseRateApr' },
+      { ...pool, functionName: 'kinkRateApr' },
+      { ...pool, functionName: 'maxRateApr' },
+      { ...pool, functionName: 'kinkUtilization' },
+      { ...pool, functionName: 'reserveFactorBps' },
     ],
     query: { refetchInterval: REFETCH_MS },
   })
@@ -125,6 +130,7 @@ export function useChainProtocol(): Protocol {
         utilization: big(3),
         supplyRatePerSecond: big(4),
         borrowRatePerSecond: big(5),
+        rateModel: { base: big(23), atKink: big(24), max: big(25), kink: big(26), reserveBps: big(27) },
       },
       vault: {
         maxLtvBps: big(6),
@@ -194,7 +200,7 @@ export function useChainProtocol(): Protocol {
   if (goodGlobal && !(poolMatches && oracleMatches))
     error = `This site is out of date with the contracts. ${poolMatches ? 'Only repaying is possible' : 'Nothing can be sent'} until it is updated.`
   else if (!goodGlobal && globalFailed)
-    error = 'Could not reach the Inkpawn contracts on Ink. Retrying every few seconds.'
+    error = 'Could not reach the InkVault contracts on Ink. Retrying every few seconds.'
 
   const refresh = useCallback(() => {
     void global.refetch()
@@ -252,7 +258,14 @@ export function useChainProtocol(): Protocol {
         return send({ ...vaultCall, functionName: 'depositCollateral', args: [amount] })
       },
       withdrawCollateral: (amount) => send({ ...vaultCall, functionName: 'withdrawCollateral', args: [amount, address] }),
-      borrow: (amount) => send({ ...vaultCall, functionName: 'borrow', args: [amount] }),
+      borrow: async (amount, collateral = 0n) => {
+        // Same as above: the next RPC node may not have seen the deposit yet.
+        for (let i = 0; address && collateral > 0n && i < 5; i++) {
+          if ((await readContract(wagmiConfig, { ...vault, functionName: 'collateralOf', args: [address] })) >= collateral) break
+          await new Promise((done) => setTimeout(done, 1000))
+        }
+        return send({ ...vaultCall, functionName: 'borrow', args: [amount] })
+      },
       repay: (value) => send({ ...poolCall, functionName: 'repayFor', args: [address], value }),
       poke: () => send({ address: c.oracle, abi: oracleAbi as Abi, functionName: 'poke' }),
     }

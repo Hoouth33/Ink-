@@ -12,6 +12,19 @@ export type PoolState = {
   /** per second, 1e18 scale */
   supplyRatePerSecond: bigint
   borrowRatePerSecond: bigint
+  rateModel: RateModel
+}
+
+/** The interest curve. Rates are per year, 1e18 = 100%. */
+export type RateModel = {
+  base: bigint
+  /** rate at the kink */
+  atKink: bigint
+  max: bigint
+  /** utilization where the curve gets steep, 1e18 = 100% */
+  kink: bigint
+  /** part of the interest the protocol keeps */
+  reserveBps: bigint
 }
 
 export type VaultState = {
@@ -74,7 +87,8 @@ export type ProtocolActions = {
   approveWired(amount: bigint): Promise<Hash>
   depositCollateral(amount: bigint): Promise<Hash>
   withdrawCollateral(amount: bigint): Promise<Hash>
-  borrow(amount: bigint): Promise<Hash>
+  /** `collateral`: wait until the vault shows at least this much, when a deposit was made just before. */
+  borrow(amount: bigint, collateral?: bigint): Promise<Hash>
   /** Sends `value` to pool.repayFor(user); the pool refunds anything above the debt. */
   repay(value: bigint): Promise<Hash>
   /** Records a new oracle price. Anyone can call it. */

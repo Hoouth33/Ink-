@@ -6,13 +6,13 @@ export function Risks() {
   const { snapshot } = useProtocol()
   const vault = snapshot?.vault
   return (
-    <section className="card prose">
-      <h2>Risks</h2>
+    <section className="prose">
+      <h1>Risks</h1>
       <p>
-        Inkpawn is experimental. <strong>No outside firm has audited it.</strong> Only use money you can afford to lose
+        InkVault is experimental. <strong>No outside firm has audited it.</strong> Only use money you can afford to lose
         completely.
       </p>
-      <h3>If you lend ETH</h3>
+      <h2>If you lend ETH</h2>
       <ul>
         <li>
           <strong>You can lose part or all of your deposit.</strong> Loans are backed by WIRED, which is volatile and
@@ -22,7 +22,7 @@ export function Risks() {
         <li>You may have to wait to withdraw. When most of the ETH is lent out, withdrawals depend on repayments.</li>
         <li>The interest rate changes all the time and can be zero when nobody borrows.</li>
       </ul>
-      <h3>If you borrow against WIRED</h3>
+      <h2>If you borrow against WIRED</h2>
       <ul>
         <li>
           <strong>Liquidation sells all of your WIRED, not only a part.</strong> It can happen once your debt passes{' '}
@@ -37,7 +37,7 @@ export function Risks() {
         </li>
         <li>You cannot withdraw collateral while you have debt and the price feed is not safe.</li>
       </ul>
-      <h3>For everyone</h3>
+      <h2>For everyone</h2>
       <ul>
         <li>
           <strong>The team can change the contracts.</strong> The pool and the vault can be upgraded, and limits can be
@@ -51,7 +51,7 @@ export function Risks() {
         </li>
         <li>
           WIRED is made by another team, which can change its token contract and the fee of its market. That could hurt your
-          collateral, so using Inkpawn also means trusting them.
+          collateral, so using InkVault also means trusting them.
         </li>
         <li>
           Prices come from one Uniswap pool. They must be recorded regularly, and liquidations need someone to run them. If

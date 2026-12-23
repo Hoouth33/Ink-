@@ -1,6 +1,6 @@
-# Inkpawn MVP design
+# InkVault MVP design
 
-Inkpawn lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRONS comes later (its contract restricts transfer venues; we need the team to allow our contracts).
+InkVault lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRONS comes later (its contract restricts transfer venues; we need the team to allow our contracts).
 
 ## Collateral: the WIRED ERC20, not the NFT
 
@@ -9,16 +9,16 @@ WIRED is a Chimera 404 asset: an ERC20 (`0xC7d2…006c`) paired with an ERC721 c
 - The MVP takes the **ERC20 side** as collateral. Any amount, fractions included.
 - A holder whose WIRED shows as an unactivated NFT just moves the tokens: the NFT dissolves on transfer, and a new one mints (possibly with different artwork, drawn from the reveal queue) when tokens come back. The frontend must warn about this.
 - Activated ("earning") NFTs (817 of 999) are out of scope for the MVP. Their transfers go through a Limit Break transfer validator and they earn WETH rewards.
-- Every Inkpawn contract that holds WIRED calls `WIRED.setSkipNFT(true)` in its constructor or initializer.
+- Every InkVault contract that holds WIRED calls `WIRED.setSkipNFT(true)` in its constructor or initializer.
 
 ## Contracts
 
 | Contract | Session | Role |
 | --- | --- | --- |
-| `InkpawnPool` | A | Lenders' ETH, debt accounting with interest, reserve |
-| `InkpawnVault` | A | WIRED collateral, LTV, caps, whitelist, pause, liquidation flow |
-| `InkpawnOracle` | B | Own TWAP of the v4 pool spot price, circuit breaker |
-| `InkpawnLiquidator` | B | Sells WIRED for WETH on the v4 pool |
+| `InkVaultPool` | A | Lenders' ETH, debt accounting with interest, reserve |
+| `InkVaultCollateral` | A | WIRED collateral, LTV, caps, whitelist, pause, liquidation flow |
+| `InkVaultOracle` | B | Own TWAP of the v4 pool spot price, circuit breaker |
+| `InkVaultLiquidator` | B | Sells WIRED for WETH on the v4 pool |
 
 Admin of every contract: an `Ownable2Step` owner, set to the partners' Safe after deploy. Pool and Vault are UUPS upgradeable (OpenZeppelin v5). Oracle and Liquidator are plain contracts; the Vault has admin setters to swap them.
 
@@ -32,7 +32,7 @@ Admin of every contract: an `Ownable2Step` owner, set to the partners' Safe afte
 
 ## Pricing
 
-The WIRED/WETH pool is Uniswap v4 with `ChimeraHook404`. It has no TWAP and is the only liquid market, so `InkpawnOracle` records the pool's spot price on `poke()` (keeper bot every minute, plus the vault opportunistically) and computes a time-weighted average over 30 minutes.
+The WIRED/WETH pool is Uniswap v4 with `ChimeraHook404`. It has no TWAP and is the only liquid market, so `InkVaultOracle` records the pool's spot price on `poke()` (keeper bot every minute, plus the vault opportunistically) and computes a time-weighted average over 30 minutes.
 
 - Price used for lending = `min(spot, twap)`, minus the hook's 3% fee.
 - Circuit breaker: if spot and twap differ by more than 15%, the last observation is older than 10 minutes, or the last 30 minutes have a gap of more than 10 minutes between observations, `safe = false`. New borrows and collateral withdrawals stop; repayments, deposits and liquidations continue.

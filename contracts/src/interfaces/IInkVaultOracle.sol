@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-/// @title Inkpawn price oracle for WIRED (Session B)
+/// @title InkVault price oracle for WIRED (Session B)
 /// @notice The WIRED/WETH Uniswap v4 pool has no built-in TWAP and is the only liquid market,
 /// so the oracle records its own observations of the pool's spot price and computes a TWAP.
 /// Prices are WETH wei per 1e18 WIRED, already net of the pool hook's 3% fee on WETH output.
-interface IInkpawnOracle {
+interface IInkVaultOracle {
     event Observed(uint256 timestamp, uint256 spot);
     event CircuitBreaker(bool tripped, uint256 spot, uint256 twap);
 

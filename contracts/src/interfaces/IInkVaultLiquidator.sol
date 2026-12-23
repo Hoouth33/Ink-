@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-/// @title Inkpawn liquidator (Session B)
+/// @title InkVault liquidator (Session B)
 /// @notice Sells WIRED for WETH on the WIRED/WETH Uniswap v4 pool. The pool hook only accepts
 /// exact-input swaps and charges 3% on the WETH side. The liquidator holds no funds between calls
 /// and has called WIRED.setSkipNFT(true) on itself.
-interface IInkpawnLiquidator {
+interface IInkVaultLiquidator {
     event Sold(uint256 wiredIn, uint256 wethOut, address indexed recipient);
 
     /// @notice Sell `amountIn` WIRED that the vault has already transferred to this contract.

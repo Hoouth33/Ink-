@@ -45,7 +45,7 @@ export function TxStatus({ state, onClose }: { state: TxState; onClose: () => vo
         </>
       )}
       {(state.status === 'success' || state.status === 'error') && (
-        <button className="tx-close" onClick={onClose} aria-label="Dismiss">
+        <button className="close" onClick={onClose} aria-label="Dismiss">
           ×
         </button>
       )}

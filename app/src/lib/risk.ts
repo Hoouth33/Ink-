@@ -20,7 +20,7 @@ export function maxWithdrawableCollateral(user: UserState, vault: VaultState, or
 }
 
 /** WIRED price (wei per WIRED) at which the position reaches the liquidation LTV. */
-export function liquidationPrice(user: UserState, vault: VaultState): bigint | undefined {
+export function liquidationPrice(user: Pick<UserState, 'debt' | 'collateral'>, vault: VaultState): bigint | undefined {
   if (user.debt === 0n || user.collateral === 0n) return undefined
   return (user.debt * 10_000n * WAD) / (vault.liquidationLtvBps * user.collateral)
 }

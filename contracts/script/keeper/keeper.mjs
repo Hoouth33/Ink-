@@ -1,4 +1,4 @@
-// Inkpawn keeper: keeps the oracle fresh and liquidates positions that are over the threshold.
+// InkVault keeper: keeps the oracle fresh and liquidates positions that are over the threshold.
 // See README.md for the environment variables. Flags: --once runs a single round and exits.
 
 import { readFileSync, renameSync, writeFileSync } from "node:fs";

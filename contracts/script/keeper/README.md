@@ -1,4 +1,4 @@
-# Inkpawn keeper
+# InkVault keeper
 
 Records an oracle price every minute and liquidates positions that are over the threshold. It finds borrowers
 from the vault's `Borrowed` events. Each liquidation pays the keeper's wallet the caller reward (5% of the debt).
@@ -20,8 +20,8 @@ ORACLE_ADDRESS=0x... VAULT_ADDRESS=0x... START_BLOCK=... npm start
 | --- | --- |
 | `INK_RPC_URL` | RPC endpoints, comma-separated; each request goes to the first that answers. Defaults to two public Ink RPCs |
 | `KEEPER_PRIVATE_KEY` | Pays gas and receives rewards. Never logged. Use a dedicated hot key with a little ETH. |
-| `ORACLE_ADDRESS` | InkpawnOracle |
-| `VAULT_ADDRESS` | InkpawnVault; without it the keeper only pokes |
+| `ORACLE_ADDRESS` | InkVaultOracle |
+| `VAULT_ADDRESS` | InkVaultCollateral; without it the keeper only pokes |
 | `START_BLOCK` | Block the vault was deployed in; required with `VAULT_ADDRESS` |
 | `STATE_FILE` | Where scan progress is saved, default `keeper-state.json`. Safe to delete: it scans again. |
 | `CHECK_INTERVAL_SEC` | Seconds between checks, default 30 |

@@ -1,6 +1,6 @@
-# Inkpawn web app
+# InkVault web app
 
-Static single-page app for Inkpawn on Ink mainnet (chain id 57073): lend ETH, or borrow ETH against WIRED.
+Static single-page app for InkVault on Ink mainnet (chain id 57073): lend ETH, or borrow ETH against WIRED.
 Vite + React + TypeScript, wagmi v2 + viem, RainbowKit. No backend.
 
 ## Run
@@ -21,9 +21,9 @@ Copy `.env.example` to `.env` (or `.env.local`). Values are baked in at build ti
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `VITE_POOL` | for live mode | `InkpawnPool` proxy address |
-| `VITE_VAULT` | for live mode | `InkpawnVault` proxy address |
-| `VITE_ORACLE` | for live mode | `InkpawnOracle` address |
+| `VITE_POOL` | for live mode | `InkVaultPool` proxy address |
+| `VITE_VAULT` | for live mode | `InkVaultCollateral` proxy address |
+| `VITE_ORACLE` | for live mode | `InkVaultOracle` address |
 | `VITE_RPC_URL` | no | Ink RPC, default `https://rpc-gel.inkonchain.com` |
 | `VITE_WALLETCONNECT_PROJECT_ID` | for a public site | WalletConnect Cloud project id (free). Without it only browser-extension wallets are offered, so most phones cannot connect. |
 | `VITE_DEMO` | no | Set to `1` to build the demo without addresses |
@@ -61,14 +61,14 @@ npm run abi
 ```
 
 If the implementations add custom errors, point `scripts/gen-abis.mjs` at the implementation contracts
-(e.g. `src/InkpawnVault.sol:InkpawnVault`) so reverts decode to readable messages; `src/lib/errors.ts`
+(e.g. `src/InkVaultCollateral.sol:InkVaultCollateral`) so reverts decode to readable messages; `src/lib/errors.ts`
 maps error names to sentences by keyword.
 
 ## Layout
 
 - `src/config/` – addresses (env), Ink chain, wagmi / RainbowKit config
 - `src/data/` – `Protocol` interface (`types.ts`), on-chain implementation (`chain.ts`), mock (`mock.ts`)
-- `src/components/` – Home page, Lend, Borrow and Risks screens, health bar, NFT warning, transaction status
+- `src/components/` – Home page, Borrow (`NewLoan`, `ManageLoan`), Lend and Risks screens, the amount slider, the price cushion, NFT warning, transaction status
 - `src/lib/` – formatting, risk math (LTV, liquidation price), error messages, transaction hook
 
 ## Behaviour notes

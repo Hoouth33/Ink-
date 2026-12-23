@@ -1,5 +1,5 @@
 {
-  "name": "inkpawn-app",
+  "name": "inkvault-app",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -12,7 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource-variable/ibm-plex-sans": "^5.3.1",
     "@rainbow-me/rainbowkit": "^2.2.11",
     "@tanstack/react-query": "^5.108.9",
     "react": "^18.3.1",

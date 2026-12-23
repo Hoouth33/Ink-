@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
-/// @title Inkpawn collateral vault (Session A)
+/// @title InkVault collateral vault (Session A)
 /// @notice Holds borrowers' WIRED (ERC20 side) as collateral, enforces LTV, caps, whitelist and pause,
 /// and runs liquidations through the liquidator (Session B). Borrowing goes through the pool.
 /// Collateral amounts are in WIRED base units (1e18 = 1 WIRED). Ratios are in basis points.
-interface IInkpawnVault {
+interface IInkVaultCollateral {
     event CollateralDeposited(address indexed borrower, uint256 amount);
     event CollateralWithdrawn(address indexed borrower, address indexed to, uint256 amount);
     event Borrowed(address indexed borrower, uint256 amount);
@@ -31,12 +31,12 @@ interface IInkpawnVault {
     /// oracle unsafe, over max LTV, over the per-wallet cap or over the global cap.
     function borrow(uint256 amount) external;
 
-    // Repayment goes straight to IInkpawnPool.repayFor(borrower), never blocked by pause.
+    // Repayment goes straight to IInkVaultPool.repayFor(borrower), never blocked by pause.
 
     // ---- Liquidation ----
 
     /// @notice Anyone can liquidate a position whose LTV is above the liquidation threshold at
-    /// IInkpawnOracle.liquidationPrice(), i.e. at both the spot and the TWAP.
+    /// IInkVaultOracle.liquidationPrice(), i.e. at both the spot and the TWAP.
     /// The sale must also bring at least `minSaleBps` of the collateral's value at that price.
     /// Sells all of the borrower's collateral through the liquidator, repays the debt, pays the
     /// caller a reward, returns any surplus WETH-as-ETH to the borrower, writes off any shortfall.

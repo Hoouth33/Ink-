@@ -6,8 +6,8 @@ import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.s
 
 import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
 import {IChimeraToken404, IWETH} from "../../src/interfaces/external/IChimeraToken404.sol";
-import {InkpawnPool} from "../../src/InkpawnPool.sol";
-import {InkpawnVault} from "../../src/InkpawnVault.sol";
+import {InkVaultPool} from "../../src/InkVaultPool.sol";
+import {InkVaultCollateral} from "../../src/InkVaultCollateral.sol";
 import {MockOracle, MockLiquidator} from "../mocks/Mocks.sol";
 
 /// @dev Pool + vault on an Ink mainnet fork with the real WIRED token and WETH; oracle and liquidator mocked.
@@ -21,8 +21,8 @@ contract PoolVaultForkTest is Test {
     address lender = makeAddr("lender");
     address keeper = makeAddr("keeper");
 
-    InkpawnPool pool;
-    InkpawnVault vault;
+    InkVaultPool pool;
+    InkVaultCollateral vault;
     MockOracle oracle;
     MockLiquidator liquidator;
 
@@ -32,16 +32,16 @@ contract PoolVaultForkTest is Test {
         oracle = new MockOracle(2.35e18);
         liquidator = new MockLiquidator(A.WIRED, A.WETH);
 
-        InkpawnPool poolImpl = new InkpawnPool(A.WETH);
-        pool = InkpawnPool(
-            payable(new ERC1967Proxy(address(poolImpl), abi.encodeCall(InkpawnPool.initialize, (owner, address(0)))))
+        InkVaultPool poolImpl = new InkVaultPool(A.WETH);
+        pool = InkVaultPool(
+            payable(new ERC1967Proxy(address(poolImpl), abi.encodeCall(InkVaultPool.initialize, (owner, address(0)))))
         );
-        InkpawnVault vaultImpl = new InkpawnVault(A.WIRED, A.WETH);
-        vault = InkpawnVault(
+        InkVaultCollateral vaultImpl = new InkVaultCollateral(A.WIRED, A.WETH);
+        vault = InkVaultCollateral(
             payable(new ERC1967Proxy(
                     address(vaultImpl),
                     abi.encodeCall(
-                        InkpawnVault.initialize, (owner, address(pool), address(oracle), address(liquidator))
+                        InkVaultCollateral.initialize, (owner, address(pool), address(oracle), address(liquidator))
                     )
                 ))
         );
