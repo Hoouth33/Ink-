@@ -1,6 +1,6 @@
 # Inkwell MVP design
 
-Inkwell lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and a whitelist. QUOTRONS comes later (its contract restricts transfer venues; we need the team to allow our contracts).
+Inkwell lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRONS comes later (its contract restricts transfer venues; we need the team to allow our contracts).
 
 ## Collateral: the WIRED ERC20, not the NFT
 
@@ -63,7 +63,7 @@ Trade-offs:
 | Per-wallet debt cap | 0.7 ETH | Spreads risk across borrowers |
 | Reserve factor | 15% of interest | Protocol revenue |
 | Interest curve | 2% base, 20% at 80% utilization, 100% at 100% | Keeps cash for withdrawals |
-| Whitelist | On | Known wallets only at launch |
+| Whitelist | Off at launch | The contract starts with it on; the deploy script turns it off with `PUBLIC_BORROWING=true`. The Safe can turn it back on |
 
 ## Measured on the fork (block 64222598)
 

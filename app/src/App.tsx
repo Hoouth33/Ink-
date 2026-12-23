@@ -63,7 +63,7 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        <span>Ink mainnet · Unaudited beta with small caps and a borrower whitelist. Use at your own risk.</span>
+        <span>Ink mainnet · Unaudited beta with small caps. Use at your own risk.</span>
         <span className="footer-links">
           <a href={addressUrl(WIRED)} target="_blank" rel="noreferrer">WIRED</a>
           {CONTRACTS && (

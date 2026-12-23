@@ -16,7 +16,8 @@ import {InkwellLiquidator} from "../src/InkwellLiquidator.sol";
 /// so the Safe must call acceptOwnership() on all four afterwards.
 ///
 /// Run with a hardware wallet or keystore, never a raw key:
-///   SAFE=0x... WHITELIST=0xa,0xb forge script script/DeployAll.s.sol --rpc-url ink --ledger --broadcast
+///   SAFE=0x... PUBLIC_BORROWING=true forge script script/DeployAll.s.sol --rpc-url ink --ledger --broadcast
+/// For a restricted launch, replace PUBLIC_BORROWING=true with WHITELIST=0xa,0xb.
 contract DeployAll is Script {
     struct Deployed {
         InkwellPool pool;
@@ -31,11 +32,15 @@ contract DeployAll is Script {
         require(block.chainid == A.CHAIN_ID, "DeployAll: not Ink mainnet");
         address safe = vm.envAddress("SAFE");
         address[] memory whitelist = vm.envOr("WHITELIST", ",", new address[](0));
+        bool publicBorrowing = vm.envOr("PUBLIC_BORROWING", false);
         require(safe.code.length > 0, "DeployAll: SAFE has no code");
+        require(!publicBorrowing || whitelist.length == 0, "DeployAll: set WHITELIST or PUBLIC_BORROWING, not both");
 
         vm.startBroadcast();
         (, address deployer,) = vm.readCallers();
         d = deployAll(deployer, safe, whitelist);
+        // The deployer still owns the vault here: the Safe has not accepted ownership yet.
+        if (publicBorrowing) d.vault.setWhitelistEnabled(false);
         vm.stopBroadcast();
 
         console2.log("InkwellPool proxy     ", address(d.pool));
@@ -45,6 +50,7 @@ contract DeployAll is Script {
         console2.log("InkwellOracle         ", address(d.oracle));
         console2.log("InkwellLiquidator     ", address(d.liquidator));
         console2.log("Pending owner (Safe)  ", safe);
+        console2.log("Whitelist enabled     ", d.vault.whitelistEnabled());
         console2.log("Next: Safe calls acceptOwnership() on all four; keeper starts poking the oracle.");
     }
 

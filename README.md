@@ -1,6 +1,6 @@
 # Inkwell
 
-Borrow ETH against WIRED on Ink. MVP: pool lending, WIRED only, capped, whitelisted.
+Borrow ETH against WIRED on Ink. MVP: pool lending, WIRED only, capped, open to all borrowers.
 
 - `contracts/` Foundry project.
 - `contracts/script/keeper/` bot that keeps the oracle fresh and liquidates.
@@ -19,7 +19,7 @@ Fork tests use `INK_RPC_URL` (defaults to the public Ink RPC) and pin block 6422
 2. Simulate first (no `--broadcast`), then broadcast with a hardware wallet or keystore:
 
 ```bash
-cd contracts && SAFE=0xYourSafe WHITELIST=0xWallet1,0xWallet2 forge script script/DeployAll.s.sol --rpc-url ink --ledger --broadcast
+cd contracts && SAFE=0xYourSafe PUBLIC_BORROWING=true forge script script/DeployAll.s.sol --rpc-url ink --ledger --broadcast
 ```
 
 3. From the Safe, call `acceptOwnership()` on the pool, vault, oracle and liquidator.
