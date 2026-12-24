@@ -5,6 +5,7 @@ import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IInkVaultLiquidator} from "../interfaces/IInkVaultLiquidator.sol";
+import {IMarketPart} from "../interfaces/IMarketPart.sol";
 import {IWETH} from "../interfaces/external/IChimeraToken404.sol";
 import {IUnlockCallback, SwapParams, V4Lib} from "../interfaces/external/IUniswapV4.sol";
 import {InkAddresses as A} from "../libraries/InkAddresses.sol";
@@ -14,7 +15,7 @@ import {IQuotronToken, QuotronPool} from "../libraries/QuotronPool.sol";
 /// @notice Sells QUOTRON for ETH on its canonical pool on behalf of the vault, and pays the vault in WETH.
 /// @dev The hook reports the swap to the token before the tokens move, and the token only lets that exact amount
 /// into the pool manager. The pool pays native ETH, already net of the 3% hook fee. Holds no funds between calls.
-contract QuotronLiquidator is IInkVaultLiquidator, IUnlockCallback, Ownable2Step {
+contract QuotronLiquidator is IInkVaultLiquidator, IMarketPart, IUnlockCallback, Ownable2Step {
     using SafeERC20 for IERC20;
 
     IERC20 public constant QUOTRON = IERC20(QuotronPool.QUOTRON);
@@ -86,6 +87,10 @@ contract QuotronLiquidator is IInkVaultLiquidator, IUnlockCallback, Ownable2Step
     /// @inheritdoc IInkVaultLiquidator
     function quoteSell(uint256 amountIn) external view override returns (uint256 wethOut) {
         return QuotronPool.quoteSell(amountIn);
+    }
+
+    function collateralToken() external pure returns (address) {
+        return QuotronPool.QUOTRON;
     }
 
     function setVault(address vault_) external onlyOwner {

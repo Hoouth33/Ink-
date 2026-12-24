@@ -5,7 +5,7 @@ import {BaseTest} from "./Base.t.sol";
 import {InkVaultPool} from "../src/InkVaultPool.sol";
 import {InkVaultCollateral} from "../src/InkVaultCollateral.sol";
 import {IInkVaultCollateral} from "../src/interfaces/IInkVaultCollateral.sol";
-import {EthRejecter} from "./mocks/Mocks.sol";
+import {EthRejecter, MockLiquidator, MockOracle} from "./mocks/Mocks.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 
@@ -116,6 +116,45 @@ contract InkVaultCollateralTest is BaseTest {
         vm.expectRevert(InkVaultCollateral.ExceedsMaxLtv.selector);
         vault.borrow(0.42 ether + 1);
         vault.borrow(0.42 ether);
+        vm.stopPrank();
+    }
+
+    /// The protocol's claim on interest that was never paid is written off with the loan.
+    function test_writeOff_cutsReservesToo() public {
+        lend(1 ether);
+        uint256 extra = pool.convertToShares(pool.cash() - 1 ether);
+        vm.prank(lender);
+        pool.withdraw(extra, payable(lender));
+        vm.prank(owner);
+        vault.setWalletDebtCap(1 ether);
+        depositAndBorrow(alice, 2e18, 0.999 ether); // almost everything is lent out
+        skip(90 days);
+        pool.accrue();
+        assertGt(pool.reserves(), 0.02 ether);
+        oracle.set(0.001 ether, true);
+        liquidator.setRate(0.001 ether);
+        vm.prank(makeAddr("liquidation caller"));
+        vault.liquidate(alice, 0);
+        assertLe(pool.reserves(), weth.balanceOf(address(pool)), "reserves are real ETH");
+
+        address next = makeAddr("next lender");
+        vm.deal(next, 1 ether);
+        vm.startPrank(next);
+        uint256 shares = pool.deposit{value: 1 ether}();
+        assertGe(pool.convertToAssets(shares), 0.999 ether, "a new lender does not pay for the past");
+        vm.stopPrank();
+    }
+
+    function test_partsForAnotherTokenAreRefused() public {
+        address other = address(new MockOracle(PRICE, address(weth)));
+        address otherImpl = address(new InkVaultCollateral(address(weth), address(weth)));
+        vm.startPrank(owner);
+        vm.expectRevert(InkVaultCollateral.WrongToken.selector);
+        vault.setOracle(other);
+        vm.expectRevert(InkVaultCollateral.WrongToken.selector);
+        vault.setLiquidator(other);
+        vm.expectRevert(InkVaultCollateral.WrongToken.selector);
+        vault.upgradeToAndCall(otherImpl, "");
         vm.stopPrank();
     }
 
@@ -559,7 +598,7 @@ contract InkVaultCollateralTest is BaseTest {
     /// A liquidator that reports more than it paid is caught by the vault's own balance check.
     function test_liquidate_lyingLiquidatorReverts() public {
         _setupUnderwater();
-        LyingLiquidator bad = new LyingLiquidator();
+        LyingLiquidator bad = new LyingLiquidator(address(wired));
         vm.prank(owner);
         vault.setLiquidator(address(bad));
         vm.expectRevert(InkVaultCollateral.LiquidatorShortfall.selector);
@@ -634,12 +673,14 @@ contract InkVaultCollateralTest is BaseTest {
         vm.expectEmit(address(vault));
         emit InkVaultCollateral.BorrowPausedSet(true);
         vault.setBorrowPaused(true);
+        address newOracle = address(new MockOracle(PRICE, address(wired)));
         vm.expectEmit(address(vault));
-        emit InkVaultCollateral.OracleSet(bob);
-        vault.setOracle(bob);
+        emit InkVaultCollateral.OracleSet(newOracle);
+        vault.setOracle(newOracle);
+        address newLiquidator = address(new MockLiquidator(address(wired), address(weth)));
         vm.expectEmit(address(vault));
-        emit InkVaultCollateral.LiquidatorSet(bob);
-        vault.setLiquidator(bob);
+        emit InkVaultCollateral.LiquidatorSet(newLiquidator);
+        vault.setLiquidator(newLiquidator);
         address[] memory list = new address[](1);
         list[0] = bob;
         vm.expectEmit(address(vault));
@@ -763,6 +804,12 @@ contract AcceptAll {
 }
 
 contract LyingLiquidator {
+    address public immutable collateralToken;
+
+    constructor(address token) {
+        collateralToken = token;
+    }
+
     function sellCollateral(uint256, uint256, address) external pure returns (uint256) {
         return 100 ether;
     }

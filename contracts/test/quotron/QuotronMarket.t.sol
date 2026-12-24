@@ -4,6 +4,10 @@ pragma solidity ^0.8.26;
 import {console2} from "forge-std/Test.sol";
 import {QuotronBase, IQuotronAdmin} from "./QuotronBase.sol";
 import {InkVaultCollateral} from "../../src/InkVaultCollateral.sol";
+import {InkVaultLiquidator} from "../../src/InkVaultLiquidator.sol";
+import {InkVaultOracle} from "../../src/InkVaultOracle.sol";
+import {InkAddresses as A} from "../../src/libraries/InkAddresses.sol";
+import {QuotronCollateral} from "../../src/quotron/QuotronContracts.sol";
 import {PoolKey} from "../../src/interfaces/external/IUniswapV4.sol";
 import {QuotronPool} from "../../src/libraries/QuotronPool.sol";
 
@@ -113,6 +117,8 @@ contract QuotronMarketTest is QuotronBase {
 
         (, bool safe) = d.oracle.price();
         assertFalse(safe);
+        (, bool ready) = d.oracle.liquidationPrice();
+        assertFalse(ready, "nothing can be sold");
         vm.prank(ALICE);
         vm.expectRevert(InkVaultCollateral.OracleUnsafe.selector);
         d.vault.borrow(0.05 ether);
@@ -202,6 +208,22 @@ contract QuotronMarketTest is QuotronBase {
         assertGt(QuotronPool.liquidity(), full, "active liquidity went up");
         (, bool safe) = d.oracle.price();
         assertFalse(safe);
+    }
+
+    function test_wiredPartsAreRefused() public {
+        _open(2 ether);
+        InkVaultOracle wiredOracle = new InkVaultOracle(address(this));
+        InkVaultLiquidator wiredLiquidator = new InkVaultLiquidator(address(d.vault), address(this));
+        InkVaultCollateral wiredVault = new InkVaultCollateral(A.WIRED, A.WETH);
+        vm.startPrank(SAFE);
+        vm.expectRevert(InkVaultCollateral.WrongToken.selector);
+        d.vault.setOracle(address(wiredOracle));
+        vm.expectRevert(InkVaultCollateral.WrongToken.selector);
+        d.vault.setLiquidator(address(wiredLiquidator));
+        vm.expectRevert(InkVaultCollateral.WrongToken.selector);
+        d.vault.upgradeToAndCall(address(wiredVault), "");
+        d.vault.upgradeToAndCall(address(new QuotronCollateral(A.WETH)), ""); // the right one still works
+        vm.stopPrank();
     }
 
     function test_noLendingRightAfterAPause() public {

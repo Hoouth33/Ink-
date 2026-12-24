@@ -29,7 +29,7 @@ contract PoolVaultForkTest is Test {
     function setUp() public {
         vm.createSelectFork(vm.envOr("INK_RPC_URL", string("https://rpc-gel.inkonchain.com")), FORK_BLOCK);
 
-        oracle = new MockOracle(2.35e18);
+        oracle = new MockOracle(2.35e18, A.WIRED);
         liquidator = new MockLiquidator(A.WIRED, A.WETH);
 
         InkVaultPool poolImpl = new InkVaultPool(A.WETH);

@@ -402,12 +402,15 @@ async function attempt(label, step) {
   }
 }
 
-/** Catches settings pasted in the wrong order before they do harm. */
+/**
+ * The vault must use the oracle we were given. Checked every round, because the owner can change it. A mismatch only
+ * stops this market's liquidations: its oracle still gets prices (a new one needs 30 minutes of them before it is
+ * put to use) and the other markets carry on.
+ */
 async function checkPairing(m) {
-  if (m.paired || !m.vault) return;
+  if (!m.vault) return;
   const actual = getAddress(await m.vault.oracle());
-  if (actual !== m.oracleAddr) fail(`vault ${m.vaultAddr} uses oracle ${actual}, not ${m.oracleAddr}: check the order`);
-  m.paired = true;
+  if (actual !== m.oracleAddr) throw new Error(`the vault uses oracle ${actual}, not ${m.oracleAddr}: check the settings`);
 }
 
 async function pokeAll() {
@@ -418,13 +421,14 @@ async function pokeAll() {
 
 async function round() {
   const results = [];
-  for (const m of markets) results.push(await attempt(`${m.name}settings check failed:`, () => checkPairing(m)));
   // Prices first in every market: a gap there stops loans and liquidations for 30 minutes.
   results.push(...(await pokeAll()));
   for (const m of markets) {
     if (m.vault) {
       results.push(await attempt(`${m.name}borrower scan failed:`, () => discoverBorrowers(m)));
-      results.push(await attempt(`${m.name}liquidation check failed:`, () => liquidateAll(m)));
+      const paired = await attempt(`${m.name}settings check failed:`, () => checkPairing(m));
+      results.push(paired);
+      if (paired) results.push(await attempt(`${m.name}liquidation check failed:`, () => liquidateAll(m)));
     }
     results.push(await attempt(`${m.name}report failed:`, () => report(m)));
   }

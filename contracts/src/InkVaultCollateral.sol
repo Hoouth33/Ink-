@@ -11,6 +11,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
 import {IInkVaultCollateral} from "./interfaces/IInkVaultCollateral.sol";
 import {IInkVaultPool} from "./interfaces/IInkVaultPool.sol";
+import {IMarketPart} from "./interfaces/IMarketPart.sol";
 import {IInkVaultOracle} from "./interfaces/IInkVaultOracle.sol";
 import {IInkVaultLiquidator} from "./interfaces/IInkVaultLiquidator.sol";
 import {IChimeraToken404, IWETH} from "./interfaces/external/IChimeraToken404.sol";
@@ -19,6 +20,7 @@ import {IChimeraToken404, IWETH} from "./interfaces/external/IChimeraToken404.so
 /// @notice Holds borrowers' WIRED (ERC20 side) as collateral, enforces LTV, caps, whitelist and
 /// pause, and runs liquidations through the liquidator. Debt lives in the pool.
 contract InkVaultCollateral is
+    IMarketPart,
     IInkVaultCollateral,
     Initializable,
     UUPSUpgradeable,
@@ -102,6 +104,7 @@ contract InkVaultCollateral is
     error EthTransferFailed();
     error UnexpectedEth();
     error LiquidatorShortfall();
+    error WrongToken();
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor(address wired, address weth) {
@@ -121,6 +124,8 @@ contract InkVaultCollateral is
         // Must happen before any WIRED arrives, or deposits would mint NFTs to the vault.
         _optOutOfNfts();
 
+        _requireSameToken(oracle_);
+        _requireSameToken(liquidator_);
         pool = IInkVaultPool(pool_);
         emit PoolSet(pool_);
         oracle = IInkVaultOracle(oracle_);
@@ -413,17 +418,32 @@ contract InkVaultCollateral is
 
     function setOracle(address oracle_) external onlyOwner {
         if (oracle_ == address(0)) revert ZeroAddress();
+        _requireSameToken(oracle_);
         oracle = IInkVaultOracle(oracle_);
         emit OracleSet(oracle_);
     }
 
     function setLiquidator(address liquidator_) external onlyOwner {
         if (liquidator_ == address(0)) revert ZeroAddress();
+        _requireSameToken(liquidator_);
         liquidator = IInkVaultLiquidator(liquidator_);
         emit LiquidatorSet(liquidator_);
     }
 
-    function _authorizeUpgrade(address) internal override onlyOwner {}
+    /// @notice The token this vault holds.
+    function collateralToken() public view returns (address) {
+        return address(WIRED);
+    }
+
+    /// @dev Every market has the same storage layout, so another market's implementation would be accepted and leave
+    /// the collateral stuck. The same check stops an oracle or a liquidator made for another token.
+    function _authorizeUpgrade(address implementation) internal view override onlyOwner {
+        _requireSameToken(implementation);
+    }
+
+    function _requireSameToken(address part) internal view {
+        if (IMarketPart(part).collateralToken() != address(WIRED)) revert WrongToken();
+    }
 
     /// @dev Each 404 token has its own way to hold tokens without NFTs.
     function _optOutOfNfts() internal virtual {

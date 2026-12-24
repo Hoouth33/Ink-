@@ -56,7 +56,7 @@ contract QuotronAttacksTest is QuotronBase {
     }
 
     function _bestHold() internal returns (int256 best, int256 worstLenders) {
-        uint256[9] memory dumps = [uint256(4e18), 5e18, 6e18, 7e18, 8e18, 10e18, 14e18, 20e18, 30e18];
+        uint256[9] memory dumps = [uint256(0.25e18), 1e18, 2.5e18, 5e18, 6.5e18, 8e18, 11e18, 17e18, 30e18];
         best = type(int256).min;
         for (uint256 i; i < dumps.length; i++) {
             uint256 snap = vm.snapshotState();
@@ -122,6 +122,25 @@ contract QuotronAttacksTest is QuotronBase {
 
     function test_drop_700() public {
         _afterDrop(0.7 ether);
+    }
+
+    /// A loan already a hair under the limit can be tipped over with a tiny sale. It pays a little, from the borrower;
+    /// what matters is that it stays little and lenders are whole.
+    function test_nearTheLimitTheGainIsSmall() public {
+        _loan(0.7 ether);
+        while (d.vault.ltvOf(VICTIM) < 4500) {
+            _dump(0.5e18);
+            _keeper(35);
+        }
+        while (d.vault.ltvOf(VICTIM) < 4940) {
+            _dump(0.05e18);
+            _keeper(35);
+        }
+        assertFalse(d.vault.isLiquidatable(VICTIM));
+        (int256 profit, int256 lenders) = _hold(0.25e18);
+        console2.log("profit (milli ETH)", profit / 1e15);
+        assertLt(profit, 0.035 ether);
+        assertGe(lenders, 0);
     }
 
     /// Hold a pump for 45 minutes, borrow the whole cap against it, sell the rest and never repay.

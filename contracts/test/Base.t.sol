@@ -30,7 +30,7 @@ abstract contract BaseTest is Test {
         vm.warp(1_800_000_000);
         weth = new MockWETH();
         wired = new MockWIRED();
-        oracle = new MockOracle(PRICE);
+        oracle = new MockOracle(PRICE, address(wired));
         liquidator = new MockLiquidator(address(wired), address(weth));
 
         pool = deployPool(owner, address(0));

@@ -254,6 +254,10 @@ contract InkVaultPool is
         _accrue();
         uint256 written = _reduceDebt(borrower, amount);
         if (written == 0) revert NoDebt();
+        // The protocol's share of interest that will never be paid is lost with the loan. Without this, the next
+        // lender's deposit would cover it.
+        uint256 left = _held + _debtAt(_totalScaledDebt, borrowIndex);
+        if (_reserves > left) _reserves = left;
         emit WriteOff(borrower, written);
     }
 

@@ -1,10 +1,10 @@
 import type { OracleState, VaultState } from '../data/types'
 import { useProtocol } from '../data/ProtocolProvider'
-import { fmt, fmtBps } from '../lib/format'
+import { fmt, fmtBps, minBig } from '../lib/format'
 import { describeCushion, priceCushionBps } from '../lib/loan'
 import { liquidationPrice } from '../lib/risk'
 
-/** How far WIRED can fall before the loan is liquidated, in words and as a scale. */
+/** How far the token can fall before the loan is liquidated, in words and as a scale. */
 export function Cushion({ debt, collateral, vault, oracle }: { debt: bigint; collateral: bigint; vault: VaultState; oracle: OracleState }) {
   const { symbol } = useProtocol().market
   const bps = priceCushionBps(debt, collateral, vault, oracle)
@@ -14,7 +14,10 @@ export function Cushion({ debt, collateral, vault, oracle }: { debt: bigint; col
   return (
     <div className={`cushion is-${level}`} aria-live="polite" aria-atomic="true">
       <p className="cushion-title">
-        <strong>{title}.</strong> {symbol} can fall {fmtBps(bps, 0)} before your {symbol} is sold.
+        <strong>{title}.</strong>{' '}
+        {bps === 0n
+          ? `The price is already below the limit. Your ${symbol} can be sold as soon as the 30-minute average gets there.`
+          : `${symbol} can fall ${fmtBps(bps, 0)} before your ${symbol} is sold.`}
       </p>
       <div className="cushion-scale" aria-hidden>
         <div style={{ width: `${left}%` }} />
@@ -24,7 +27,7 @@ export function Cushion({ debt, collateral, vault, oracle }: { debt: bigint; col
         <span>
           Sold at {price === undefined ? '—' : `${fmt(price, 2)} ETH`}
         </span>
-        <span>Price now {fmt(oracle.liquidationPrice, 2)} ETH</span>
+        <span>1 {symbol} counts as {fmt(minBig(oracle.price, oracle.liquidationPrice), 2)} ETH</span>
       </div>
     </div>
   )

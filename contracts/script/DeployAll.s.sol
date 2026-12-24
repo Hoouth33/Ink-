@@ -65,7 +65,7 @@ contract DeployAll is Script {
         console2.log("Whitelist enabled     ", d.vault.whitelistEnabled());
         console2.log("Total debt cap (wei)  ", d.vault.globalDebtCap());
         console2.log("Next: start the keeper. Then, in the Safe's Transaction Builder,");
-        console2.log("load the batch written by script/launch-files.mjs to accept ownership and open.");
+        console2.log("sign the two batches of script/launch-files.mjs. See docs/RUNBOOK.md.");
     }
 
     /// @dev A Safe that one key can control would defeat the handover.

@@ -3,7 +3,7 @@
 // Local only: it uses anvil's public test keys and never sends anything to Ink. Needs foundry.
 //   npm run test:fork
 
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,7 +59,7 @@ async function main() {
   );
   const record = join(work, "DeployAll.s.sol/57073/run-latest.json");
   execFileSync(process.execPath, ["script/launch-files.mjs", record], { cwd: contracts, env: { ...process.env, OUT_DIR: work }, stdio: "pipe" });
-  const batch = JSON.parse(readFileSync(join(work, "safe-open.json"), "utf8"));
+  const batches = ["safe-1-accept.json", "safe-2-open.json"].map((f) => JSON.parse(readFileSync(join(work, f), "utf8")));
   const settings = Object.fromEntries(
     ["keeper.env", "app.env"].flatMap((f) => readFileSync(join(work, f), "utf8").trim().split("\n").map((l) => l.split("="))),
   );
@@ -77,16 +77,31 @@ async function main() {
     await provider.send("evm_mine", []);
   };
 
-  // The script leaves everything closed; run the generated batch as the Safe.
+  // The script leaves everything closed. Run both batches as the Safe, with the check in between.
   const safe = await as(SAFE);
-  for (const { to, contractMethod: m, contractInputsValues: v } of batch.transactions) {
-    const contract = new Contract(to, [{ type: "function", stateMutability: "nonpayable", outputs: [], ...m }], safe);
-    await done(contract[m.name](...m.inputs.map((i) => (i.type === "bool" ? v[i.name] === "true" : v[i.name]))));
-  }
-  const view = ["function owner() view returns (address)", "function depositCap() view returns (uint256)", "function borrowPaused() view returns (bool)", "function collateralPaused() view returns (bool)"];
-  for (const { to } of batch.transactions.slice(0, 4)) check((await new Contract(to, view, provider).owner()) === SAFE, `the Safe owns ${to}`);
+  const runBatch = async ({ transactions }) => {
+    for (const { to, contractMethod: m, contractInputsValues: v } of transactions) {
+      const contract = new Contract(to, [{ type: "function", stateMutability: "nonpayable", outputs: [], ...m }], safe);
+      await done(contract[m.name](...m.inputs.map((i) => (i.type === "bool" ? v[i.name] === "true" : v[i.name]))));
+    }
+  };
+  const launchCheck = () => {
+    const script = fileURLToPath(new URL("launch-check.mjs", import.meta.url));
+    const run = spawnSync(process.execPath, [script, join(work, "check.json")], { env: { ...process.env, INK_RPC_URL: RPC } });
+    return { status: run.status, out: `${run.stdout}${run.stderr}` };
+  };
+  check(launchCheck().status === 1, "the launch check refuses before the Safe owns the contracts");
+  await runBatch(batches[0]);
+  const fresh = launchCheck();
+  check(fresh.status === 2, `after the first batch everything matches and it only waits for prices\n${fresh.status === 2 ? "" : fresh.out}`);
+  const snapshot = await provider.send("evm_snapshot", []);
+  await done(deployer.sendTransaction({ to: deployer.address, value: 0 }));
+  check(/WRONG the deploy wallet/.test(launchCheck().out), "it notices a deploy key that was used again");
+  await provider.send("evm_revert", [snapshot]);
+  await runBatch(batches[1]);
+  const view = ["function borrowPaused() view returns (bool)", "function collateralPaused() view returns (bool)"];
   const opened = new Contract(vaultAddr, view, provider);
-  check(!(await opened.borrowPaused()) && !(await opened.collateralPaused()), "the launch batch opens the vault");
+  check(!(await opened.borrowPaused()) && !(await opened.collateralPaused()), "the second batch opens the vault");
 
   const oracle = new Contract(oracleAddr, ["function poke()"], deployer);
   const pool = new Contract(poolAddr, ["function deposit() payable", "function debtOf(address) view returns (uint256)"], deployer);

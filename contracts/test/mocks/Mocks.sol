@@ -88,6 +88,8 @@ contract MockWIRED {
 }
 
 contract MockOracle is IInkVaultOracle {
+    address public collateralToken;
+
     uint256 public px;
     bool public isSafe = true;
     bool public pokeReverts;
@@ -96,8 +98,9 @@ contract MockOracle is IInkVaultOracle {
     bool public liqReady = true;
     uint256 public pokes;
 
-    constructor(uint256 px_) {
+    constructor(uint256 px_, address token) {
         px = px_;
+        collateralToken = token;
     }
 
     function set(uint256 px_, bool safe_) external {
@@ -160,6 +163,10 @@ contract MockLiquidator is IInkVaultLiquidator {
     uint256 public rate;
     /// @dev If nonzero, return this exact amount of WETH instead of amountIn * rate.
     uint256 public fixedOut;
+
+    function collateralToken() external view returns (address) {
+        return address(wired);
+    }
 
     constructor(address wired_, address weth_) {
         wired = IChimeraToken404(wired_);

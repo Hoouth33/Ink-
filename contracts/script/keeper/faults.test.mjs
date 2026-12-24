@@ -248,11 +248,11 @@ test("a long scan keeps recording prices", async (t) => {
   assert.ok(rpc.sent.filter((s) => s.name === "poke").length > 1, out);
 });
 
-test("stops when a vault is paired with the wrong oracle", async (t) => {
+test("a vault with another oracle is not liquidated, but prices are still recorded", async (t) => {
   const rpc = await fakeRpc({ oracleOf: GOOD });
   t.after(rpc.close);
-  const { code, out } = await runOnce([rpc.url]);
-  assert.equal(code, 1);
-  assert.match(out, /check the order/);
-  assert.equal(rpc.sent.length, 0);
+  const { code, out } = await runOnce([rpc.url], { borrowers: [GOOD] });
+  assert.equal(code, 1, "unhealthy, so the heartbeat stops");
+  assert.match(out, /check the settings/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke"]);
 });

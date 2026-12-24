@@ -24,6 +24,10 @@ contract QuotronOracle is InkVaultOracle {
         minLiquidity = _liquidity() * 9 / 10;
     }
 
+    function collateralToken() external pure override returns (address) {
+        return QuotronPool.QUOTRON;
+    }
+
     function _grossSpot() internal view override returns (uint256) {
         return QuotronPool.grossSpot();
     }

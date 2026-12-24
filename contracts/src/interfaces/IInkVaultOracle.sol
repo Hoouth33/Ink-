@@ -19,7 +19,7 @@ interface IInkVaultOracle {
     /// @notice Price for liquidations: the twap, net of the hook fee. The live spot plays no part: pushing it down
     /// inside one transaction cannot liquidate anybody, and pushing it up cannot block a liquidation.
     /// @return wethPerUnit price of 1e18 WIRED in wei.
-    /// @return ready false when the TWAP window is not covered or observations are stale. The circuit
+    /// @return ready false when the TWAP window is not covered, observations are stale, or the token is paused. The circuit
     /// breaker does not matter here: a real crash trips it, and liquidations must still run.
     function liquidationPrice() external view returns (uint256 wethPerUnit, bool ready);
 

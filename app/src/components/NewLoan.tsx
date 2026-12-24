@@ -62,7 +62,9 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
 
   const cannot =
     blocked ??
-    (!available ? 'All the ETH is lent out right now. You can still see how a loan would look.' : undefined) ??
+    (!available
+      ? `${pool.cash >= MIN_LOAN * 2n ? 'The limit for all loans together has been reached' : 'All the ETH is lent out'} right now. You can still see how a loan would look.`
+      : undefined) ??
     (user && !hasWired ? `This wallet has no ${symbol}. The numbers below are an example.` : undefined)
 
   const adding = wired === undefined ? 0n : maxBig(0n, wired - inVault)
@@ -121,6 +123,7 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
           <div className="terms">
             <Row label="Cost" value={`about ${fmtEth((eth * rate) / WAD / 12n)} a month`} />
             <Row label="Yearly rate with this loan, then it varies" value={fmtWadPct(rate)} />
+            <Row label="The rate can go up to" value={`${fmtWadPct(pool.rateModel.max, 0)} a year`} />
             <Row label="Repay" value="Whenever you want" />
             {lost > 0n && <Row label="NFTs that disappear from your wallet" value={`up to ${lost}`} />}
           </div>

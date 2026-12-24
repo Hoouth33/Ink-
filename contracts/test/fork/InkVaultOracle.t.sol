@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.26;
 
+import {StdStorage, stdStorage} from "forge-std/Test.sol";
 import {console2} from "forge-std/Test.sol";
 import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {RiskForkBase} from "./RiskForkBase.sol";
@@ -10,6 +11,8 @@ import {WiredPool} from "../../src/libraries/WiredPool.sol";
 import {IInkVaultOracle} from "../../src/interfaces/IInkVaultOracle.sol";
 
 contract InkVaultOracleForkTest is RiskForkBase {
+    using stdStorage for StdStorage;
+
     InkVaultOracle oracle;
     address owner = makeAddr("owner");
 
@@ -124,9 +127,13 @@ contract InkVaultOracleForkTest is RiskForkBase {
 
     // ---- TWAP math with real price moves ----
 
+    /// @dev Settings the owner cannot reach, to keep the arithmetic below short.
+    function _force(string memory getter, uint256 value) internal {
+        stdstore.target(address(oracle)).sig(getter).checked_write(value);
+    }
+
     function test_twapMath() public {
-        vm.prank(owner);
-        oracle.setMaxStaleness(20 minutes); // this test pokes every 10 minutes and then waits 15
+        _force("maxStaleness()", 20 minutes); // this test pokes every 10 minutes and then waits 15
         uint256 t0 = block.timestamp;
         uint256 s0 = _grossSpot();
 
@@ -156,14 +163,12 @@ contract InkVaultOracleForkTest is RiskForkBase {
         assertTrue(safe);
 
         // Window shorter than history: [t0+25m, t0+35m] is all s2.
-        vm.prank(owner);
-        oracle.setTwapWindow(10 minutes);
+        _force("twapWindow()", 10 minutes);
         assertEq(oracle.twapPrice(), _net(s2));
 
         // Start inside the first segment exercises the binary search: [t0+5m, t0+35m] again with a 30m window
         // but queried 1 second later.
-        vm.prank(owner);
-        oracle.setTwapWindow(30 minutes);
+        _force("twapWindow()", 30 minutes);
         vm.warp(t0 + 35 minutes + 1);
         expected = (s0 * 299 + s1 * 600 + s2 * 901) / 1800;
         assertEq(oracle.twapPrice(), _net(expected));
@@ -374,6 +379,12 @@ contract InkVaultOracleForkTest is RiskForkBase {
         oracle.setMaxStaleness(4 minutes);
         vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
         oracle.setMaxStaleness(30 minutes + 1);
+
+        // Gaps may be at most a third of the window, whichever of the two is changed.
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
+        oracle.setMaxStaleness(10 minutes + 1);
+        vm.expectRevert(InkVaultOracle.OutOfBounds.selector);
+        oracle.setTwapWindow(30 minutes - 1);
 
         oracle.setTwapWindow(1 hours);
         oracle.setMaxDeviationBps(1000);

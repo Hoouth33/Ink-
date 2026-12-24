@@ -107,6 +107,9 @@ describe('new loan', () => {
     expect(priceCushionBps((35n * ETH) / 100n, ETH / 2n, v, o)).toBe(3000n) // the largest loan: 35% to 50%
     expect(priceCushionBps(0n, ETH, v, o)).toBe(10_000n)
     expect(priceCushionBps(ETH, ETH / 2n, v, o)).toBe(0n)
+    // In a crash the average lags: what counts is the lower price.
+    const crash = { ...o, price: ETH }
+    expect(priceCushionBps((35n * ETH) / 100n, ETH / 2n, v, crash)).toBe(0n)
     expect(describeCushion(3000n).level).toBe('err')
     expect(describeCushion(8000n).level).toBe('ok')
   })

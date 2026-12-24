@@ -87,7 +87,7 @@ The same cap limits the opposite attack, holding a pump for 45 minutes and borro
 | Global debt cap | 0.7 ETH at launch (contract default 5) | Keeps attacks unprofitable (see above) |
 | Per-wallet debt cap | 0.7 ETH | Spreads risk across borrowers. One person can use several wallets, so the global cap is the real limit |
 | Minimum loan | 0.01 ETH | Keeps every loan worth liquidating; fixed in the contract |
-| Longest gap between observations | 10 minutes | See above; the owner can set 5 to 30 minutes |
+| Longest gap between observations | 10 minutes | See above; the owner can set 5 to 30 minutes, but never more than a third of the TWAP window |
 | Reserve factor | 15% of interest | Protocol revenue |
 | Interest curve | 2% base, 20% at 80% utilization, 100% at 100% | Keeps cash for withdrawals |
 | Whitelist | Off at launch | The contract starts with it on; the deploy script turns it off with `PUBLIC_BORROWING=true`. The Safe can turn it back on |
@@ -114,7 +114,7 @@ The last two are trust in one key (`0x7171…7866`), accepted by the partners on
 
 Launch limits are the same as WIRED: 0.7 ETH of debt and 2 ETH of deposits. With nobody buying the dip, holding the price down against 0.7 ETH of loans loses about 0.2 ETH when they are opened at the maximum and 0.09 ETH at 45% LTV; against 1 ETH it makes 0.06 ETH and against 2 ETH 1.6 ETH (`QuotronAttacks.t.sol`). Loans already within a few percent of liquidation can be tipped over for a small gain, about 0.02 ETH at 49.5% LTV.
 
-Lending stops when a tenth of the team's full-range liquidity leaves, because the attack on the cap pays once about 30% is gone. Only that position counts: the same money in a narrow range looks like more liquidity but leaves nothing to sell into below it. Loans that are already open stay exposed. Prices recorded during a pause do not count, so lending and liquidations wait 30 minutes after it ends.
+Lending stops when a tenth of the team's full-range liquidity leaves, because the attack on the cap pays once about 30% is gone. Only that position counts: the same money in a narrow range looks like more liquidity but leaves nothing to sell into below it. Loans that are already open stay exposed. Prices recorded during a pause do not count, so lending and liquidations wait 30 minutes after it ends. The oracle only learns of a pause from a price recorded during it. One shorter than 10 minutes that nobody recorded goes unnoticed: the keeper records every minute, and the market was frozen meanwhile, so the price is still the last real one.
 
 Before signing any upgrade, read `WIRED()` on the new vault implementation: both vaults have the same layout, and the wrong one would point at the other token.
 

@@ -25,6 +25,9 @@ const allowanceAbi = [
   },
 ] as const
 
+/** Calls that never use a price, so a new oracle does not affect them. */
+const NEEDS_NO_PRICE = ['repayFor', 'withdraw', 'approve', 'depositCollateral']
+
 /** Only on QUOTRON. */
 const transfersOpenAbi = [
   { type: 'function', name: 'transfersOpen', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'bool' }] },
@@ -207,7 +210,7 @@ export function useChainProtocol(market: Market): Protocol {
   const poolMatches = goodGlobal?.poolMatches ?? false
   const oracleMatches = goodGlobal?.oracleMatches ?? false
   if (goodGlobal && !(poolMatches && oracleMatches))
-    error = `This site is out of date with the contracts. ${poolMatches ? 'Only repaying is possible' : 'Nothing can be sent'} until it is updated.`
+    error = `This site is out of date with the contracts. ${poolMatches ? 'You can repay, add collateral and take ETH out, but nothing else' : 'Nothing can be sent'} until it is updated.`
   else if (!goodGlobal && globalFailed)
     error = 'Could not reach the InkVault contracts on Ink. Retrying every few seconds.'
 
@@ -227,8 +230,8 @@ export function useChainProtocol(market: Market): Protocol {
      */
     const send = async (call: Call): Promise<Hash> => {
       if (!address) throw new Error('Connect a wallet first.')
-      // A new oracle does not affect repayments; with another pool even those could go to the wrong place.
-      if (!poolMatches || (!oracleMatches && call.functionName !== 'repayFor'))
+      // With another pool even a repayment could go to the wrong place.
+      if (!poolMatches || (!oracleMatches && !NEEDS_NO_PRICE.includes(call.functionName)))
         throw new Error('This site is out of date with the contracts, so nothing was sent.')
       const full = { ...call, account: address, chainId: ink.id }
       await simulateContract(wagmiConfig, full)

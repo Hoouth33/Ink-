@@ -1,5 +1,7 @@
 // After `forge script script/DeployAll.s.sol --broadcast`, writes the files needed to open the protocol:
-//   launch/safe-open.json   batch for the Safe's Transaction Builder: accept ownership, then open
+//   launch/safe-1-accept.json  first batch for the Safe's Transaction Builder: take ownership from the deploy key
+//   launch/check.json          what script/keeper/launch-check.mjs compares with the chain, between the two batches
+//   launch/safe-2-open.json    second batch: set the limits and open
 //   launch/keeper.env       keeper settings, without the private key
 //   launch/app.env          app build settings
 // Usage: node script/launch-files.mjs [broadcast file]
@@ -50,22 +52,52 @@ const call = (to, name, type, value) => ({
   contractMethod: { name, payable: false, inputs: type ? [{ name: "value", type, internalType: type }] : [] },
   contractInputsValues: type ? { value } : {},
 });
-const batch = {
+const batch = (name, description, transactions) => ({
   version: "1.0",
   chainId: "57073",
   createdAt: Date.now(),
-  meta: { name: `Open InkVault${quotron ? " for QUOTRON" : ""}`, description: "Accept ownership of the four contracts, then open deposits and borrowing." },
-  transactions: [
-    ...[pool, vault, oracle, liquidator].map((c) => call(c.contractAddress, "acceptOwnership")),
-    call(vault.contractAddress, "setGlobalDebtCap", "uint256", DEBT_CAP),
-    call(pool.contractAddress, "setDepositCap", "uint256", DEPOSIT_CAP),
-    call(vault.contractAddress, "setCollateralPaused", "bool", "false"),
-    call(vault.contractAddress, "setBorrowPaused", "bool", "false"),
-  ],
+  meta: { name: `InkVault${quotron ? " QUOTRON" : ""}: ${name}`, description },
+  transactions,
+});
+// Two batches on purpose. Until the first one the deploy key could still change the contracts, so nothing may open
+// before somebody has checked them under the Safe's control.
+const accept = batch(
+  "1. take ownership",
+  "Accept ownership of the four contracts. Nothing opens yet. Run launch-check.mjs before signing the next one.",
+  [pool, vault, oracle, liquidator].map((c) => call(c.contractAddress, "acceptOwnership")),
+);
+const restricted = run.transactions.some((t) => t.function?.startsWith("setWhitelisted("));
+const open = batch("2. open", "Set the launch limits and open deposits and borrowing. Only after launch-check.mjs passes.", [
+  call(vault.contractAddress, "setGlobalDebtCap", "uint256", DEBT_CAP),
+  ...(restricted ? [] : [call(vault.contractAddress, "setWhitelistEnabled", "bool", "false")]),
+  call(pool.contractAddress, "setDepositCap", "uint256", DEPOSIT_CAP),
+  call(vault.contractAddress, "setCollateralPaused", "bool", "false"),
+  call(vault.contractAddress, "setBorrowPaused", "bool", "false"),
+]);
+const deployer = run.transactions[0].transaction.from;
+const handover = run.transactions.find((t) => t.function?.startsWith("transferOwnership("));
+const check = {
+  deployer,
+  nextNonce: Math.max(...run.transactions.map((t) => Number(t.transaction.nonce))) + 1,
+  safe: handover.arguments[0],
+  token: quotron ? "0xfe858a0Dd13DB45Cc11E89902B44e139865e2012" : "0xC7d264d906B488ef6660005af5450c979F58006c",
+  restricted,
+  debtCap: DEBT_CAP,
+  addresses: {
+    pool: pool.contractAddress,
+    vault: vault.contractAddress,
+    oracle: oracle.contractAddress,
+    liquidator: liquidator.contractAddress,
+    poolImpl: named("InkVaultPool").contractAddress,
+    vaultImpl: named(`${prefix}Collateral`).contractAddress,
+  },
 };
 
 mkdirSync(out, { recursive: true });
-writeFileSync(`${out}/safe-open.json`, JSON.stringify(batch, null, 2) + "\n");
+const save = (name, data) => writeFileSync(`${out}/${name}`, JSON.stringify(data, null, 2) + "\n");
+save("safe-1-accept.json", accept);
+save("check.json", check);
+save("safe-2-open.json", open);
 // The keeper serves every market in one process, so the second market is added to the settings of the first.
 const first = process.env.FIRST_KEEPER_ENV ?? `${root}launch/keeper.env`;
 const before = quotron && existsSync(first) ? Object.fromEntries(readFileSync(first, "utf8").trim().split("\n").map((l) => l.split("="))) : {};
@@ -75,11 +107,16 @@ writeFileSync(
   `${out}/keeper.env`,
   Object.entries(keeperEnv).map(([k, v]) => `${k}=${before[k] ? `${before[k]},` : ""}${v}\n`).join(""),
 );
+// The site is built with all markets at once, so the first one's addresses go along.
+const firstApp = process.env.FIRST_APP_ENV ?? `${root}launch/app.env`;
+const others = quotron && existsSync(firstApp) ? readFileSync(firstApp, "utf8") : "";
+if (quotron && !others) console.warn(`No WIRED addresses in ${firstApp}: add them to app.env before building the site`);
 writeFileSync(
   `${out}/app.env`,
-  [["POOL", pool], ["VAULT", vault], ["ORACLE", oracle]]
-    .map(([name, c]) => `VITE_${quotron ? "QUOTRON_" : ""}${name}=${c.contractAddress}\n`)
-    .join(""),
+  others +
+    [["POOL", pool], ["VAULT", vault], ["ORACLE", oracle]]
+      .map(([name, c]) => `VITE_${quotron ? "QUOTRON_" : ""}${name}=${c.contractAddress}\n`)
+      .join(""),
 );
 console.log(`pool       ${pool.contractAddress}\nvault      ${vault.contractAddress}\noracle     ${oracle.contractAddress}`);
 console.log(`liquidator ${liquidator.contractAddress}\nblock      ${startBlock}\nFiles written to ${out}`);

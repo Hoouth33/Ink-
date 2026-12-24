@@ -20,10 +20,13 @@ export function Lend() {
   const [all, setAll] = useState(false)
 
   if (!snapshot) return null
-  const { pool, user } = snapshot
+  const { pool, oracle, user } = snapshot
+  // Loans cannot be secured or sold right now, so new ETH would only take over the risk of the people leaving.
+  const unsafe = oracle.tokenPaused || !oracle.safe
   const closed = pool.depositCap === 0n
   const amount = parseAmount(input)
-  const withdrawMax = minBig(user?.supplied ?? 0n, pool.cash)
+  // Free ETH shrinks a little every second while balances grow, so leave a margin when it is the limit.
+  const withdrawMax = minBig(user?.supplied ?? 0n, pool.cash - pool.cash / 1000n)
   const lendRate = aprFromRate(pool.supplyRatePerSecond)
   const depositRoom = maxBig(0n, pool.depositCap - pool.totalAssets)
 
@@ -116,9 +119,17 @@ export function Lend() {
               <Row label="Left here" value={fmtEth(all ? 0n : maxBig(0n, (user?.supplied ?? 0n) - (amount ?? 0n)))} />
             )}
           </div>
-          {tab === 'deposit' && full && <p className="notice">The pool is full right now. You can still see what you would earn.</p>}
+          {tab === 'deposit' && !closed && unsafe && (
+            <p className="notice">
+              {oracle.tokenPaused
+                ? `${symbol} is paused by its team, so loans cannot be secured or sold. Lending is closed until that ends.`
+                : `The ${symbol} market is not safe to lend on right now. Lending is closed until it is.`}{' '}
+              You can take your ETH out as usual.
+            </p>
+          )}
+          {tab === 'deposit' && !unsafe && full && <p className="notice">The pool is full right now. You can still see what you would earn.</p>}
           {tab === 'deposit' && closed && <p className="notice">Lending is not open yet. You can still see what you would earn.</p>}
-          <WalletButton disabled={tx.busy || (tab === 'deposit' && (closed || full)) || amount === undefined || amount === 0n || !!problem} onClick={() => void submit()}>
+          <WalletButton disabled={tx.busy || (tab === 'deposit' && (closed || full || unsafe)) || amount === undefined || amount === 0n || !!problem} onClick={() => void submit()}>
             {tab === 'deposit' ? 'Lend' : 'Take out'} {amount && !problem ? fmtEth(amount) : 'ETH'}
           </WalletButton>
           <TxStatus state={tx.state} onClose={tx.reset} />
@@ -133,7 +144,7 @@ export function Lend() {
             </li>
             <li>{market.risks.lend}</li>
             <li>If most of the ETH is lent out, you may have to wait to take yours.</li>
-            <li>The rate goes up when more people borrow, and down when fewer do.</li>
+            <li>The rate goes up when people borrow or take their ETH out, and down when people repay or lend.</li>
           </ul>
           <a href="#risks">Read all the risks</a>
           <Details title="Pool details">

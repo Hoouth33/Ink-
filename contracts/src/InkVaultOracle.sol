@@ -3,6 +3,8 @@ pragma solidity ^0.8.26;
 
 import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 import {IInkVaultOracle} from "./interfaces/IInkVaultOracle.sol";
+import {IMarketPart} from "./interfaces/IMarketPart.sol";
+import {InkAddresses as A} from "./libraries/InkAddresses.sol";
 import {WiredPool} from "./libraries/WiredPool.sol";
 
 /// @title InkVaultOracle
@@ -17,7 +19,7 @@ import {WiredPool} from "./libraries/WiredPool.sol";
 /// A gap between observations longer than `maxStaleness` restarts the TWAP coverage: otherwise the single old
 /// observation before the gap would stand for the whole window, and one poke would make it look trustworthy.
 /// All public prices are net of the ChimeraHook404 fee on WETH output, read live from the hook.
-contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
+contract InkVaultOracle is IInkVaultOracle, IMarketPart, Ownable2Step {
     // ---- Constants and hard bounds ----
 
     /// @notice Ring buffer size. CAPACITY * MIN_INTERVAL (256 min) covers the longest allowed window.
@@ -145,7 +147,7 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
     /// @inheritdoc IInkVaultOracle
     function liquidationPrice() external view override returns (uint256 wethPerUnit, bool ready) {
         (uint256 twapG, bool covered) = _twapGross();
-        ready = covered && _fresh();
+        ready = covered && _fresh() && _tradable();
         uint256 feeBps = _hookFeeBps();
         if (feeBps > MAX_LIQUIDATION_FEE_BPS) feeBps = MAX_LIQUIDATION_FEE_BPS;
         wethPerUnit = WiredPool.applyHookFee(twapG, feeBps);
@@ -180,6 +182,10 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
     }
 
     // ---- Market, overridden for other tokens ----
+
+    function collateralToken() external view virtual returns (address) {
+        return A.WIRED;
+    }
 
     function _grossSpot() internal view virtual returns (uint256) {
         return WiredPool.grossSpot();
@@ -257,9 +263,17 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
 
     // ---- Admin ----
 
+    /// @dev One missed observation must never fill most of the window: a price pushed for a moment would then count as
+    /// the average. With a 30 minute window and 30 minute gaps, an outage let healthy loans be liquidated.
+    function _requireManyObservations() internal view {
+        if (maxStaleness * 3 > twapWindow) revert OutOfBounds();
+    }
+
+    /// @notice Raising it stops loans and liquidations until the longer window is covered.
     function setTwapWindow(uint256 secondsWindow) external onlyOwner {
         if (secondsWindow < MIN_TWAP_WINDOW || secondsWindow > MAX_TWAP_WINDOW) revert OutOfBounds();
         twapWindow = secondsWindow;
+        _requireManyObservations();
         emit TwapWindowUpdated(secondsWindow);
     }
 
@@ -272,6 +286,7 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
     function setMaxStaleness(uint256 secondsStale) external onlyOwner {
         if (secondsStale < MIN_STALENESS || secondsStale > MAX_STALENESS) revert OutOfBounds();
         maxStaleness = secondsStale;
+        _requireManyObservations();
         emit MaxStalenessUpdated(secondsStale);
     }
 

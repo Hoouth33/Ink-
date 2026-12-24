@@ -20,12 +20,16 @@ export function loanFor(collateral: bigint, { pool, vault, oracle }: Market): { 
   return { max: maxBig(0n, limit - limit / 200n - pool.totalDebt / 100_000n), available }
 }
 
-/** How far the average WIRED price can fall, in bps, before the loan can be liquidated. */
+/**
+ * How far the price can fall, in bps, before the loan can be liquidated. Liquidations use the 30-minute average, but in
+ * a crash that average is only catching up, so this counts from the lower of the average and the price now.
+ */
 export function priceCushionBps(debt: bigint, collateral: bigint, vault: VaultState, oracle: OracleState): bigint {
   if (debt === 0n) return 10_000n
-  if (collateral === 0n || oracle.liquidationPrice === 0n) return 0n
+  const price = minBig(oracle.price, oracle.liquidationPrice)
+  if (collateral === 0n || price === 0n) return 0n
   const soldAt = (debt * 10_000n * WAD) / (vault.liquidationLtvBps * collateral)
-  return maxBig(0n, 10_000n - (soldAt * 10_000n) / oracle.liquidationPrice)
+  return maxBig(0n, 10_000n - (soldAt * 10_000n) / price)
 }
 
 export type Cushion = { level: 'ok' | 'warn' | 'err'; title: string }

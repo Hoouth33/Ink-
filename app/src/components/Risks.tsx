@@ -18,7 +18,7 @@ export function Risks() {
         <li>
           <strong>You can lose part or all of your deposit.</strong> Loans are backed by {names}. These tokens are volatile, and each trades in
           one small market. If its price falls too fast, selling the collateral may not cover the debt, and the
-          loss is shared by all lenders.
+          loss falls on the lenders who are still in the pool. Those who take their ETH out first avoid it.
         </li>
         <li>You may have to wait to withdraw. When most of the ETH is lent out, withdrawals depend on repayments.</li>
         <li>The interest rate changes all the time and can be zero when nobody borrows.</li>
@@ -30,6 +30,10 @@ export function Risks() {
           {vault ? fmtBps(vault.liquidationLtvBps, 0) : 'the liquidation limit'} of your collateral's value. The caller
           earns {vault ? fmtBps(vault.liquidationRewardBps, 0) : 'a share'} of the debt repaid. Anything left after the
           debt and reward goes back to you.
+        </li>
+        <li>
+          The interest rate is not fixed. It can reach 100% a year when most of the ETH is lent out, for example because
+          lenders took theirs out. At that rate a loan can be liquidated within months without any fall in price.
         </li>
         <li>Your debt grows with interest every second, so your position gets riskier even if the price does not move.</li>
         <li>
@@ -43,7 +47,7 @@ export function Risks() {
         <li>
           <strong>The team can change the contracts.</strong> The pool and the vault can be upgraded, and limits can be
           changed or borrowing paused, by a wallet that needs the approval of all three of its owners. There is no
-          waiting period.
+          waiting period. That includes the liquidation limit of loans that are already open.
         </li>
         <li>
           <strong>Prices can be pushed on purpose.</strong> The markets are small. Someone with a lot of the token can hold

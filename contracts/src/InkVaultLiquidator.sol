@@ -5,6 +5,7 @@ import {Ownable, Ownable2Step} from "@openzeppelin/contracts/access/Ownable2Step
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IInkVaultLiquidator} from "./interfaces/IInkVaultLiquidator.sol";
+import {IMarketPart} from "./interfaces/IMarketPart.sol";
 import {IChimeraToken404} from "./interfaces/external/IChimeraToken404.sol";
 import {IPoolManager, IUnlockCallback, SwapParams, V4Lib} from "./interfaces/external/IUniswapV4.sol";
 import {InkAddresses as A} from "./libraries/InkAddresses.sol";
@@ -19,7 +20,7 @@ import {WiredPool} from "./libraries/WiredPool.sol";
 /// - the executed price must stay inside the full-range ticks (enforced by the hook after the swap);
 /// - the hook takes its fee from the WETH output, so the swap delta is already net of it.
 /// The contract holds no funds between calls: WETH goes straight from the PoolManager to the recipient.
-contract InkVaultLiquidator is IInkVaultLiquidator, IUnlockCallback, Ownable2Step {
+contract InkVaultLiquidator is IInkVaultLiquidator, IMarketPart, IUnlockCallback, Ownable2Step {
     using SafeERC20 for IERC20;
 
     IPoolManager public constant POOL_MANAGER = IPoolManager(A.POOL_MANAGER);
@@ -95,6 +96,10 @@ contract InkVaultLiquidator is IInkVaultLiquidator, IUnlockCallback, Ownable2Ste
     /// @inheritdoc IInkVaultLiquidator
     function quoteSell(uint256 amountIn) external view override returns (uint256 wethOut) {
         return WiredPool.applyHookFee(WiredPool.quoteSellGross(amountIn), WiredPool.hookFeeBps());
+    }
+
+    function collateralToken() external pure returns (address) {
+        return A.WIRED;
     }
 
     // ---- Admin ----
