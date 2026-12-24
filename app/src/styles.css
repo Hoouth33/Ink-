@@ -256,6 +256,46 @@ main {
   border-top: 1px solid var(--line);
 }
 
+/* Token picker */
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+.picker legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.picker label {
+  display: grid;
+  min-width: 9.5rem;
+  padding: 9px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.picker span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.picker input {
+  position: absolute;
+  opacity: 0;
+}
+.picker label:has(:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.picker label:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
 /* Slider */
 .slide {
   margin-bottom: 26px;
@@ -703,32 +743,40 @@ input[type='range']:disabled {
   gap: 12px;
   margin-top: 28px;
 }
-.board > div {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-}
-.board > div:last-child {
+.markets {
+  grid-column: 1 / -1;
+  width: 100%;
+  border-collapse: collapse;
   border-bottom: 1px solid var(--line);
 }
-.board dt {
-  color: var(--muted);
-}
-.board dd {
-  font-size: 1.5rem;
-  font-weight: 550;
-  letter-spacing: -0.02em;
+.markets th,
+.markets td {
+  padding: 14px 16px 14px 0;
+  border-top: 1px solid var(--line);
+  text-align: right;
   white-space: nowrap;
 }
-.board small {
-  font-size: 0.9rem;
+.markets th:last-child,
+.markets td:last-child {
+  padding-right: 0;
+}
+.markets thead th {
+  padding: 8px 16px 8px 0;
+  border: 0;
+  font-size: 0.88rem;
   font-weight: 400;
-  letter-spacing: 0;
   color: var(--muted);
 }
+.markets thead th:last-child {
+  padding-right: 0;
+}
+.markets th:first-child {
+  text-align: left;
+}
+.markets tbody {
+  font-size: 1.15rem;
+}
+
 .block {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
@@ -892,6 +940,18 @@ input[type='range']:disabled {
   .panel {
     padding: 20px 16px;
   }
+  .picker label {
+    flex: 1;
+    min-width: 0;
+  }
+  .markets tbody {
+    font-size: 0.95rem;
+  }
+  .markets th,
+  .markets td,
+  .markets thead th {
+    padding-right: 10px;
+  }
   .flow {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -907,6 +967,12 @@ input[type='range']:disabled {
   }
   .back::after {
     content: '↑';
+  }
+}
+@media (max-width: 480px) {
+  /* The free amount is also on the Borrow page. */
+  .markets tr > :last-child {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

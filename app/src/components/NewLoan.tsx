@@ -20,7 +20,8 @@ type Props = { blocked?: string; onStart: () => void; onDone: (eth: bigint) => v
 
 /** One screen: how much WIRED to leave, how much ETH to get. Works as a simulator before a wallet is connected. */
 export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
-  const { snapshot, actions } = useProtocol()
+  const { snapshot, actions, market } = useProtocol()
+  const { symbol } = market
   const tx = useTx()
   const [wiredInput, setWiredInput] = useState<string>()
   const [ethInput, setEthInput] = useState<string>()
@@ -50,19 +51,19 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
 
   let wiredProblem: string | undefined
   if (wired === undefined) wiredProblem = 'Enter a valid number, for example 1.25.'
-  else if (wired > top) wiredProblem = user ? `You have ${fmt(owned)} WIRED.` : `This example goes up to ${fmt(top)} WIRED.`
-  else if (wired < inVault) wiredProblem = `You already left ${fmt(inVault)} WIRED here.`
+  else if (wired > top) wiredProblem = user ? `You have ${fmt(owned)} ${symbol}.` : `This example goes up to ${fmt(top)} ${symbol}.`
+  else if (wired < inVault) wiredProblem = `You already left ${fmt(inVault)} ${symbol} here.`
 
   let ethProblem: string | undefined
   if (eth === undefined) ethProblem = 'Enter a valid number, for example 0.25.'
-  else if (!wiredProblem && maxEth < MIN_LOAN) ethProblem = 'Leave a little more WIRED: the smallest loan is 0.01 ETH.'
+  else if (!wiredProblem && maxEth < MIN_LOAN) ethProblem = `Leave a little more ${symbol}: the smallest loan is 0.01 ETH.`
   else if (eth < MIN_LOAN) ethProblem = 'The smallest loan is 0.01 ETH.'
-  else if (eth > maxEth) ethProblem = `This WIRED allows up to ${fmtEth(maxEth)}.`
+  else if (eth > maxEth) ethProblem = `This ${symbol} allows up to ${fmtEth(maxEth)}.`
 
   const cannot =
     blocked ??
     (!available ? 'All the ETH is lent out right now. You can still see how a loan would look.' : undefined) ??
-    (user && !hasWired ? 'This wallet has no WIRED. The numbers below are an example.' : undefined)
+    (user && !hasWired ? `This wallet has no ${symbol}. The numbers below are an example.` : undefined)
 
   const adding = wired === undefined ? 0n : maxBig(0n, wired - inVault)
   const lost = user && adding <= user.wiredBalance ? nftsLost(user.wiredBalance, adding) : 0n
@@ -74,8 +75,8 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
     onStart()
     const steps: Step[] = []
     if (adding > 0n) {
-      if (user.wiredAllowance < adding) steps.push({ label: 'Allow InkVault to use this WIRED', send: () => actions.approveWired(adding) })
-      steps.push({ label: 'Leave the WIRED', send: () => actions.depositCollateral(adding) })
+      if (user.wiredAllowance < adding) steps.push({ label: `Allow InkVault to use this ${symbol}`, send: () => actions.approveWired(adding) })
+      steps.push({ label: `Leave the ${symbol}`, send: () => actions.depositCollateral(adding) })
     }
     steps.push({ label: `Get ${fmtEth(eth)}`, send: () => actions.borrow(eth, adding > 0n ? wired : 0n) })
     const labels = steps.map((s) => s.label)
@@ -90,9 +91,9 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
   return (
     <>
       <SliderField
-        id="wired"
+        id={`${market.id}-amount`}
         label="I leave"
-        unit="WIRED"
+        unit={`${symbol}`}
         value={wiredText}
         onChange={setWired}
         min={inVault}
@@ -102,7 +103,7 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
         problem={wiredProblem}
       />
       <SliderField
-        id="eth"
+        id={`${market.id}-eth`}
         label="I get now"
         unit="ETH"
         value={ethText}
@@ -138,14 +139,14 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
       )}
       <WalletButton
         disabled={busy || !!cannot || !!wiredProblem || !!ethProblem}
-        onClick={() => (adding > 0n && user && !hasAckedNftWarning(user.address) ? setShowNftWarning(true) : void start())}
+        onClick={() => (adding > 0n && user && !hasAckedNftWarning(market.id, user.address) ? setShowNftWarning(true) : void start())}
       >
         {eth !== undefined && !ethProblem ? `Get ${fmtEth(eth)}` : 'Get ETH'}
       </WalletButton>
       <TxStatus state={tx.state} onClose={tx.reset} />
       {user && inVault > 0n && !busy && (
         <button className="link" onClick={onWithdraw}>
-          Take back the {fmt(inVault)} WIRED you left
+          Take back the {fmt(inVault)} {symbol} you left
         </button>
       )}
 

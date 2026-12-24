@@ -24,6 +24,7 @@ Copy `.env.example` to `.env` (or `.env.local`). Values are baked in at build ti
 | `VITE_POOL` | for live mode | `InkVaultPool` proxy address |
 | `VITE_VAULT` | for live mode | `InkVaultCollateral` proxy address |
 | `VITE_ORACLE` | for live mode | `InkVaultOracle` address |
+| `VITE_QUOTRON_POOL`, `VITE_QUOTRON_VAULT`, `VITE_QUOTRON_ORACLE` | no | The QUOTRON market. Without them the site shows only WIRED |
 | `VITE_RPC_URL` | no | Ink RPC, default `https://rpc-gel.inkonchain.com` |
 | `VITE_WALLETCONNECT_PROJECT_ID` | for a public site | WalletConnect Cloud project id (free). Without it only browser-extension wallets are offered, so most phones cannot connect. |
 | `VITE_DEMO` | no | Set to `1` to build the demo without addresses |
@@ -31,7 +32,7 @@ Copy `.env.example` to `.env` (or `.env.local`). Values are baked in at build ti
 Everything here ends up in the public site. If `VITE_RPC_URL` holds an API key, restrict that key to your domain.
 
 All three contract addresses must be valid for live mode. `npm run build` fails without them, so the demo is never
-published by accident; `npm run dev` uses mock data and shows a banner. WIRED and WETH addresses are fixed in `src/config/addresses.ts`
+published by accident; `npm run dev` uses mock data and shows a banner. Token addresses are fixed in `src/config/markets.ts`
 (from `contracts/src/libraries/InkAddresses.sol`).
 
 ## Build for static hosting
@@ -66,7 +67,7 @@ maps error names to sentences by keyword.
 
 ## Layout
 
-- `src/config/` – addresses (env), Ink chain, wagmi / RainbowKit config
+- `src/config/` – markets and their addresses (env), Ink chain, wagmi / RainbowKit config
 - `src/data/` – `Protocol` interface (`types.ts`), on-chain implementation (`chain.ts`), mock (`mock.ts`)
 - `src/components/` – Home page, Borrow (`NewLoan`, `ManageLoan`), Lend and Risks screens, the amount slider, the price cushion, NFT warning, transaction status
 - `src/lib/` – formatting, risk math (LTV, liquidation price), error messages, transaction hook

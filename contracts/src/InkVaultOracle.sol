@@ -82,7 +82,7 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
         twapWindow = 30 minutes;
         maxDeviationBps = 1500;
         maxStaleness = 10 minutes;
-        minLiquidity = WiredPool.liquidity() / 2;
+        minLiquidity = _liquidity() / 2;
         if (minLiquidity == 0) revert OutOfBounds();
         _record();
     }
@@ -96,7 +96,7 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
     }
 
     function _record() private {
-        uint256 spot = WiredPool.grossSpot();
+        uint256 spot = _grossSpot();
         if (spot > type(uint216).max) spot = type(uint216).max; // unreachable for a sane pool; keeps the cast safe
         uint256 count = observationCount;
         uint256 idx;
@@ -117,8 +117,10 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
         _obs[idx] = Observation(uint40(block.timestamp), uint216(spot), cumulative);
         _newest = idx;
         if (count < CAPACITY) observationCount = count + 1;
+        // A price frozen by a pause says nothing: the history starts again when trading does.
+        if (!_tradable()) unbrokenSince = block.timestamp;
 
-        uint256 feeBps = WiredPool.hookFeeBps();
+        uint256 feeBps = _hookFeeBps();
         emit Observed(block.timestamp, WiredPool.applyHookFee(spot, feeBps));
 
         (uint256 spotG, uint256 twapG, bool safe) = _state();
@@ -135,7 +137,7 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
         uint256 spotG;
         uint256 twapG;
         (spotG, twapG, safe) = _state();
-        uint256 feeBps = WiredPool.hookFeeBps();
+        uint256 feeBps = _hookFeeBps();
         uint256 low = spotG < twapG ? spotG : twapG;
         wethPerUnit = WiredPool.applyHookFee(low, feeBps);
     }
@@ -144,20 +146,20 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
     function liquidationPrice() external view override returns (uint256 wethPerUnit, bool ready) {
         (uint256 twapG, bool covered) = _twapGross();
         ready = covered && _fresh();
-        uint256 feeBps = WiredPool.hookFeeBps();
+        uint256 feeBps = _hookFeeBps();
         if (feeBps > MAX_LIQUIDATION_FEE_BPS) feeBps = MAX_LIQUIDATION_FEE_BPS;
         wethPerUnit = WiredPool.applyHookFee(twapG, feeBps);
     }
 
     /// @inheritdoc IInkVaultOracle
     function spotPrice() external view override returns (uint256) {
-        return WiredPool.applyHookFee(WiredPool.grossSpot(), WiredPool.hookFeeBps());
+        return WiredPool.applyHookFee(_grossSpot(), _hookFeeBps());
     }
 
     /// @inheritdoc IInkVaultOracle
     function twapPrice() external view override returns (uint256) {
         (uint256 twapG,) = _twapGross();
-        return WiredPool.applyHookFee(twapG, WiredPool.hookFeeBps());
+        return WiredPool.applyHookFee(twapG, _hookFeeBps());
     }
 
     /// @inheritdoc IInkVaultOracle
@@ -167,7 +169,7 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
 
     /// @notice Hook fee applied to every price, in bps (300 today).
     function hookFeeBps() external view returns (uint256) {
-        return WiredPool.hookFeeBps();
+        return _hookFeeBps();
     }
 
     /// @notice Observation by age: 0 = newest, observationCount - 1 = oldest.
@@ -177,12 +179,31 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
         return (o.timestamp, o.spot, o.cumulative);
     }
 
+    // ---- Market, overridden for other tokens ----
+
+    function _grossSpot() internal view virtual returns (uint256) {
+        return WiredPool.grossSpot();
+    }
+
+    function _hookFeeBps() internal view virtual returns (uint256) {
+        return WiredPool.hookFeeBps();
+    }
+
+    function _liquidity() internal view virtual returns (uint256) {
+        return WiredPool.liquidity();
+    }
+
+    /// @dev False while the token cannot be moved or traded.
+    function _tradable() internal view virtual returns (bool) {
+        return true;
+    }
+
     /// @dev Gross spot, gross TWAP and the safe flag.
     function _state() private view returns (uint256 spotG, uint256 twapG, bool safe) {
-        spotG = WiredPool.grossSpot();
+        spotG = _grossSpot();
         bool covered;
         (twapG, covered) = _twapGross();
-        safe = covered && spotG > 0 && twapG > 0 && _fresh() && WiredPool.liquidity() >= minLiquidity;
+        safe = covered && spotG > 0 && twapG > 0 && _fresh() && _liquidity() >= minLiquidity && _tradable();
         if (safe) {
             uint256 diff = spotG > twapG ? spotG - twapG : twapG - spotG;
             // |spot - twap| / twap > maxDeviation  <=>  diff * BPS > maxDeviation * twap
@@ -199,7 +220,7 @@ contract InkVaultOracle is IInkVaultOracle, Ownable2Step {
     /// observations inside the window have a gap longer than maxStaleness.
     function _twapGross() private view returns (uint256 twapG, bool covered) {
         uint256 count = observationCount;
-        if (count == 0) return (WiredPool.grossSpot(), false);
+        if (count == 0) return (_grossSpot(), false);
         uint256 nowTs = block.timestamp;
         uint256 window = twapWindow;
         uint256 start = nowTs > window ? nowTs - window : 0;

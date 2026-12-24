@@ -8,7 +8,11 @@ const requireAddresses: Plugin = {
   apply: 'build',
   configResolved({ env, logger }) {
     if (env.VITE_DEMO === '1') return
-    const bad = ['VITE_POOL', 'VITE_VAULT', 'VITE_ORACLE'].filter((k) => !isAddress(env[k]?.trim() ?? '', { strict: false }))
+    const names = ['VITE_POOL', 'VITE_VAULT', 'VITE_ORACLE']
+    const quotron = ['VITE_QUOTRON_POOL', 'VITE_QUOTRON_VAULT', 'VITE_QUOTRON_ORACLE']
+    // QUOTRON is optional, but all or nothing.
+    if (quotron.some((k) => env[k]?.trim())) names.push(...quotron)
+    const bad = names.filter((k) => !isAddress(env[k]?.trim() ?? '', { strict: false }))
     if (bad.length > 0) throw new Error(`${bad.join(', ')} must be set to an address. For a demo build, set VITE_DEMO=1.`)
     if (!env.VITE_WALLETCONNECT_PROJECT_ID)
       logger.warn('VITE_WALLETCONNECT_PROJECT_ID is not set: most people on phones will not be able to connect.')

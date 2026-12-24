@@ -44,4 +44,4 @@ Risks to track:
 | `venueEnforcement` | true (likely blocks transfers to unapproved contracts) |
 | `paused` / `pauseRenounced` | false / false (owner can still pause transfers) |
 
-Blocker: confirm on a fork whether a WIRED-style transfer into an InkVault contract reverts, then ask the QUOTRONS team to allow our contracts.
+Checked on a fork on 2026-12-23: contracts can hold and return QUOTRON without permission. The venue list is a fixed blocklist, and only the canonical pool (`0x2edb…4a5a`) can settle trades. See "QUOTRON" in DESIGN.md for the trust that remains.

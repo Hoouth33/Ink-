@@ -1,6 +1,6 @@
 # InkVault MVP design
 
-InkVault lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRONS comes later (its contract restricts transfer venues; we need the team to allow our contracts).
+InkVault lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRON has a second, separate pool: see below.
 
 ## Collateral: the WIRED ERC20, not the NFT
 
@@ -98,6 +98,27 @@ The same cap limits the opposite attack, holding a pump for 45 minutes and borro
 - Selling 1 WIRED returns 2.2710 ETH (−6.3%: 3% hook fee + ~3.4% impact).
 - Selling the next 5 returns 1.878 ETH each on average. All 6 together lose ~20% versus spot.
 - With 5 ETH of debt at 35% LTV, about 6 WIRED back the whole book. After a 30% drop to the 50% liquidation point, a full sale still covers the debt.
+
+## QUOTRON: a second, separate pool
+
+QUOTRON has its own pool, vault, oracle and liquidator (`DeployQuotron.s.sol`), so a loss there never reaches the WIRED lenders. The vault and the oracle inherit the WIRED contracts and only replace how NFTs are skipped (`setSelfExempt`) and which market is read. The liquidator is new, because this market pays native ETH.
+
+| | WIRED | QUOTRON |
+| --- | --- | --- |
+| Market | Uniswap v4, WETH | Calamari (a Uniswap v4 fork), native ETH |
+| Hook fee | 3%, the creator can change it | 3%, fixed for good; plus a 0.1% protocol fee |
+| Token contract | Upgradeable by its team | Fixed, but its owner can pause transfers |
+| Market liquidity | Cannot be withdrawn | **All of it belongs to the team, which can withdraw it at any time** |
+
+The last two are trust in one key (`0x7171…7866`), accepted by the partners on the team's word. Nothing in our contracts can prevent them. If the token is paused, new loans stop, repaying works, and collateral is stuck until it is unpaused. If the liquidity is withdrawn, new loans stop and open loans can no longer be liquidated, so lenders depend on borrowers repaying (`QuotronMarket.t.sol`, `test_pause` and `test_teamCanRemoveTheMarket`). `renouncePause()` and a timelock or lock on `QuotronLiquidityManager` would remove these risks.
+
+Launch limits are the same as WIRED: 0.7 ETH of debt and 2 ETH of deposits. With nobody buying the dip, holding the price down against 0.7 ETH of loans loses about 0.2 ETH when they are opened at the maximum and 0.09 ETH at 45% LTV; against 1 ETH it makes 0.06 ETH and against 2 ETH 1.6 ETH (`QuotronAttacks.t.sol`). Loans already within a few percent of liquidation can be tipped over for a small gain, about 0.02 ETH at 49.5% LTV.
+
+Lending stops when a tenth of the team's full-range liquidity leaves, because the attack on the cap pays once about 30% is gone. Only that position counts: the same money in a narrow range looks like more liquidity but leaves nothing to sell into below it. Loans that are already open stay exposed. Prices recorded during a pause do not count, so lending and liquidations wait 30 minutes after it ends.
+
+Before signing any upgrade, read `WIRED()` on the new vault implementation: both vaults have the same layout, and the wrong one would point at the other token.
+
+One keeper process serves both pools from one wallet.
 
 ## Hook constraints the liquidator must respect
 

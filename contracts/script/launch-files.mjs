@@ -3,13 +3,13 @@
 //   launch/keeper.env       keeper settings, without the private key
 //   launch/app.env          app build settings
 // Usage: node script/launch-files.mjs [broadcast file]
+// For QUOTRON, give the DeployQuotron.s.sol file. Its files go to launch-quotron/.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const source = process.argv[2] ?? `${root}broadcast/DeployAll.s.sol/57073/run-latest.json`;
-const out = process.env.OUT_DIR ?? `${root}launch`;
 const DEPOSIT_CAP = "2000000000000000000"; // 2 ETH
 const DEBT_CAP = "700000000000000000"; // 0.7 ETH in total, see "Holding the price down" in docs/DESIGN.md
 
@@ -34,10 +34,13 @@ const proxyOf = (name) => {
     `${name} proxy`,
   );
 };
+const quotron = created.some((t) => t.contractName === "QuotronOracle");
+const prefix = quotron ? "Quotron" : "InkVault";
+const out = process.env.OUT_DIR ?? `${root}${quotron ? "launch-quotron" : "launch"}`;
 const pool = proxyOf("InkVaultPool");
-const vault = proxyOf("InkVaultCollateral");
-const oracle = named("InkVaultOracle");
-const liquidator = named("InkVaultLiquidator");
+const vault = proxyOf(`${prefix}Collateral`);
+const oracle = named(`${prefix}Oracle`);
+const liquidator = named(`${prefix}Liquidator`);
 const startBlock = Number(receipts.get(vault.hash).blockNumber);
 
 const call = (to, name, type, value) => ({
@@ -51,7 +54,7 @@ const batch = {
   version: "1.0",
   chainId: "57073",
   createdAt: Date.now(),
-  meta: { name: "Open InkVault", description: "Accept ownership of the four contracts, then open deposits and borrowing." },
+  meta: { name: `Open InkVault${quotron ? " for QUOTRON" : ""}`, description: "Accept ownership of the four contracts, then open deposits and borrowing." },
   transactions: [
     ...[pool, vault, oracle, liquidator].map((c) => call(c.contractAddress, "acceptOwnership")),
     call(vault.contractAddress, "setGlobalDebtCap", "uint256", DEBT_CAP),
@@ -63,13 +66,20 @@ const batch = {
 
 mkdirSync(out, { recursive: true });
 writeFileSync(`${out}/safe-open.json`, JSON.stringify(batch, null, 2) + "\n");
+// The keeper serves every market in one process, so the second market is added to the settings of the first.
+const first = process.env.FIRST_KEEPER_ENV ?? `${root}launch/keeper.env`;
+const before = quotron && existsSync(first) ? Object.fromEntries(readFileSync(first, "utf8").trim().split("\n").map((l) => l.split("="))) : {};
+if (quotron && !before.VAULT_ADDRESS) console.warn(`No WIRED settings in ${first}: keeper.env will only have QUOTRON`);
+const keeperEnv = { ORACLE_ADDRESS: oracle.contractAddress, VAULT_ADDRESS: vault.contractAddress, START_BLOCK: startBlock };
 writeFileSync(
   `${out}/keeper.env`,
-  `ORACLE_ADDRESS=${oracle.contractAddress}\nVAULT_ADDRESS=${vault.contractAddress}\nSTART_BLOCK=${startBlock}\n`,
+  Object.entries(keeperEnv).map(([k, v]) => `${k}=${before[k] ? `${before[k]},` : ""}${v}\n`).join(""),
 );
 writeFileSync(
   `${out}/app.env`,
-  `VITE_POOL=${pool.contractAddress}\nVITE_VAULT=${vault.contractAddress}\nVITE_ORACLE=${oracle.contractAddress}\n`,
+  [["POOL", pool], ["VAULT", vault], ["ORACLE", oracle]]
+    .map(([name, c]) => `VITE_${quotron ? "QUOTRON_" : ""}${name}=${c.contractAddress}\n`)
+    .join(""),
 );
 console.log(`pool       ${pool.contractAddress}\nvault      ${vault.contractAddress}\noracle     ${oracle.contractAddress}`);
 console.log(`liquidator ${liquidator.contractAddress}\nblock      ${startBlock}\nFiles written to ${out}`);

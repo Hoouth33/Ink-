@@ -6,9 +6,10 @@ import { Home } from './components/Home'
 import { Lend } from './components/Lend'
 import { Risks } from './components/Risks'
 import { Alert } from './components/Stat'
-import { CONFIG_PROBLEM, CONTRACTS, WIRED } from './config/addresses'
+import { TokenPicker } from './components/TokenPicker'
+import { CONFIG_PROBLEM, MARKETS, USE_MOCK, type MarketId } from './config/markets'
 import { addressUrl } from './config/chain'
-import { useProtocol } from './data/ProtocolProvider'
+import { MarketScope, useMarkets } from './data/ProtocolProvider'
 
 type Page = 'home' | 'borrow' | 'lend' | 'risks'
 const PAGES: { id: Page; label: string }[] = [
@@ -18,22 +19,30 @@ const PAGES: { id: Page; label: string }[] = [
   { id: 'risks', label: 'Risks' },
 ]
 
-function pageFromHash(): Page {
-  return PAGES.find((p) => window.location.hash === `#${p.id}`)?.id ?? 'home'
+/** #borrow, #lend/quotron, … */
+function fromHash(): { page: Page; market?: MarketId } {
+  const [page, market] = window.location.hash.slice(1).split('/')
+  return { page: PAGES.find((p) => p.id === page)?.id ?? 'home', market: MARKETS.find((m) => m.id === market)?.id }
 }
 
 export default function App() {
-  const { mode, snapshot, loading, error, stale } = useProtocol()
-  const [page, setPage] = useState<Page>(pageFromHash)
+  const markets = useMarkets()
+  const [page, setPage] = useState<Page>(() => fromHash().page)
+  const [marketId, setMarketId] = useState<MarketId>(() => fromHash().market ?? MARKETS[0].id)
 
   useEffect(() => {
     const onHash = () => {
-      setPage(pageFromHash())
+      const next = fromHash()
+      setPage(next.page)
+      if (next.market) setMarketId(next.market)
       window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  const forms = page === 'borrow' || page === 'lend'
+  const { snapshot, loading, error, stale } = markets.find((m) => m.market.id === marketId)!
 
   return (
     <div className="app">
@@ -58,50 +67,56 @@ export default function App() {
 
       <main>
         {CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{CONFIG_PROBLEM}</Alert>}
-        {mode === 'mock' && (
+        {USE_MOCK && (
           <p className="strip">
             <strong>Demo.</strong> InkVault is not live yet. The numbers are made up and no real money moves.
           </p>
         )}
-        {mode !== 'mock' && page !== 'home' && page !== 'risks' && (
+        {!USE_MOCK && forms && (
           <p className="strip">
             <strong>New and not audited.</strong> Only use what you can afford to lose.
           </p>
         )}
-        {error && <Alert kind="err" title="Something is wrong">{error}</Alert>}
-        {stale && (
+        {forms && error && <Alert kind="err" title="Something is wrong">{error}</Alert>}
+        {(forms ? stale : markets.some((m) => m.stale)) && (
           <Alert kind="warn" title="Connection problem">
             The numbers below may be out of date. Retrying every few seconds.
           </Alert>
         )}
         {page === 'home' && <Home />}
-        {loading && !snapshot && page !== 'home' && page !== 'risks' && <div className="loading">Loading…</div>}
-        {/* Both forms stay mounted, so changing page never loses a pending transaction. */}
-        {snapshot && (
-          <>
-            <div hidden={page !== 'borrow'}>
+        {loading && !snapshot && forms && <div className="loading">Loading…</div>}
+        {forms && <TokenPicker value={marketId} onChange={setMarketId} lending={page === 'lend'} />}
+        {/* Every form stays mounted, so changing page or token never loses a pending transaction. */}
+        {MARKETS.map((m) => (
+          <MarketScope key={m.id} id={m.id}>
+            <div hidden={page !== 'borrow' || marketId !== m.id}>
               <Borrow />
             </div>
-            <div hidden={page !== 'lend'}>
+            <div hidden={page !== 'lend' || marketId !== m.id}>
               <Lend />
             </div>
-          </>
-        )}
+            {USE_MOCK && forms && marketId === m.id && <DemoControls />}
+          </MarketScope>
+        ))}
         {page === 'risks' && <Risks />}
-        {mode === 'mock' && page !== 'home' && page !== 'risks' && <DemoControls />}
       </main>
 
       <footer className="footer">
         <span>Runs on the Ink network. New and not audited: use at your own risk.</span>
         <span className="footer-links">
-          <a href={addressUrl(WIRED)} target="_blank" rel="noreferrer">WIRED</a>
-          {CONTRACTS && (
-            <>
-              <a href={addressUrl(CONTRACTS.pool)} target="_blank" rel="noreferrer">Pool</a>
-              <a href={addressUrl(CONTRACTS.vault)} target="_blank" rel="noreferrer">Vault</a>
-              <a href={addressUrl(CONTRACTS.oracle)} target="_blank" rel="noreferrer">Oracle</a>
-            </>
-          )}
+          {MARKETS.map((m) => (
+            <span key={m.id}>
+              <a href={addressUrl(m.token)} target="_blank" rel="noreferrer">{m.symbol}</a>
+              {m.contracts && (
+                <>
+                  {': '}
+                  <a href={addressUrl(m.contracts.pool)} target="_blank" rel="noreferrer">pool</a>,{' '}
+                  <a href={addressUrl(m.contracts.vault)} target="_blank" rel="noreferrer">vault</a>,{' '}
+                  <a href={addressUrl(m.contracts.oracle)} target="_blank" rel="noreferrer">prices</a>
+                </>
+              )}
+            </span>
+          ))}
         </span>
       </footer>
     </div>

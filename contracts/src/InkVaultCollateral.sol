@@ -119,7 +119,7 @@ contract InkVaultCollateral is
         __UUPSUpgradeable_init();
 
         // Must happen before any WIRED arrives, or deposits would mint NFTs to the vault.
-        WIRED.setSkipNFT(true);
+        _optOutOfNfts();
 
         pool = IInkVaultPool(pool_);
         emit PoolSet(pool_);
@@ -424,6 +424,11 @@ contract InkVaultCollateral is
     }
 
     function _authorizeUpgrade(address) internal override onlyOwner {}
+
+    /// @dev Each 404 token has its own way to hold tokens without NFTs.
+    function _optOutOfNfts() internal virtual {
+        WIRED.setSkipNFT(true);
+    }
 
     // =====================================================================
     // Internal

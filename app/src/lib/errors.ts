@@ -2,29 +2,33 @@ import {
   BaseError,
   ContractFunctionRevertedError,
   InsufficientFundsError,
+  toFunctionSelector,
   UserRejectedRequestError,
   WaitForTransactionReceiptTimeoutError,
 } from 'viem'
 
 /** Hints for revert reasons / custom error names the vault and pool are likely to use. Matched case-insensitively. */
+/** ContractPaused(), from the QUOTRON token. It is not in our ABIs. */
+const TOKEN_PAUSED = toFunctionSelector('ContractPaused()')
+
 const HINTS: [RegExp, string][] = [
   [/whitelist/i, 'This wallet is not on the borrower whitelist yet.'],
-  [/oracle|unsafe|stale|circuit/i, 'The WIRED price is moving too much right now, so new loans are paused. Try again later.'],
-  [/collateralpaused/i, 'Adding WIRED is not open right now.'],
+  [/oracle|unsafe|stale|circuit/i, 'The price is moving too much right now, so new loans are paused. Try again later.'],
+  [/collateralpaused/i, 'Adding collateral is not open right now.'],
   [/paused/i, 'New loans are paused right now.'],
   [/depositcap/i, 'The pool is almost full. Try a smaller amount.'],
   [/globalcap|global.?debt|globaldebtcap/i, 'InkVault has reached its lending limit. Try a smaller amount.'],
   [/walletcap|wallet.?debt|walletdebtcap/i, 'This is above the limit for one wallet.'],
   [/cap/i, 'This is above the lending limit.'],
   [/debttoosmall/i, 'The smallest loan is 0.01 ETH.'],
-  [/sync_limit/i, 'Too many NFTs would move at once. Try 60 WIRED or less at a time.'],
-  [/ltv|undercollateral|health/i, 'That would make your loan too big for the WIRED you left. Try a smaller amount.'],
-  [/insufficientcollateral|nocollateral/i, 'You do not have that much WIRED here.'],
+  [/sync_limit/i, 'Too many NFTs would move at once. Try 60 tokens or less at a time.'],
+  [/ltv|undercollateral|health/i, 'That would make your loan too big for what you left. Try a smaller amount.'],
+  [/insufficientcollateral|nocollateral/i, 'You do not have that much here.'],
   [/insufficientshares/i, 'That is more than you have here.'],
   [/nodebt/i, 'You have no loan to repay.'],
   [/ethtransferfailed/i, 'Your wallet contract refused the ETH transfer.'],
   [/cash|liquidity|insufficient.?assets/i, 'The pool does not have that much free ETH right now.'],
-  [/allowance/i, 'Allow InkVault to use your WIRED first.'],
+  [/allowance/i, 'Allow InkVault to use your tokens first.'],
   [/balance/i, 'Insufficient balance.'],
   [/zero|amount/i, 'Enter a valid amount.'],
 ]
@@ -48,6 +52,7 @@ export function readableError(err: unknown): string {
       if (h) return h
       if (revert.reason) return `Transaction would fail: ${revert.reason}`
       if (name) return `Transaction would fail: ${name}`
+      if (revert.signature === TOKEN_PAUSED) return 'The token is paused by its team, so it cannot be moved right now.'
       if (revert.signature) return `Transaction would fail (error ${revert.signature}).`
       return 'Transaction would fail.'
     }

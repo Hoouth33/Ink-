@@ -6,7 +6,7 @@ import { oracleAbi } from '../abi/oracle'
 import { poolAbi } from '../abi/pool'
 import { vaultAbi } from '../abi/vault'
 import { chimeraTokenAbi } from '../abi/chimeraToken'
-import { CONTRACTS } from '../config/addresses'
+import type { Market } from '../config/markets'
 import { ink } from '../config/chain'
 import { wagmiConfig } from '../config/wagmi'
 import type { AccountStatus, Protocol, ProtocolActions, Snapshot, UserState } from './types'
@@ -23,6 +23,11 @@ const allowanceAbi = [
     ],
     outputs: [{ name: '', type: 'uint256' }],
   },
+] as const
+
+/** Only on QUOTRON. */
+const transfersOpenAbi = [
+  { type: 'function', name: 'transfersOpen', stateMutability: 'view', inputs: [], outputs: [{ name: '', type: 'bool' }] },
 ] as const
 
 const REFETCH_MS = 15_000
@@ -42,8 +47,8 @@ function useLastGood<T>(value: T | undefined, key: string): T | undefined {
 }
 
 /** On-chain data layer. Only mounted when all contract addresses are configured. */
-export function useChainProtocol(): Protocol {
-  const c = CONTRACTS!
+export function useChainProtocol(market: Market): Protocol {
+  const c = { ...market.contracts!, token: market.token }
   const { address, chainId, isConnected } = useAccount()
   const wrongChain = isConnected && chainId !== ink.id
   const pool = { address: c.pool, abi: poolAbi, chainId: ink.id } as const
@@ -81,6 +86,8 @@ export function useChainProtocol(): Protocol {
       { ...pool, functionName: 'maxRateApr' },
       { ...pool, functionName: 'kinkUtilization' },
       { ...pool, functionName: 'reserveFactorBps' },
+      { ...vault, functionName: 'WIRED' },
+      { address: c.token, abi: transfersOpenAbi, chainId: ink.id, functionName: 'transfersOpen' },
     ],
     query: { refetchInterval: REFETCH_MS },
   })
@@ -90,8 +97,8 @@ export function useChainProtocol(): Protocol {
     allowFailure: true,
     contracts: [
       { ...pool, functionName: 'sharesOf', args: [who] },
-      { address: c.wired, abi: chimeraTokenAbi, chainId: ink.id, functionName: 'balanceOf', args: [who] },
-      { address: c.wired, abi: allowanceAbi, chainId: ink.id, functionName: 'allowance', args: [who, c.vault] },
+      { address: c.token, abi: chimeraTokenAbi, chainId: ink.id, functionName: 'balanceOf', args: [who] },
+      { address: c.token, abi: allowanceAbi, chainId: ink.id, functionName: 'allowance', args: [who, c.vault] },
       { ...vault, functionName: 'collateralOf', args: [who] },
       { ...vault, functionName: 'collateralValue', args: [who] },
       { ...pool, functionName: 'debtOf', args: [who] },
@@ -116,8 +123,8 @@ export function useChainProtocol(): Protocol {
 
   const freshGlobal = useMemo(() => {
     const g = global.data as Result[] | undefined
-    // spotPrice/twapPrice (14, 15) are informative only; everything else is required.
-    if (!g || !allOk(g.filter((_, i) => i !== 14 && i !== 15))) return undefined
+    // spotPrice/twapPrice (14, 15) are informative only, and only QUOTRON has transfersOpen (29).
+    if (!g || !allOk(g.filter((_, i) => i !== 14 && i !== 15 && i !== 29))) return undefined
     const v = <T,>(i: number) => (g[i].status === 'success' ? (g[i].result as T) : undefined)
     const big = (i: number) => v<bigint>(i)!
     const [price, safe] = v<readonly [bigint, boolean]>(13)!
@@ -150,14 +157,16 @@ export function useChainProtocol(): Protocol {
         lastObservation: big(16),
         maxStaleness: big(17),
         liquidationPrice: v<readonly [bigint, boolean]>(19)![0],
+        tokenPaused: v<boolean>(29) === false,
       },
     }
     return {
       state,
       oracleMatches: isAddressEqual(v<Address>(20)!, c.oracle),
-      poolMatches: isAddressEqual(v<Address>(21)!, c.pool),
+      // A vault for another token would take the wrong approvals, so it counts as another pool.
+      poolMatches: isAddressEqual(v<Address>(21)!, c.pool) && isAddressEqual(v<Address>(28)!, c.token),
     }
-  }, [global.data, c.oracle, c.pool])
+  }, [global.data, c.oracle, c.pool, c.token])
 
   const freshUser = useMemo((): UserState | undefined => {
     const u = user.data as Result[] | undefined
@@ -223,7 +232,7 @@ export function useChainProtocol(): Protocol {
         throw new Error('This site is out of date with the contracts, so nothing was sent.')
       const full = { ...call, account: address, chainId: ink.id }
       await simulateContract(wagmiConfig, full)
-      // WIRED transfers mint NFTs whose gas cost changes from block to block; unused gas is not charged.
+      // Token transfers mint NFTs whose gas cost changes from block to block; unused gas is not charged.
       const gas = await getPublicClient(wagmiConfig, { chainId: ink.id }).estimateContractGas(full)
       return writeContractAsync({ ...full, gas: (gas * 3n) / 2n })
     }
@@ -240,13 +249,13 @@ export function useChainProtocol(): Protocol {
         return send({ ...poolCall, functionName: 'withdraw', args: [shares, address] })
       },
       approveWired: (amount) =>
-        send({ address: c.wired, abi: chimeraTokenAbi as Abi, functionName: 'approve', args: [c.vault, amount] }),
+        send({ address: c.token, abi: chimeraTokenAbi as Abi, functionName: 'approve', args: [c.vault, amount] }),
       depositCollateral: async (amount) => {
         if (!address) throw new Error('Connect a wallet first.')
         // The RPC node that answers next may not have seen the approval yet.
         for (let i = 0; i < 5; i++) {
           const allowed = await readContract(wagmiConfig, {
-            address: c.wired,
+            address: c.token,
             abi: allowanceAbi,
             chainId: ink.id,
             functionName: 'allowance',
@@ -270,7 +279,7 @@ export function useChainProtocol(): Protocol {
       poke: () => send({ address: c.oracle, abi: oracleAbi as Abi, functionName: 'poke' }),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [writeContractAsync, address, poolMatches, oracleMatches, c.pool, c.vault, c.oracle, c.wired])
+  }, [writeContractAsync, address, poolMatches, oracleMatches, c.pool, c.vault, c.oracle, c.token])
 
   const wait = useCallback(async (hash: Hash) => {
     let replaced = false
@@ -285,6 +294,7 @@ export function useChainProtocol(): Protocol {
   }, [])
 
   return {
+    market,
     mode: 'chain',
     snapshot,
     loading: global.isLoading,

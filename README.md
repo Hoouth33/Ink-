@@ -15,6 +15,8 @@ Fork tests use `INK_RPC_URL` (defaults to the public Ink RPC) and pin block 6422
 
 ## Deploy to Ink mainnet
 
+The steps are for WIRED. QUOTRON is a second deployment with `script/DeployQuotron.s.sol`, then `node script/launch-files.mjs broadcast/DeployQuotron.s.sol/57073/run-latest.json`. Add its keeper settings to the first ones, separated by commas.
+
 1. Create the partners' Safe on Ink and fund a deploy wallet with a little ETH for gas.
 2. Simulate first (no `--broadcast`), then broadcast with a hardware wallet or keystore:
 

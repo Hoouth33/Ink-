@@ -8,7 +8,8 @@ import { Alert, Details, Row } from './Stat'
 import { TxStatus } from './TxStatus'
 
 export function Borrow() {
-  const { snapshot, actions } = useProtocol()
+  const { snapshot, actions, market } = useProtocol()
+  const { symbol } = market
   const pokeTx = useTx()
   const [done, setDone] = useState<{ title: string; text: string }>()
   const [managing, setManaging] = useState(false)
@@ -37,11 +38,11 @@ export function Borrow() {
   return (
     <>
       <header className="page-head">
-        <h1>{hasLoan ? 'Your loan' : showLoan ? 'Your WIRED' : 'Borrow ETH'}</h1>
+        <h1>{hasLoan ? 'Your loan' : showLoan ? `Your ${symbol}` : 'Borrow ETH'}</h1>
         <p>
           {showLoan
-            ? 'Repay, add WIRED or take it back. There is no deadline.'
-            : 'Choose how much WIRED to leave and how much ETH you want. Repay to get your WIRED back.'}
+            ? `Repay, add ${symbol} or take it back. There is no deadline.`
+            : `Choose how much ${symbol} to leave and how much ETH you want. Repay to get your ${symbol} back.`}
         </p>
       </header>
 
@@ -51,22 +52,28 @@ export function Borrow() {
         </Alert>
       )}
       {user?.isLiquidatable && (
-        <Alert kind="err" title="Act now: your WIRED can be sold">
-          Your loan is too big for what your WIRED is worth. Repay ETH or add WIRED now. Otherwise anyone can sell{' '}
-          <strong>all</strong> of your WIRED to pay the loan, and keep a reward worth {fmtBps(vault.liquidationRewardBps, 0)} of
+        <Alert kind="err" title={`Act now: your ${symbol} can be sold`}>
+          Your loan is too big for what your {symbol} is worth. Repay ETH or add {symbol} now. Otherwise anyone can sell{' '}
+          <strong>all</strong> of your {symbol} to pay the loan, and keep a reward worth {fmtBps(vault.liquidationRewardBps, 0)} of
           it.
         </Alert>
       )}
-      {!oracle.safe && !priceStale && (
-        <Alert kind="warn" title="New loans are paused for now">
-          The WIRED price is moving too fast, or there is not enough price history yet. If you have a loan, you can repay
-          or add WIRED, but not take WIRED out. Your WIRED can still be sold if your loan gets too big.
+      {oracle.tokenPaused && (
+        <Alert kind="err" title={`${symbol} is paused by its team`}>
+          Nobody can move {symbol} right now, so it cannot be added, taken back or sold. You can still repay your loan. Your{' '}
+          {symbol} stays in the contract and can be taken back when the pause ends.
         </Alert>
       )}
-      {priceStale && (
-        <Alert kind="warn" title="The WIRED price is out of date, so new loans are paused">
+      {!oracle.safe && !priceStale && !oracle.tokenPaused && (
+        <Alert kind="warn" title="New loans are paused for now">
+          The {symbol} price is moving too fast, or there is not enough price history yet. If you have a loan, you can repay
+          or add {symbol}, but not take {symbol} out. Your {symbol} can still be sold if your loan gets too big.
+        </Alert>
+      )}
+      {priceStale && !oracle.tokenPaused && (
+        <Alert kind="warn" title={`The ${symbol} price is out of date, so new loans are paused`}>
           Last update: {fmtAge(oracle.lastObservation)}. Loans come back after 30 minutes of new prices. You can still repay or
-          add WIRED. Anyone can send a price update for the network fee.
+          add {symbol}. Anyone can send a price update for the network fee.
           {user && (
             <button className="btn btn-quiet" disabled={pokeTx.busy} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
               Update the price
@@ -84,7 +91,7 @@ export function Borrow() {
               onNewLoan={() => setManaging(false)}
               onEmptied={() => {
                 setManaging(false)
-                setDone({ title: 'Your WIRED is back in your wallet', text: 'You owe nothing here.' })
+                setDone({ title: `Your ${symbol} is back in your wallet`, text: 'You owe nothing here.' })
               }}
             />
           ) : (
@@ -94,7 +101,7 @@ export function Borrow() {
               onDone={(eth) =>
                 setDone({
                   title: `${fmtEth(eth)} is in your wallet`,
-                  text: 'Come back here to repay. Check your loan when WIRED falls, because we cannot send you a warning.',
+                  text: `Come back here to repay. Check your loan when ${symbol} falls, because we cannot send you a warning.`,
                 })
               }
               onWithdraw={() => setManaging(true)}
@@ -105,17 +112,18 @@ export function Borrow() {
         <aside className="facts">
           <h2>How it works</h2>
           <ul>
-            <li>Your WIRED stays in the contract until you repay.</li>
+            <li>Your {symbol} stays in the contract until you repay.</li>
             <li>
-              If the loan reaches {fmtBps(vault.liquidationLtvBps, 0)} of your WIRED's value, <strong>all of it</strong> can be
+              If the loan reaches {fmtBps(vault.liquidationLtvBps, 0)} of your {symbol}'s value, <strong>all of it</strong> can be
               sold. What is left after the loan and a fee comes back to you in ETH.
             </li>
-            <li>Your WIRED NFTs may come back with different art.</li>
+            <li>Your {market.nft.many} may come back with different art.</li>
+            <li>{market.risks.borrow}</li>
           </ul>
           <a href="#risks">Read all the risks</a>
           <Details title="Prices and limits">
             <Row label="Yearly rate" value={rate} />
-            <Row label="1 WIRED counts as" value={fmtEth(oracle.price)} />
+            <Row label={`1 ${symbol} counts as`} value={fmtEth(oracle.price)} />
             <Row label="Price now" value={fmtEth(oracle.spot)} />
             <Row label="30-minute average" value={fmtEth(oracle.twap)} />
             <Row label="Last price update" value={fmtAge(oracle.lastObservation)} />

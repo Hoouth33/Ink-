@@ -18,7 +18,6 @@ export function fmt(value: bigint | undefined, digits = 4): string {
 }
 
 export const fmtEth = (v: bigint | undefined, digits = 4) => `${fmt(v, digits)} ETH`
-export const fmtWired = (v: bigint | undefined, digits = 4) => `${fmt(v, digits)} WIRED`
 
 /** 1e18 = 100% */
 export function fmtWadPct(v: bigint | undefined, digits = 2): string {

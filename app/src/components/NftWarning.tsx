@@ -1,18 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
+import type { MarketId } from '../config/markets'
+import { useProtocol } from '../data/ProtocolProvider'
 
 const KEY = 'inkvault:nft-warning-ack'
 
-export function hasAckedNftWarning(address: string): boolean {
+export function hasAckedNftWarning(market: MarketId, address: string): boolean {
   try {
-    return localStorage.getItem(`${KEY}:${address.toLowerCase()}`) === '1'
+    return localStorage.getItem(`${KEY}:${market}:${address.toLowerCase()}`) === '1'
   } catch {
     return false
   }
 }
 
-function ack(address: string) {
+function ack(market: MarketId, address: string) {
   try {
-    localStorage.setItem(`${KEY}:${address.toLowerCase()}`, '1')
+    localStorage.setItem(`${KEY}:${market}:${address.toLowerCase()}`, '1')
   } catch {
     /* storage unavailable: the warning just shows again next time */
   }
@@ -28,6 +30,8 @@ export function NftWarningModal({
   onAccept: () => void
   onCancel: () => void
 }) {
+  const { market } = useProtocol()
+  const { symbol, nft } = market
   const [checked, setChecked] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   // A native modal dialog keeps the focus inside and closes with Escape.
@@ -36,19 +40,18 @@ export function NftWarningModal({
     <dialog ref={dialog} className="modal" aria-labelledby="nft-title" onCancel={onCancel}>
         <h2 id="nft-title">Your NFTs will change</h2>
         <p>
-          Each whole WIRED in your wallet comes with an NFT. When you leave WIRED here, the tokens move out of your wallet,
+          Each whole {symbol} in your wallet comes with an NFT, one of the {nft.many}. When you leave {symbol} here, the tokens move out of your wallet,
           and that changes your NFTs:
         </p>
         <ul>
           <li>
-            <strong>The NFTs you have not activated disappear</strong> when their tokens leave your wallet.
+            <strong>The ones that are {nft.plain} disappear</strong> when their tokens leave your wallet.
           </li>
           <li>
-            When your WIRED comes back, you get <strong>new NFTs, maybe with different art</strong>, one for each whole
-            WIRED.
+            When your {symbol} comes back, you get <strong>new NFTs, maybe with different art</strong>, one for each whole {symbol}.
           </li>
           <li>
-            <strong>Activated NFTs (the ones that earn) cannot be used here.</strong>
+            <strong>{nft.active} cannot be used here.</strong>
           </li>
         </ul>
         <label className="check">
@@ -63,7 +66,7 @@ export function NftWarningModal({
             className="btn"
             disabled={!checked}
             onClick={() => {
-              ack(address)
+              ack(market.id, address)
               onAccept()
             }}
           >

@@ -4,6 +4,9 @@ interface ImportMetaEnv {
   readonly VITE_POOL?: string
   readonly VITE_VAULT?: string
   readonly VITE_ORACLE?: string
+  readonly VITE_QUOTRON_POOL?: string
+  readonly VITE_QUOTRON_VAULT?: string
+  readonly VITE_QUOTRON_ORACLE?: string
   readonly VITE_RPC_URL?: string
   readonly VITE_WALLETCONNECT_PROJECT_ID?: string
 }

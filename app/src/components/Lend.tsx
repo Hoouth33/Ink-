@@ -12,7 +12,8 @@ import { WalletButton } from './WalletButton'
 type Tab = 'deposit' | 'withdraw'
 
 export function Lend() {
-  const { snapshot, actions } = useProtocol()
+  const { snapshot, actions, market } = useProtocol()
+  const { symbol } = market
   const tx = useTx()
   const [tab, setTab] = useState<Tab>('deposit')
   const [input, setInput] = useState('0.5')
@@ -72,7 +73,7 @@ export function Lend() {
     <>
       <header className="page-head">
         <h1>Lend ETH</h1>
-        <p>People borrow it against their WIRED and pay you interest. Take it out whenever the pool has free ETH.</p>
+        <p>People borrow it against their {symbol} and pay you interest. Take it out whenever the pool has free ETH.</p>
       </header>
       <div className="split">
         <section className="panel">
@@ -92,7 +93,7 @@ export function Lend() {
             </div>
           )}
           <SliderField
-            id="lend-amount"
+            id={`${market.id}-lend`}
             label={tab === 'deposit' ? 'I lend' : 'I take out'}
             unit="ETH"
             value={input}
@@ -127,9 +128,10 @@ export function Lend() {
           <h2>How it works</h2>
           <ul>
             <li>
-              <strong>You can lose money.</strong> If WIRED falls very fast, selling it may not cover the loans, and lenders
+              <strong>You can lose money.</strong> If {symbol} falls very fast, selling it may not cover the loans, and lenders
               take the loss.
             </li>
+            <li>{market.risks.lend}</li>
             <li>If most of the ETH is lent out, you may have to wait to take yours.</li>
             <li>The rate goes up when more people borrow, and down when fewer do.</li>
           </ul>

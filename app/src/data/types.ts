@@ -1,4 +1,5 @@
 import type { Address, Hash } from 'viem'
+import type { Market } from '../config/markets'
 
 /** Everything the screens read. All amounts in wei / WIRED base units (1e18). */
 export type PoolState = {
@@ -50,6 +51,8 @@ export type OracleState = {
   maxStaleness: bigint
   /** twap with the fee capped at 3%: the price liquidations use */
   liquidationPrice: bigint
+  /** the token's team has stopped all transfers */
+  tokenPaused: boolean
 }
 
 export type UserState = {
@@ -99,6 +102,7 @@ export type ProtocolActions = {
 export type AccountStatus = 'disconnected' | 'loading' | 'error' | 'ready'
 
 export type Protocol = {
+  market: Market
   mode: 'mock' | 'chain'
   snapshot?: Snapshot
   loading: boolean

@@ -26,6 +26,7 @@ const abi = new Interface([
   "function collateralOf(address) view returns (uint256)",
   "function liquidator() view returns (address)",
   "function pool() view returns (address)",
+  "function oracle() view returns (address)",
   "function debtOf(address) view returns (uint256)",
   "function liquidate(address,uint256)",
   "function quoteSell(uint256) view returns (uint256)",
@@ -33,11 +34,12 @@ const abi = new Interface([
 const rpcError = (message) => Object.assign(new Error(message), { code: -32005 });
 
 /** `minesAt(sent)` decides whether the newest transaction is mined; `receiptFailures` breaks receipt reads. */
-async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000 } = {}) {
+async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, saleWorks = true, oracleOf } = {}) {
   const sent = [];
   const mined = new Map();
   let requests = 0;
-  const call = (data) => {
+  const ranges = [];
+  const call = (data, to) => {
     const f = abi.parseTransaction({ data });
     const out = (...v) => abi.encodeFunctionResult(f.name, v);
     switch (f.name) {
@@ -51,7 +53,10 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
         return out(oracleReady);
       case "collateralOf": return out(ETH);
       case "liquidator": case "pool": return out(VAULT);
-      case "quoteSell": return out(ETH);
+      case "oracle": return out(oracleOf ?? to);
+      case "quoteSell":
+        if (!saleWorks) throw rpcError("no market");
+        return out(ETH);
       default: return "0x";
     }
   };
@@ -64,9 +69,14 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
       case "eth_getBalance": return toQuantity(ETH);
       case "eth_gasPrice": case "eth_maxPriorityFeePerGas": return toQuantity(gasPrice);
       case "eth_estimateGas": return toQuantity(100_000);
-      case "eth_getLogs": return [];
+      case "eth_getLogs": {
+        const [from, to] = [Number(params[0].fromBlock), Number(params[0].toBlock)];
+        if (to - from + 1 > maxLogBlocks) throw rpcError("query exceeds max results 20000");
+        ranges.push([from, to]);
+        return [];
+      }
       case "eth_getTransactionCount": return toQuantity(new Set([...mined.values()].map((t) => t.nonce)).size);
-      case "eth_call": return call(params[0].data ?? params[0].input);
+      case "eth_call": return call(params[0].data ?? params[0].input, params[0].to);
       case "eth_sendRawTransaction": {
         const tx = Transaction.from(params[0]);
         sent.push({ name: abi.parseTransaction(tx).name, args: abi.parseTransaction(tx).args, nonce: tx.nonce, maxFee: tx.maxFeePerGas, tip: tx.maxPriorityFeePerGas, hash: tx.hash });
@@ -99,14 +109,14 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
   });
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
   const url = `http://127.0.0.1:${server.address().port}/secret-api-key`;
-  return { url, sent, requests: () => requests, close: () => server.close() };
+  return { url, sent, ranges, requests: () => requests, close: () => server.close() };
 }
 
-function runOnce(urls, { borrowers = [], state } = {}) {
+function runOnce(urls, { borrowers = [], state, settings } = {}) {
   const stateFile = join(mkdtempSync(join(tmpdir(), "keeper-test-")), "state.json");
-  writeFileSync(stateFile, state ?? JSON.stringify({ vault: VAULT, startBlock: 4000, scannedTo: 4999, borrowers }));
+  writeFileSync(stateFile, state ?? JSON.stringify({ markets: { [VAULT]: { startBlock: 4000, scannedTo: 4999, borrowers } } }));
   const child = spawn(process.execPath, [fileURLToPath(new URL("keeper.mjs", import.meta.url)), "--once"], {
-    env: { INK_RPC_URL: urls.join(","), KEEPER_PRIVATE_KEY: KEY, ORACLE_ADDRESS: VAULT, VAULT_ADDRESS: VAULT, START_BLOCK: "4000", STATE_FILE: stateFile, TX_WAIT_MS: "2500" },
+    env: { INK_RPC_URL: urls.join(","), KEEPER_PRIVATE_KEY: KEY, ORACLE_ADDRESS: VAULT, VAULT_ADDRESS: VAULT, START_BLOCK: "4000", STATE_FILE: stateFile, TX_WAIT_MS: "2500", ...settings },
   });
   let out = "";
   for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (out += d));
@@ -179,9 +189,70 @@ test("a damaged state file starts a full scan", async (t) => {
   const rpc = await fakeRpc();
   t.after(rpc.close);
   const { code, out } = await runOnce([rpc.url], {
-    state: JSON.stringify({ vault: VAULT, startBlock: 4000, scannedTo: 4999, borrowers: [GOOD, "nope"] }),
+    state: JSON.stringify({ markets: { [VAULT]: { startBlock: 4000, scannedTo: 4999, borrowers: [GOOD, "nope"] } } }),
   });
   assert.match(out, /scanning again/);
   assert.match(out, /borrowers=0/);
   assert.equal(code, 0, out);
+});
+
+test("serves several markets from one wallet, each with its own borrowers", async (t) => {
+  const rpc = await fakeRpc();
+  t.after(rpc.close);
+  const second = getAddress("0x" + "bb".repeat(20));
+  const { code, out } = await runOnce([rpc.url], {
+    settings: { ORACLE_ADDRESS: `${VAULT},${second}`, VAULT_ADDRESS: `${VAULT}, ${second}`, START_BLOCK: "4000,4500" },
+    state: JSON.stringify({
+      markets: {
+        [VAULT]: { startBlock: 4000, scannedTo: 4999, borrowers: [GOOD] },
+        [second]: { startBlock: 4500, scannedTo: 4999, borrowers: ["0x" + "44".repeat(20)] },
+      },
+    }),
+  });
+  assert.equal(code, 0, out);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke", "poke", "liquidate", "liquidate"]);
+  assert.deepEqual(rpc.sent.map((s) => s.nonce), [0, 1, 2, 3]);
+  assert.deepEqual(rpc.sent.slice(2).map((s) => s.args[0].toLowerCase()), [GOOD, "0x" + "44".repeat(20)]);
+});
+
+test("refuses lists that do not match", async (t) => {
+  const rpc = await fakeRpc();
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: { ORACLE_ADDRESS: `${VAULT},${VAULT}` } });
+  assert.equal(code, 1);
+  assert.match(out, /one vault for each oracle/);
+});
+
+test("splits a scan that has too many events", async (t) => {
+  const rpc = await fakeRpc({ maxLogBlocks: 10 });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url]);
+  assert.equal(code, 0, out);
+  const blocks = rpc.ranges.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i));
+  assert.deepEqual(blocks, Array.from({ length: 21 }, (_, i) => 4980 + i), "every block once, in order");
+});
+
+test("a liquidation that fails makes the round unhealthy", async (t) => {
+  const rpc = await fakeRpc({ saleWorks: false });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { borrowers: [GOOD] });
+  assert.equal(code, 1);
+  assert.match(out, /could not be checked or liquidated/);
+});
+
+test("a long scan keeps recording prices", async (t) => {
+  const rpc = await fakeRpc();
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: { START_BLOCK: "1", CHUNKS_PER_POKE: "2" } });
+  assert.equal(code, 0, out);
+  assert.ok(rpc.sent.filter((s) => s.name === "poke").length > 1, out);
+});
+
+test("stops when a vault is paired with the wrong oracle", async (t) => {
+  const rpc = await fakeRpc({ oracleOf: GOOD });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url]);
+  assert.equal(code, 1);
+  assert.match(out, /check the order/);
+  assert.equal(rpc.sent.length, 0);
 });

@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { useAccount } from 'wagmi'
 import type { Address, Hash } from 'viem'
+import type { Market, MarketId } from '../config/markets'
 import { SECONDS_PER_YEAR, WAD, maxBig, minBig } from '../lib/format'
 import { borrowApr } from '../lib/rates'
 import { ltvBps } from '../lib/risk'
@@ -49,7 +50,7 @@ type MockState = {
 const RESERVE_FACTOR_BPS = 1500n
 const DEPOSIT_CAP = e(2)
 
-function initialState(): MockState {
+function initialState(price: number): MockState {
   const cash = e(1.2)
   const otherDebt = e(0.2)
   return {
@@ -69,8 +70,8 @@ function initialState(): MockState {
     whitelistEnabled: false,
     userWhitelisted: true,
     borrowPaused: false,
-    spot: e(2.3501),
-    twap: e(2.3864),
+    spot: e(price),
+    twap: e(price * 1.0154),
     oracleSafe: true,
     lastObservation: BigInt(Math.floor(Date.now() / 1000) - 140),
     ethBalance: e(2.5),
@@ -84,12 +85,13 @@ function initialState(): MockState {
 const RATE_MODEL = { base: e(0.02), atKink: e(0.2), max: e(1), kink: e(0.8), reserveBps: RESERVE_FACTOR_BPS }
 
 class MockStore {
-  state: MockState = initialState()
+  state: MockState
   private listeners = new Set<() => void>()
   private snap: Snapshot
   private ticker?: ReturnType<typeof setInterval>
 
-  constructor() {
+  constructor(private price0: number) {
+    this.state = initialState(price0)
     this.snap = this.compute()
   }
 
@@ -116,7 +118,7 @@ class MockStore {
   }
 
   reset() {
-    this.state = initialState()
+    this.state = initialState(this.price0)
     this.update(() => {})
   }
 
@@ -214,6 +216,7 @@ class MockStore {
         lastObservation: s.lastObservation,
         maxStaleness: 3600n,
         liquidationPrice: s.twap,
+        tokenPaused: false,
       },
       user: {
         address: DEMO_ADDRESS,
@@ -234,39 +237,6 @@ class MockStore {
   }
 }
 
-export const mockStore = new MockStore()
-
-/** Demo controls: flip the states the UI must handle. */
-export const mockControls = {
-  setOracleSafe(safe: boolean) {
-    mockStore.update((s) => {
-      s.oracleSafe = safe
-      // an unsafe oracle in the demo looks like a big spot/twap divergence
-      s.spot = safe ? s.twap - s.twap / 64n : (s.twap * 80n) / 100n
-      if (!safe) s.lastObservation = BigInt(Math.floor(Date.now() / 1000) - 120)
-    })
-  },
-  setBorrowPaused(paused: boolean) {
-    mockStore.update((s) => void (s.borrowPaused = paused))
-  },
-  setWhitelisted(ok: boolean) {
-    mockStore.update((s) => {
-      s.whitelistEnabled = !ok
-      s.userWhitelisted = ok
-    })
-  },
-  movePrice(pct: number) {
-    mockStore.update((s) => {
-      const f = BigInt(Math.round((1 + pct / 100) * 10_000))
-      s.spot = (s.spot * f) / 10_000n
-      s.twap = (s.twap * f) / 10_000n
-    })
-  },
-  reset() {
-    mockStore.reset()
-  },
-}
-
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function fakeHash(): Hash {
@@ -274,152 +244,199 @@ function fakeHash(): Hash {
   return `0x${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}` as Hash
 }
 
-/** Simulates "confirm in wallet", then queues the state change for when the tx "mines". */
-const pending = new Map<Hash, () => void>()
-
-async function send(check: () => void, apply: (s: MockState) => void): Promise<Hash> {
-  await sleep(700)
-  mockStore.update(() => {}) // accrue first so checks see current debt
-  check()
-  const hash = fakeHash()
-  pending.set(hash, () => {
-    mockStore.update((s) => {
-      check() // state may have moved while "pending"
-      apply(s)
-    })
-  })
-  return hash
-}
-
 function req(cond: boolean, message: string) {
   if (!cond) throw new Error(message)
 }
 
-const actions: ProtocolActions = {
-  deposit(assets) {
-    const s = mockStore.state
-    return send(
-      () => {
-        req(assets > 0n, 'Enter a valid amount.')
-        req(assets <= s.ethBalance, 'Not enough ETH in your wallet to cover this transaction and gas.')
-        req(mockStore.totalAssets() + assets <= DEPOSIT_CAP, 'This would exceed the pool deposit cap.')
-      },
-      (s) => {
-        const shares = mockStore.convertToShares(assets)
-        s.ethBalance -= assets
-        s.cash += assets
-        s.totalShares += shares
-        s.userShares += shares
-      },
-    )
-  },
-  withdraw(assets, all) {
-    const s = mockStore.state
-    return send(
-      () => {
-        const shares = all ? s.userShares : mockStore.convertToShares(assets)
-        req(shares > 0n, 'Enter a valid amount.')
-        req(shares <= s.userShares, 'Insufficient balance.')
-        req(mockStore.convertToAssets(shares) <= s.cash, 'The pool does not have enough idle ETH for this right now.')
-      },
-      (s) => {
-        const shares = all ? s.userShares : mockStore.convertToShares(assets)
-        const out = mockStore.convertToAssets(shares)
-        s.userShares -= shares
-        s.totalShares -= shares
-        s.cash -= out
-        s.ethBalance += out
-      },
-    )
-  },
-  approveWired(amount) {
-    return send(
-      () => {},
-      (s) => void (s.wiredAllowance = amount),
-    )
-  },
-  depositCollateral(amount) {
-    const s = mockStore.state
-    return send(
-      () => {
-        req(amount > 0n, 'Enter a valid amount.')
-        req(amount <= s.wiredBalance, 'Insufficient WIRED balance.')
-        req(amount <= s.wiredAllowance, 'Approve WIRED for the vault first.')
-      },
-      (s) => {
-        s.wiredBalance -= amount
-        s.wiredAllowance -= amount
-        s.collateral += amount
-      },
-    )
-  },
-  withdrawCollateral(amount) {
-    const s = mockStore.state
-    return send(
-      () => {
-        req(amount > 0n, 'Enter a valid amount.')
-        req(amount <= s.collateral, 'Insufficient collateral.')
-        if (s.userDebt > 0n) {
+function createMock(price: number) {
+  const mockStore = new MockStore(price)
+
+  /** Demo controls: flip the states the UI must handle. */
+  const controls = {
+    setOracleSafe(safe: boolean) {
+      mockStore.update((s) => {
+        s.oracleSafe = safe
+        // an unsafe oracle in the demo looks like a big spot/twap divergence
+        s.spot = safe ? s.twap - s.twap / 64n : (s.twap * 80n) / 100n
+        if (!safe) s.lastObservation = BigInt(Math.floor(Date.now() / 1000) - 120)
+      })
+    },
+    setBorrowPaused(paused: boolean) {
+      mockStore.update((s) => void (s.borrowPaused = paused))
+    },
+    setWhitelisted(ok: boolean) {
+      mockStore.update((s) => {
+        s.whitelistEnabled = !ok
+        s.userWhitelisted = ok
+      })
+    },
+    movePrice(pct: number) {
+      mockStore.update((s) => {
+        const f = BigInt(Math.round((1 + pct / 100) * 10_000))
+        s.spot = (s.spot * f) / 10_000n
+        s.twap = (s.twap * f) / 10_000n
+      })
+    },
+    reset() {
+      mockStore.reset()
+    },
+  }
+
+  /** Simulates "confirm in wallet", then queues the state change for when the tx "mines". */
+  const pending = new Map<Hash, () => void>()
+
+  async function send(check: () => void, apply: (s: MockState) => void): Promise<Hash> {
+    await sleep(700)
+    mockStore.update(() => {}) // accrue first so checks see current debt
+    check()
+    const hash = fakeHash()
+    pending.set(hash, () => {
+      mockStore.update((s) => {
+        check() // state may have moved while "pending"
+        apply(s)
+      })
+    })
+    return hash
+  }
+
+  const actions: ProtocolActions = {
+    deposit(assets) {
+      const s = mockStore.state
+      return send(
+        () => {
+          req(assets > 0n, 'Enter a valid amount.')
+          req(assets <= s.ethBalance, 'Not enough ETH in your wallet to cover this transaction and gas.')
+          req(mockStore.totalAssets() + assets <= DEPOSIT_CAP, 'This would exceed the pool deposit cap.')
+        },
+        (s) => {
+          const shares = mockStore.convertToShares(assets)
+          s.ethBalance -= assets
+          s.cash += assets
+          s.totalShares += shares
+          s.userShares += shares
+        },
+      )
+    },
+    withdraw(assets, all) {
+      const s = mockStore.state
+      return send(
+        () => {
+          const shares = all ? s.userShares : mockStore.convertToShares(assets)
+          req(shares > 0n, 'Enter a valid amount.')
+          req(shares <= s.userShares, 'Insufficient balance.')
+          req(mockStore.convertToAssets(shares) <= s.cash, 'The pool does not have enough idle ETH for this right now.')
+        },
+        (s) => {
+          const shares = all ? s.userShares : mockStore.convertToShares(assets)
+          const out = mockStore.convertToAssets(shares)
+          s.userShares -= shares
+          s.totalShares -= shares
+          s.cash -= out
+          s.ethBalance += out
+        },
+      )
+    },
+    approveWired(amount) {
+      return send(
+        () => {},
+        (s) => void (s.wiredAllowance = amount),
+      )
+    },
+    depositCollateral(amount) {
+      const s = mockStore.state
+      return send(
+        () => {
+          req(amount > 0n, 'Enter a valid amount.')
+          req(amount <= s.wiredBalance, 'Insufficient WIRED balance.')
+          req(amount <= s.wiredAllowance, 'Approve WIRED for the vault first.')
+        },
+        (s) => {
+          s.wiredBalance -= amount
+          s.wiredAllowance -= amount
+          s.collateral += amount
+        },
+      )
+    },
+    withdrawCollateral(amount) {
+      const s = mockStore.state
+      return send(
+        () => {
+          req(amount > 0n, 'Enter a valid amount.')
+          req(amount <= s.collateral, 'Insufficient collateral.')
+          if (s.userDebt > 0n) {
+            req(s.oracleSafe, 'The price oracle is not safe right now, so new borrows and collateral withdrawals are paused.')
+            const after = ltvBps(s.collateral - amount, s.userDebt, mockStore.price())
+            req(after <= s.maxLtvBps, 'This would take the position above the maximum LTV.')
+          }
+        },
+        (s) => {
+          s.collateral -= amount
+          s.wiredBalance += amount
+        },
+      )
+    },
+    borrow(amount) {
+      const s = mockStore.state
+      return send(
+        () => {
+          req(amount > 0n, 'Enter a valid amount.')
+          req(!s.borrowPaused, 'Borrowing is paused by the admin.')
+          req(!s.whitelistEnabled || s.userWhitelisted, 'This wallet is not on the borrower whitelist yet.')
           req(s.oracleSafe, 'The price oracle is not safe right now, so new borrows and collateral withdrawals are paused.')
-          const after = ltvBps(s.collateral - amount, s.userDebt, mockStore.price())
-          req(after <= s.maxLtvBps, 'This would take the position above the maximum LTV.')
-        }
-      },
-      (s) => {
-        s.collateral -= amount
-        s.wiredBalance += amount
-      },
-    )
-  },
-  borrow(amount) {
-    const s = mockStore.state
-    return send(
-      () => {
-        req(amount > 0n, 'Enter a valid amount.')
-        req(!s.borrowPaused, 'Borrowing is paused by the admin.')
-        req(!s.whitelistEnabled || s.userWhitelisted, 'This wallet is not on the borrower whitelist yet.')
-        req(s.oracleSafe, 'The price oracle is not safe right now, so new borrows and collateral withdrawals are paused.')
-        req(amount <= mockStore.maxBorrow(), 'This would take the position above the maximum LTV or a debt cap.')
-      },
-      (s) => {
-        s.userDebt += amount
-        s.cash -= amount
-        s.ethBalance += amount
-      },
-    )
-  },
-  repay(value) {
-    const s = mockStore.state
-    return send(
-      () => {
-        req(value > 0n, 'Enter a valid amount.')
-        req(value <= s.ethBalance, 'Not enough ETH in your wallet to cover this transaction and gas.')
-        req(s.userDebt > 0n, 'You have no debt to repay.')
-      },
-      (s) => {
-        const repaid = minBig(value, s.userDebt)
-        s.userDebt -= repaid
-        s.cash += repaid
-        s.ethBalance -= repaid // excess is refunded
-      },
-    )
-  },
-  poke() {
-    return send(
-      () => {},
-      (s) => void (s.lastObservation = BigInt(Math.floor(Date.now() / 1000))),
-    )
-  },
+          req(amount <= mockStore.maxBorrow(), 'This would take the position above the maximum LTV or a debt cap.')
+        },
+        (s) => {
+          s.userDebt += amount
+          s.cash -= amount
+          s.ethBalance += amount
+        },
+      )
+    },
+    repay(value) {
+      const s = mockStore.state
+      return send(
+        () => {
+          req(value > 0n, 'Enter a valid amount.')
+          req(value <= s.ethBalance, 'Not enough ETH in your wallet to cover this transaction and gas.')
+          req(s.userDebt > 0n, 'You have no debt to repay.')
+        },
+        (s) => {
+          const repaid = minBig(value, s.userDebt)
+          s.userDebt -= repaid
+          s.cash += repaid
+          s.ethBalance -= repaid // excess is refunded
+        },
+      )
+    },
+    poke() {
+      return send(
+        () => {},
+        (s) => void (s.lastObservation = BigInt(Math.floor(Date.now() / 1000))),
+      )
+    },
+  }
+
+  async function wait(hash: Hash) {
+    await sleep(1500)
+    const apply = pending.get(hash)
+    pending.delete(hash)
+    apply?.()
+  }
+
+  return { store: mockStore, controls, actions, wait }
 }
 
-async function wait(hash: Hash) {
-  await sleep(1500)
-  const apply = pending.get(hash)
-  pending.delete(hash)
-  apply?.()
+const mocks = new Map<MarketId, ReturnType<typeof createMock>>()
+function mockOf(market: Market) {
+  let mock = mocks.get(market.id)
+  if (!mock) mocks.set(market.id, (mock = createMock(market.demoPrice)))
+  return mock
 }
 
-export function useMockProtocol(): Protocol {
+export const mockControls = (market: Market) => mockOf(market).controls
+
+export function useMockProtocol(market: Market): Protocol {
+  const { store: mockStore, actions, wait } = mockOf(market)
   const snapshot = useSyncExternalStore(mockStore.subscribe, mockStore.getSnapshot)
   const { address } = useAccount()
   // Show the connected wallet's address if there is one; the mock position is the same either way.
@@ -428,6 +445,7 @@ export function useMockProtocol(): Protocol {
     [snapshot, address],
   )
   return {
+    market,
     mode: 'mock',
     snapshot: withAddress,
     loading: false,
