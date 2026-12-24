@@ -3,7 +3,7 @@ import type { PoolState, UserState, VaultState, OracleState } from '../data/type
 import { fmt, fmtBps, MAX_UINT, parseAmount } from './format'
 import { describeCushion, loanFor, MIN_LOAN, nftsLost, priceCushionBps } from './loan'
 import { borrowApr, ratesAfter } from './rates'
-import { liquidationPrice, ltvBps, maxBorrowAmount, maxCollateralWithdrawal, maxDepositAmount, repayAllValue } from './risk'
+import { liquidationPrice, ltvBps, maxBorrowAmount, maxCollateralWithdrawal, maxDepositAmount, maxWithdrawal, repayAllValue } from './risk'
 
 const ETH = 10n ** 18n
 const user = (u: Partial<UserState>) => ({ debt: 0n, collateral: ETH, maxBorrow: 0n, ...u }) as UserState
@@ -51,6 +51,11 @@ describe('Max buttons stay under the contract limits', () => {
     expect(maxDepositAmount(p, 100n * ETH) + p.totalAssets + minuteOfInterest(p.totalDebt)).toBeLessThan(p.depositCap)
     expect(maxDepositAmount(pool({ totalAssets: 11n * ETH }), ETH)).toBe(0n)
     expect(maxDepositAmount(pool({}), ETH)).toBe(ETH)
+  })
+  it('taking ETH out', () => {
+    expect(maxWithdrawal(2n * ETH, pool({ cash: 2n * ETH }))).toBe(2n * ETH) // nothing lent: everything
+    expect(maxWithdrawal(ETH / 2n, pool({ cash: ETH, totalDebt: ETH }))).toBe(ETH / 2n)
+    expect(maxWithdrawal(2n * ETH, pool({ cash: ETH, totalDebt: ETH }))).toBeLessThan(ETH) // limited by free ETH
   })
   it('repay covers an hour of interest', () => {
     expect(repayAllValue(ETH)).toBeGreaterThan(ETH + 60n * minuteOfInterest(ETH))

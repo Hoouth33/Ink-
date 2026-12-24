@@ -44,3 +44,12 @@ export function maxCollateralWithdrawal(user: UserState, vault: VaultState, orac
 export function maxDepositAmount(pool: PoolState, available: bigint): bigint {
   return minBig(maxBig(0n, pool.depositCap - pool.totalAssets - pool.totalDebt / 10_000n), available)
 }
+
+/**
+ * Most a lender can take out. With loans open, balances grow and the free ETH shrinks a little every second, so leave a
+ * margin when the free ETH is the limit. Without loans nothing moves and everything can go.
+ */
+export function maxWithdrawal(supplied: bigint, pool: PoolState): bigint {
+  const free = pool.totalDebt > 0n ? pool.cash - pool.cash / 1000n : pool.cash
+  return minBig(supplied, free)
+}

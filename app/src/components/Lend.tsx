@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
-import { aprFromRate, fmt, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, minBig, parseAmount, toInput, WAD } from '../lib/format'
+import { aprFromRate, fmt, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, parseAmount, toInput, WAD } from '../lib/format'
 import { ratesAfter } from '../lib/rates'
-import { maxDepositAmount } from '../lib/risk'
+import { maxDepositAmount, maxWithdrawal } from '../lib/risk'
 import { useTx } from '../lib/useTx'
 import { SliderField } from './SliderField'
 import { Details, Row, Stat } from './Stat'
@@ -25,8 +25,7 @@ export function Lend() {
   const unsafe = oracle.tokenPaused || !oracle.safe
   const closed = pool.depositCap === 0n
   const amount = parseAmount(input)
-  // Free ETH shrinks a little every second while balances grow, so leave a margin when it is the limit.
-  const withdrawMax = minBig(user?.supplied ?? 0n, pool.cash - pool.cash / 1000n)
+  const withdrawMax = maxWithdrawal(user?.supplied ?? 0n, pool)
   const lendRate = aprFromRate(pool.supplyRatePerSecond)
   const depositRoom = maxBig(0n, pool.depositCap - pool.totalAssets)
 
