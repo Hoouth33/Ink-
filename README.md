@@ -13,6 +13,18 @@ cd contracts && forge test
 
 Fork tests use `INK_RPC_URL` (defaults to the public Ink RPC) and pin block 64222598.
 
+## Live contracts (Ink mainnet)
+
+| WIRED market | Address |
+| --- | --- |
+| Pool | `0xbfFFDA3f40784c55E148d970d1bc3E00F95Adc2D` |
+| Collateral vault | `0x40293162cbFa2903424f72B7592039338b897114` |
+| Oracle | `0x2E0eB27AafC9896fa968a21b616fC8d421317734` |
+| Liquidator | `0xbF970d2CC5276571F79cB6A3c8366D7ef16174bb` |
+| Owner (Safe, 3 of 3) | `0xc09cC45EdF3Cb96f187bBCE38ca3BF0fED3c6D14` |
+
+Deployed on 2026-12-24 from commit `86bd93e`, block 64644924.
+
 ## Deploy to Ink mainnet
 
 The steps are for WIRED. QUOTRON is a second deployment with `script/DeployQuotron.s.sol`, then `node script/launch-files.mjs broadcast/DeployQuotron.s.sol/57073/run-latest.json`. Its files already include the WIRED settings.

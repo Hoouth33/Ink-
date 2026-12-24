@@ -46,8 +46,7 @@ Upload `app/dist/` to any static host (IPFS, Cloudflare Pages, Netlify, S3, GitH
 relative (`base: './'`) and navigation uses `#borrow` / `#lend` hashes, so no rewrite rules are needed and a
 sub-path works. `npm run preview` serves the built files locally.
 
-`vercel.json` publishes the demo (`VITE_DEMO`) until the contracts are deployed. For the live site, replace that line with
-the three addresses from `contracts/launch/app.env` and the WalletConnect id. The file also sets the security headers (CSP, no framing) when `app/` is the Vercel project root, and `public/_headers`
+`vercel.json` holds the addresses of the live contracts and the WalletConnect id (all public). The file also sets the security headers (CSP, no framing) when `app/` is the Vercel project root, and `public/_headers`
 does the same on Cloudflare Pages and Netlify. Change both together. On another host, copy them into its own
 configuration; GitHub Pages and plain IPFS cannot send them.
 
