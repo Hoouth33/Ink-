@@ -143,7 +143,7 @@ async function main() {
   await sleep(500);
   check(/liquidation of 0x\w+ mined/.test(keeperLog), "the liquidation was the keeper's own transaction");
   check(!keeperLog.includes(KEEPER_KEY.slice(2)), "the key never appears in the logs");
-  check(JSON.parse(readFileSync(join(work, "state.json"), "utf8")).borrowers.includes(HOLDER), "progress saved");
+  check(JSON.parse(readFileSync(join(work, "state.json"), "utf8")).markets[getAddress(vaultAddr)].borrowers.includes(HOLDER), "progress saved");
 }
 
 try {

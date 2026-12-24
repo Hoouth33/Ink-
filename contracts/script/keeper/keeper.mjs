@@ -30,6 +30,7 @@ const VAULT_ABI = [
   "function collateralOf(address) view returns (uint256)",
   "function liquidator() view returns (address)",
   "function pool() view returns (address)",
+  "function oracle() view returns (address)",
   "function liquidate(address borrower, uint256 minWethOut)",
   "event Borrowed(address indexed borrower, uint256 amount)",
   "error NotLiquidatable()",
@@ -41,6 +42,7 @@ const LIQUIDATOR_ABI = ["function quoteSell(uint256 amountIn) view returns (uint
 
 const LOG_CHUNK = 1000; // the public Ink RPC refuses wider eth_getLogs ranges
 const REORG_OVERLAP = 20;
+const CHUNKS_PER_POKE = Number(process.env.CHUNKS_PER_POKE ?? 200); // about 20 seconds of scanning
 const CHAIN_ID = 57073;
 const DEFAULT_RPCS = "https://rpc-gel.inkonchain.com,https://rpc-qnd.inkonchain.com";
 const RPC_TIMEOUT_MS = 10_000;
@@ -71,10 +73,13 @@ function positive(name, fallback) {
   return n;
 }
 
-function requireAddress(name) {
-  const v = env[name];
-  if (!v || !isAddress(v)) fail(`${name} must be set to an address`);
-  return getAddress(v);
+const list = (name) => (env[name] ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+
+function addresses(name) {
+  return list(name).map((v) => {
+    if (!isAddress(v)) fail(`${name} must hold addresses, separated by commas`);
+    return getAddress(v);
+  });
 }
 
 // Every log line passes through scrub(), which removes RPC URLs (they may hold an API key) and the key (with
@@ -118,17 +123,11 @@ function connect() {
     }
   };
   const network = Network.from(CHAIN_ID);
-  return new JsonRpcProvider(request, network, { staticNetwork: network });
+  // No cache: a transaction count from a moment ago would reuse a nonce that was just mined.
+  return new JsonRpcProvider(request, network, { staticNetwork: network, cacheTimeout: -1 });
 }
 
 const provider = connect();
-const oracleAddr = requireAddress("ORACLE_ADDRESS");
-const vaultAddr = env.VAULT_ADDRESS ? requireAddress("VAULT_ADDRESS") : null;
-const startBlock = Number(env.START_BLOCK);
-if (vaultAddr && !(Number.isInteger(startBlock) && startBlock > 0)) {
-  fail("START_BLOCK must be the block the vault was deployed in");
-}
-
 let signer = null;
 if (!dryRun) {
   if (!secret) fail("KEEPER_PRIVATE_KEY is required unless DRY_RUN=1");
@@ -138,47 +137,93 @@ if (!dryRun) {
     fail("KEEPER_PRIVATE_KEY is not a valid private key"); // never print the value
   }
 }
-const oracle = new Contract(oracleAddr, ORACLE_ABI, signer ?? provider);
-const vault = vaultAddr ? new Contract(vaultAddr, VAULT_ABI, signer ?? provider) : null;
+
+// ---- Markets ----
+
+// The settings are lists: the first oracle goes with the first vault and the first block, and so on. One process
+// serves all markets, because two processes sharing a wallet would compete for its nonces.
+const oracles = addresses("ORACLE_ADDRESS");
+const vaults = addresses("VAULT_ADDRESS");
+const startBlocks = list("START_BLOCK").map(Number);
+if (oracles.length === 0) fail("ORACLE_ADDRESS must be set to an address");
+if (vaults.length > 0) {
+  if (vaults.length !== oracles.length) fail("VAULT_ADDRESS needs one vault for each oracle, in the same order");
+  if (startBlocks.length !== vaults.length || !startBlocks.every((b) => Number.isInteger(b) && b > 0)) {
+    fail("START_BLOCK must be the block each vault was deployed in, in the same order");
+  }
+}
+const runner = signer ?? provider;
+const markets = oracles.map((oracleAddr, i) => ({
+  name: oracles.length > 1 ? `[${(vaults[i] ?? oracleAddr).slice(0, 8)}] ` : "",
+  oracleAddr,
+  vaultAddr: vaults[i] ?? null,
+  oracle: new Contract(oracleAddr, ORACLE_ABI, runner),
+  vault: vaults[i] ? new Contract(vaults[i], VAULT_ABI, runner) : null,
+  startBlock: startBlocks[i],
+  scannedTo: startBlocks[i] - 1,
+  borrowers: new Set(),
+}));
 
 // ---- Borrower discovery ----
 
-// Progress is saved so a restart does not scan the chain from the vault's deployment again.
+// Progress is saved so a restart does not scan the chain from the deployment again.
 const stateFile = env.STATE_FILE ?? "keeper-state.json";
-let scannedTo = startBlock - 1;
-const borrowers = new Set();
-if (vault) {
+if (vaults.length > 0) {
+  let saved = {};
   try {
-    const saved = JSON.parse(readFileSync(stateFile, "utf8"));
-    if (saved.vault === vaultAddr && saved.startBlock === startBlock) {
-      // Validate everything before using any of it, so a damaged file means a full scan.
-      const known = saved.borrowers.map((b) => getAddress(b));
-      if (!Number.isInteger(saved.scannedTo)) throw new Error("scannedTo is not a number");
-      scannedTo = saved.scannedTo;
-      for (const b of known) borrowers.add(b);
-    }
+    saved = JSON.parse(readFileSync(stateFile, "utf8"));
   } catch (err) {
     if (err.code !== "ENOENT") logError(`ignoring ${stateFile}, scanning again:`, err);
+  }
+  for (const m of markets) {
+    const old = saved.markets?.[m.vaultAddr];
+    if (!old || old.startBlock !== m.startBlock) continue;
+    try {
+      // Validate a market's entry before using any of it. A damaged one is scanned again; the others are kept.
+      const borrowers = new Set(old.borrowers.map((b) => getAddress(b)));
+      if (!Number.isInteger(old.scannedTo)) throw new Error("scannedTo is not a number");
+      Object.assign(m, { scannedTo: old.scannedTo, borrowers });
+    } catch (err) {
+      logError(`${m.name}ignoring its entry in ${stateFile}, scanning again:`, err);
+    }
   }
 }
 
 function saveState() {
-  const data = JSON.stringify({ vault: vaultAddr, startBlock, scannedTo, borrowers: [...borrowers] });
-  writeFileSync(`${stateFile}.tmp`, data);
+  const entries = markets.map((m) => [
+    m.vaultAddr,
+    { startBlock: m.startBlock, scannedTo: m.scannedTo, borrowers: [...m.borrowers] },
+  ]);
+  writeFileSync(`${stateFile}.tmp`, JSON.stringify({ markets: Object.fromEntries(entries) }));
   renameSync(`${stateFile}.tmp`, stateFile);
 }
 
-async function discoverBorrowers() {
+/** Borrowed events in a range. If there are too many for the RPC, asks for each half on its own. */
+async function borrowedEvents(vault, from, to) {
+  try {
+    return await vault.queryFilter("Borrowed", from, to);
+  } catch (err) {
+    const text = `${err?.error?.message ?? ""} ${err?.message ?? ""}`;
+    if (from === to || !/exceed|too many|limit|max results|range/i.test(text)) throw err;
+    const middle = Math.floor((from + to) / 2);
+    return [...(await borrowedEvents(vault, from, middle)), ...(await borrowedEvents(vault, middle + 1, to))];
+  }
+}
+
+async function discoverBorrowers(market) {
+  const { vault, startBlock, borrowers, name } = market;
   const head = await provider.getBlockNumber();
-  let from = Math.max(startBlock, scannedTo + 1 - REORG_OVERLAP);
-  while (from <= head) {
+  let from = Math.max(startBlock, market.scannedTo + 1 - REORG_OVERLAP);
+  for (let chunk = 1; from <= head; chunk++) {
+    // A long scan must not leave a gap in the prices.
+    if (chunk % CHUNKS_PER_POKE === 0) await pokeAll();
     const to = Math.min(from + LOG_CHUNK - 1, head);
-    for (const event of await vault.queryFilter("Borrowed", from, to)) {
+    for (const event of await borrowedEvents(vault, from, to)) {
       const who = getAddress(event.args.borrower);
-      if (!borrowers.has(who)) log(`new borrower ${who}`);
+      if (!borrowers.has(who)) log(`${name}new borrower ${who}`);
       borrowers.add(who);
     }
-    scannedTo = to;
+    market.scannedTo = to;
     from = to + 1;
   }
   saveState();
@@ -262,7 +307,7 @@ async function send(name, contract, method, args) {
   throw new Error(`not mined after ${TX_ATTEMPTS} attempts`);
 }
 
-async function pokeIfDue() {
+async function pokeIfDue({ oracle, name }) {
   const [last, minInterval, block] = await Promise.all([
     oracle.lastObservation(),
     oracle.MIN_INTERVAL(),
@@ -270,18 +315,18 @@ async function pokeIfDue() {
   ]);
   const age = Number(BigInt(block.timestamp) - last);
   if (age < Math.max(pokeSec, Number(minInterval))) return;
-  if (dryRun) log(`DRY_RUN: would poke (last observation ${age}s old)`);
-  else await send("poke", oracle, "poke", []);
+  if (dryRun) log(`${name}DRY_RUN: would poke (last observation ${age}s old)`);
+  else await send(`${name}poke`, oracle, "poke", []);
 }
 
-async function liquidate(borrower) {
+async function liquidate({ vault, name }, borrower) {
   const collateral = await vault.collateralOf(borrower);
   const liquidator = new Contract(await vault.liquidator(), LIQUIDATOR_ABI, provider);
   const quote = await liquidator.quoteSell(collateral);
   const minOut = (quote * (10_000n - SLIPPAGE_BPS)) / 10_000n;
-  log(`LIQUIDATABLE ${borrower} collateral=${fmt(collateral)} WIRED quote=${fmt(quote)} ETH`);
+  log(`${name}LIQUIDATABLE ${borrower} collateral=${fmt(collateral)} quote=${fmt(quote)} ETH`);
   if (dryRun) log(`DRY_RUN: would liquidate ${borrower}`);
-  else await send(`liquidation of ${borrower}`, vault, "liquidate", [borrower, minOut]);
+  else await send(`${name}liquidation of ${borrower}`, vault, "liquidate", [borrower, minOut]);
 }
 
 /** Runs `read` for every item in small batches. Failed reads are logged and left out. */
@@ -304,30 +349,38 @@ async function readEach(items, label, read) {
   return found;
 }
 
-async function liquidateAll() {
+async function liquidateAll(market) {
+  const { vault, oracle, borrowers, name } = market;
   if (borrowers.size === 0) return;
   const pool = new Contract(await vault.pool(), POOL_ABI, provider);
   const [, ready] = await oracle.liquidationPrice();
   // Right after deployment, or after a gap in the pokes, the contract refuses liquidations for 30 minutes.
   if (!ready) throw new Error("the oracle has no 30 minutes of unbroken history yet, nothing can be liquidated");
 
-  const debts = await readEach([...borrowers], "debt read", (b) => pool.debtOf(b));
+  const debts = await readEach([...borrowers], `${name}debt read`, (b) => pool.debtOf(b));
   const open = debts.filter(([, debt]) => debt >= MIN_DEBT).sort(([, a], [, b]) => (a < b ? 1 : a > b ? -1 : 0));
-  const flags = await readEach(open.map(([b]) => b), "liquidation check", (b) => vault.isLiquidatable(b));
+  const flags = await readEach(open.map(([b]) => b), `${name}liquidation check`, (b) => vault.isLiquidatable(b));
   // Largest debt first, one at a time: each sale moves the price the next one is quoted at.
+  let failed = debts.length < borrowers.size || flags.length < open.length;
   for (const [borrower] of flags.filter(([, yes]) => yes)) {
-    await attempt(`liquidation of ${borrower} failed:`, () => liquidate(borrower));
+    if (!(await attempt(`${name}liquidation of ${borrower} failed:`, () => liquidate(market, borrower)))) failed = true;
   }
+  // The others were still tried, but the round is not healthy: the heartbeat must stop so that someone looks.
+  if (failed) throw new Error("some borrowers could not be checked or liquidated");
 }
 
-async function report() {
+async function report({ oracle, borrowers, name }) {
   const [[price, safe], [liqPrice, ready]] = await Promise.all([oracle.price(), oracle.liquidationPrice()]);
   log(
-    `price=${fmt(price)} safe=${safe} liquidationPrice=${fmt(liqPrice)} ready=${ready} borrowers=${borrowers.size}`,
+    `${name}price=${fmt(price)} safe=${safe} liquidationPrice=${fmt(liqPrice)} ready=${ready} borrowers=${borrowers.size}`,
   );
+}
+
+async function checkBalance() {
   if (!signer) return;
   const balance = await provider.getBalance(signer.address);
-  if (balance < LOW_BALANCE) throw new Error(`keeper balance is ${fmt(balance)} ETH, top it up`);
+  const low = LOW_BALANCE * BigInt(markets.length);
+  if (balance < low) throw new Error(`keeper balance is ${fmt(balance)} ETH, top it up`);
 }
 
 /** Optional dead man's switch: a monitor that alerts when these requests stop. */
@@ -349,13 +402,33 @@ async function attempt(label, step) {
   }
 }
 
+/** Catches settings pasted in the wrong order before they do harm. */
+async function checkPairing(m) {
+  if (m.paired || !m.vault) return;
+  const actual = getAddress(await m.vault.oracle());
+  if (actual !== m.oracleAddr) fail(`vault ${m.vaultAddr} uses oracle ${actual}, not ${m.oracleAddr}: check the order`);
+  m.paired = true;
+}
+
+async function pokeAll() {
+  const results = [];
+  for (const m of markets) results.push(await attempt(`${m.name}poke failed:`, () => pokeIfDue(m)));
+  return results;
+}
+
 async function round() {
-  const results = [await attempt("poke failed:", pokeIfDue)];
-  if (vault) {
-    results.push(await attempt("borrower scan failed:", discoverBorrowers));
-    results.push(await attempt("liquidation check failed:", liquidateAll));
+  const results = [];
+  for (const m of markets) results.push(await attempt(`${m.name}settings check failed:`, () => checkPairing(m)));
+  // Prices first in every market: a gap there stops loans and liquidations for 30 minutes.
+  results.push(...(await pokeAll()));
+  for (const m of markets) {
+    if (m.vault) {
+      results.push(await attempt(`${m.name}borrower scan failed:`, () => discoverBorrowers(m)));
+      results.push(await attempt(`${m.name}liquidation check failed:`, () => liquidateAll(m)));
+    }
+    results.push(await attempt(`${m.name}report failed:`, () => report(m)));
   }
-  results.push(await attempt("report failed:", report));
+  results.push(await attempt("balance:", checkBalance));
   const ok = results.every(Boolean);
   if (ok && env.HEARTBEAT_URL) await attempt("heartbeat failed:", heartbeat);
   return ok;
@@ -364,10 +437,8 @@ async function round() {
 // A stray rejection inside a library must not stop the keeper.
 process.on("unhandledRejection", (err) => logError("background:", err));
 
-log(
-  `keeper start: oracle=${oracleAddr} vault=${vaultAddr ?? "-"} check=${checkSec}s poke=${pokeSec}s ` +
-    `dryRun=${dryRun} signer=${signer?.address ?? "-"}`,
-);
+for (const m of markets) log(`market oracle=${m.oracleAddr} vault=${m.vaultAddr ?? "-"}`);
+log(`keeper start: check=${checkSec}s poke=${pokeSec}s dryRun=${dryRun} signer=${signer?.address ?? "-"}`);
 if (once) {
   process.exit((await round()) ? 0 : 1);
 }

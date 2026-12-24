@@ -20,9 +20,9 @@ ORACLE_ADDRESS=0x... VAULT_ADDRESS=0x... START_BLOCK=... npm start
 | --- | --- |
 | `INK_RPC_URL` | RPC endpoints, comma-separated; each request goes to the first that answers. Defaults to two public Ink RPCs |
 | `KEEPER_PRIVATE_KEY` | Pays gas and receives rewards. Never logged. Use a dedicated hot key with a little ETH. |
-| `ORACLE_ADDRESS` | InkVaultOracle |
-| `VAULT_ADDRESS` | InkVaultCollateral; without it the keeper only pokes |
-| `START_BLOCK` | Block the vault was deployed in; required with `VAULT_ADDRESS` |
+| `ORACLE_ADDRESS` | The oracle. For several markets, separate them with commas |
+| `VAULT_ADDRESS` | The collateral vault of each oracle, in the same order; without it the keeper only pokes |
+| `START_BLOCK` | Block each vault was deployed in, in the same order; required with `VAULT_ADDRESS` |
 | `STATE_FILE` | Where scan progress is saved, default `keeper-state.json`. Safe to delete: it scans again. |
 | `CHECK_INTERVAL_SEC` | Seconds between checks, default 30 |
 | `POKE_INTERVAL_SEC` | Oracle observation age that triggers a poke, default 60 (the contract minimum) |
@@ -32,6 +32,8 @@ ORACLE_ADDRESS=0x... VAULT_ADDRESS=0x... START_BLOCK=... npm start
 
 `--once` runs a single round and exits with code 1 if any step failed. Watch the log for `ERROR`. A balance under
 0.003 ETH is an error too: that is about five days of gas.
+
+Run one process for all markets. Two processes with the same key would compete for its nonces.
 
 A transaction that is not mined within 30 seconds is replaced with a higher fee. Loans under 0.0001 ETH are skipped,
 because the reward does not cover the gas.
