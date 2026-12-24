@@ -178,6 +178,19 @@ export const vaultAbi = [
   },
   {
     "type": "function",
+    "name": "collateralToken",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "collateralValue",
     "inputs": [
       {
@@ -1258,6 +1271,11 @@ export const vaultAbi = [
   {
     "type": "error",
     "name": "UnexpectedEth",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "WrongToken",
     "inputs": []
   },
   {

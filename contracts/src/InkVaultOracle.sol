@@ -27,7 +27,7 @@ contract InkVaultOracle is IInkVaultOracle, IMarketPart, Ownable2Step {
     /// @notice Minimum seconds between observations; `poke()` is a no-op inside it.
     uint256 public constant MIN_INTERVAL = 60;
 
-    uint256 public constant MIN_TWAP_WINDOW = 5 minutes;
+    uint256 public constant MIN_TWAP_WINDOW = 15 minutes;
     uint256 public constant MAX_TWAP_WINDOW = 4 hours;
     uint256 public constant MIN_DEVIATION_BPS = 100;
     uint256 public constant MAX_DEVIATION_BPS = 5000;

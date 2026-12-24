@@ -34,7 +34,7 @@ const abi = new Interface([
 const rpcError = (message) => Object.assign(new Error(message), { code: -32005 });
 
 /** `minesAt(sent)` decides whether the newest transaction is mined; `receiptFailures` breaks receipt reads. */
-async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, saleWorks = true, oracleOf } = {}) {
+async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, maxSent = Infinity, saleWorks = true, oracleOf } = {}) {
   const sent = [];
   const mined = new Map();
   let requests = 0;
@@ -78,6 +78,7 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
       case "eth_getTransactionCount": return toQuantity(new Set([...mined.values()].map((t) => t.nonce)).size);
       case "eth_call": return call(params[0].data ?? params[0].input, params[0].to);
       case "eth_sendRawTransaction": {
+        if (sent.length >= maxSent) throw rpcError("insufficient funds");
         const tx = Transaction.from(params[0]);
         sent.push({ name: abi.parseTransaction(tx).name, args: abi.parseTransaction(tx).args, nonce: tx.nonce, maxFee: tx.maxFeePerGas, tip: tx.maxPriorityFeePerGas, hash: tx.hash });
         if (minesAt(sent)) mined.set(tx.hash, tx);
@@ -255,4 +256,31 @@ test("a vault with another oracle is not liquidated, but prices are still record
   assert.equal(code, 1, "unhealthy, so the heartbeat stops");
   assert.match(out, /check the settings/);
   assert.deepEqual(rpc.sent.map((s) => s.name), ["poke"]);
+});
+
+test("saved progress ahead of the chain starts a full scan", async (t) => {
+  const rpc = await fakeRpc();
+  t.after(rpc.close);
+  const state = JSON.stringify({ markets: { [VAULT]: { startBlock: 4000, scannedTo: 9000, borrowers: [GOOD] } } });
+  const { code, out } = await runOnce([rpc.url], { state });
+  assert.equal(code, 0, out);
+  assert.match(out, /ahead of the chain/);
+  assert.equal(rpc.ranges[0][0], 4000);
+  assert.equal(rpc.ranges.at(-1)[1], 5000);
+});
+
+test("a START_BLOCK in the future is an unhealthy round", async (t) => {
+  const rpc = await fakeRpc();
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: { START_BLOCK: "9000" } });
+  assert.equal(code, 1);
+  assert.match(out, /is in the future/);
+});
+
+test("a price that fails during a scan makes the round unhealthy", async (t) => {
+  const rpc = await fakeRpc({ maxSent: 1 });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: { START_BLOCK: "1", CHUNKS_PER_POKE: "3" } });
+  assert.equal(code, 1, out);
+  assert.match(out, /could not be recorded during the scan/);
 });

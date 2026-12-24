@@ -335,6 +335,31 @@ contract InkVaultPoolTest is BaseTest {
         assertEq(p.cash(), 10 ether);
     }
 
+    /// The protocol's earnings pay for a loss before lenders lose anything.
+    function test_writeOff_reservesTakeTheFirstLoss() public {
+        address second = makeAddr("second borrower");
+        _deposit(lender, 2 ether);
+        p.borrowFor(borrower, 1 ether, payable(borrower));
+        p.borrowFor(second, 1 ether, payable(second));
+        skip(365 days); // everything is lent out: 100% a year
+        p.accrue();
+        assertApproxEqAbs(p.totalDebt(), 4 ether, 0.01 ether);
+        assertApproxEqAbs(p.reserves(), 0.3 ether, 0.01 ether);
+
+        // A loss smaller than the reserves costs lenders nothing.
+        uint256 assets = p.totalAssets();
+        uint256 reserves = p.reserves();
+        p.writeOff(borrower, 0.1 ether);
+        assertApproxEqAbs(p.reserves(), reserves - 0.1 ether, 10);
+        assertApproxEqAbs(p.totalAssets(), assets, 10);
+
+        // A larger one takes all the reserves first, then falls on the lenders.
+        uint256 left = p.debtOf(borrower);
+        p.writeOff(borrower, left);
+        assertEq(p.reserves(), 0);
+        assertApproxEqAbs(p.totalAssets(), assets - (left - (reserves - 0.1 ether)), 10);
+    }
+
     function test_writeOff_lossSharedByLenders() public {
         _deposit(lender, 6 ether);
         _deposit(lender2, 4 ether);

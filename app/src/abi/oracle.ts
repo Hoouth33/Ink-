@@ -150,6 +150,19 @@ export const oracleAbi = [
   },
   {
     "type": "function",
+    "name": "collateralToken",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "hookFeeBps",
     "inputs": [],
     "outputs": [

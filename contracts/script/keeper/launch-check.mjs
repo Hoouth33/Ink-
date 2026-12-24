@@ -37,6 +37,14 @@ for (const [name, proxy, impl] of [["pool", pool, poolImpl], ["vault", vault, va
   const slot = await provider.getStorage(proxy, IMPLEMENTATION);
   compare(`${name} runs the deployed code`, AbiCoder.defaultAbiCoder().decode(["address"], slot)[0], impl);
 }
+const safe = new Contract(
+  expected.safe,
+  ["function getThreshold() view returns (uint256)", "function getOwners() view returns (address[])"],
+  provider,
+);
+// The site tells users that all three owners must approve.
+compare("signatures the Safe needs", await safe.getThreshold(), 3);
+compare("owners of the Safe", (await safe.getOwners()).length, 3);
 const zero = "0x0000000000000000000000000000000000000000";
 for (const [name, address] of Object.entries({ pool, vault, oracle, liquidator })) {
   compare(`${name} belongs to the Safe`, await read(address, "owner", "address"), expected.safe);
@@ -75,12 +83,12 @@ for (const [name, address, signature, type, wanted] of [
   compare(name, await read(address, signature, type), wanted);
 }
 
-const [price, safe] = await new Contract(oracle, ["function price() view returns (uint256, bool)"], provider).price();
-console.log(`${safe ? "ok   " : "WAIT "} price ${Number(price) / 1e18} ETH${safe ? "" : ", not enough history yet: keep the keeper running for 30 minutes"}`);
+const [price, priceSafe] = await new Contract(oracle, ["function price() view returns (uint256, bool)"], provider).price();
+console.log(`${priceSafe ? "ok   " : "WAIT "} price ${Number(price) / 1e18} ETH${priceSafe ? "" : ", not enough history yet: keep the keeper running for 30 minutes"}`);
 
 if (problems > 0) {
   console.log(`\n${problems} problem(s). DO NOT sign the opening batch.`);
   process.exit(1);
 }
-console.log(safe ? "\nEverything matches. The Safe can sign the opening batch." : "\nThe contracts match, but wait for the price before opening.");
-process.exit(safe ? 0 : 2);
+console.log(priceSafe ? "\nEverything matches. The Safe can sign the opening batch." : "\nThe contracts match, but wait for the price before opening.");
+process.exit(priceSafe ? 0 : 2);

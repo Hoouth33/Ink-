@@ -119,7 +119,7 @@ contract InkVaultCollateralTest is BaseTest {
         vm.stopPrank();
     }
 
-    /// The protocol's claim on interest that was never paid is written off with the loan.
+    /// The protocol's earnings pay for a loss before the lenders do.
     function test_writeOff_cutsReservesToo() public {
         lend(1 ether);
         uint256 extra = pool.convertToShares(pool.cash() - 1 ether);
@@ -775,6 +775,7 @@ contract InkVaultCollateralTest is BaseTest {
         uint256 debt = pool.debtOf(alice);
         uint256 proceeds = 2e18 * rate / 1e18;
         uint256 assetsBefore = pool.totalAssets();
+        uint256 reservesBefore = pool.reserves();
         uint256 aliceBefore = alice.balance;
 
         vm.prank(keeper);
@@ -783,8 +784,11 @@ contract InkVaultCollateralTest is BaseTest {
         uint256 reward = keeper.balance;
         uint256 surplus = alice.balance - aliceBefore;
         uint256 lossToLenders = assetsBefore - pool.totalAssets();
+        uint256 lossToReserves = reservesBefore - pool.reserves();
         // Every wei of proceeds is accounted for.
-        assertEq(reward + surplus + (debt - lossToLenders), proceeds);
+        assertEq(reward + surplus + (debt - lossToLenders - lossToReserves), proceeds);
+        // Lenders only lose once the protocol's earnings are gone.
+        if (lossToLenders > 0) assertEq(pool.reserves(), 0);
         assertEq(pool.debtOf(alice), 0);
         assertLe(reward, debt * 500 / 10_000);
         assertEq(weth.balanceOf(address(vault)), 0);

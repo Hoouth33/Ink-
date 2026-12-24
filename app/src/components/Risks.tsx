@@ -4,7 +4,6 @@ import { fmtBps, fmtEth } from '../lib/format'
 /** Plain-language risks for lenders and borrowers. Keep in step with docs/DESIGN.md. */
 export function Risks() {
   const markets = useMarkets()
-  const vault = markets[0].snapshot?.vault
   const names = markets.map((m) => m.market.symbol).join(' or ')
   return (
     <section className="prose">
@@ -26,10 +25,9 @@ export function Risks() {
       <h2>If you borrow</h2>
       <ul>
         <li>
-          <strong>Liquidation sells everything you left, not only a part.</strong> It can happen once your debt passes{' '}
-          {vault ? fmtBps(vault.liquidationLtvBps, 0) : 'the liquidation limit'} of your collateral's value. The caller
-          earns {vault ? fmtBps(vault.liquidationRewardBps, 0) : 'a share'} of the debt repaid. Anything left after the
-          debt and reward goes back to you.
+          <strong>Liquidation sells everything you left, not only a part.</strong> It can happen once your debt passes
+          the limit of that token, shown below. The caller earns a share of the debt repaid. Anything left after the debt
+          and reward goes back to you.
         </li>
         <li>
           The interest rate is not fixed. It can reach 100% a year when most of the ETH is lent out, for example because
@@ -66,6 +64,12 @@ export function Risks() {
           <ul>
             <li>{market.risks.lend}</li>
             {market.risks.borrow !== market.risks.lend && !market.risks.lend.startsWith(market.risks.borrow.slice(0, -1)) && <li>{market.risks.borrow}</li>}
+            {snapshot && (
+              <li>
+                A loan can be liquidated above {fmtBps(snapshot.vault.liquidationLtvBps, 0)} of the value of the {market.symbol}, and
+                the caller earns {fmtBps(snapshot.vault.liquidationRewardBps, 0)} of the debt repaid.
+              </li>
+            )}
             {snapshot && (
               <li>
                 Limits: {fmtEth(snapshot.pool.depositCap, 2)} in deposits, {fmtEth(snapshot.vault.globalDebtCap, 2)} in loans and{' '}

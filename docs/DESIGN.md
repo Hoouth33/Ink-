@@ -84,6 +84,7 @@ The same cap limits the opposite attack, holding a pump for 45 minutes and borro
 | Liquidation reward | 5% of debt repaid | Pays the caller's gas and risk |
 | Minimum sale result | 70% of value at the liquidation price | Stops a caller from sandwiching the sale |
 | Pool deposit cap | 2 ETH at launch (contract default 10) | Limits what lenders can lose |
+| Who pays for a bad loan | The protocol's reserves first, then the lenders | Its 15% of the interest is the first loss |
 | Global debt cap | 0.7 ETH at launch (contract default 5) | Keeps attacks unprofitable (see above) |
 | Per-wallet debt cap | 0.7 ETH | Spreads risk across borrowers. One person can use several wallets, so the global cap is the real limit |
 | Minimum loan | 0.01 ETH | Keeps every loan worth liquidating; fixed in the contract |

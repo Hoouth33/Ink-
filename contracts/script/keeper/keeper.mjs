@@ -42,6 +42,7 @@ const LIQUIDATOR_ABI = ["function quoteSell(uint256 amountIn) view returns (uint
 
 const LOG_CHUNK = 1000; // the public Ink RPC refuses wider eth_getLogs ranges
 const REORG_OVERLAP = 20;
+const MAX_RPC_LAG = 1000; // blocks
 const CHUNKS_PER_POKE = Number(process.env.CHUNKS_PER_POKE ?? 200); // about 20 seconds of scanning
 const CHAIN_ID = 57073;
 const DEFAULT_RPCS = "https://rpc-gel.inkonchain.com,https://rpc-qnd.inkonchain.com";
@@ -213,10 +214,17 @@ async function borrowedEvents(vault, from, to) {
 async function discoverBorrowers(market) {
   const { vault, startBlock, borrowers, name } = market;
   const head = await provider.getBlockNumber();
+  if (startBlock > head) throw new Error(`START_BLOCK ${startBlock} is in the future, the chain is at ${head}`);
+  // An RPC can be a little behind, but progress far ahead of the chain is wrong and would hide every new borrower.
+  if (market.scannedTo > head + MAX_RPC_LAG) {
+    logError(`${name}saved progress is ahead of the chain (${market.scannedTo} > ${head}), scanning again`, "");
+    market.scannedTo = startBlock - 1;
+  }
+  let pricesOk = true;
   let from = Math.max(startBlock, market.scannedTo + 1 - REORG_OVERLAP);
   for (let chunk = 1; from <= head; chunk++) {
     // A long scan must not leave a gap in the prices.
-    if (chunk % CHUNKS_PER_POKE === 0) await pokeAll();
+    if (chunk % CHUNKS_PER_POKE === 0 && (await pokeAll()).includes(false)) pricesOk = false;
     const to = Math.min(from + LOG_CHUNK - 1, head);
     for (const event of await borrowedEvents(vault, from, to)) {
       const who = getAddress(event.args.borrower);
@@ -227,6 +235,7 @@ async function discoverBorrowers(market) {
     from = to + 1;
   }
   saveState();
+  if (!pricesOk) throw new Error("some prices could not be recorded during the scan");
 }
 
 // ---- Transactions ----
