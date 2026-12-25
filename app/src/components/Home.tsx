@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { InkHero } from './InkHero'
 import { useMarkets } from '../data/ProtocolProvider'
 import type { PoolState } from '../data/types'
 import { ratesAfter } from '../lib/rates'
@@ -10,23 +11,31 @@ export function Home() {
   const { snapshot, market } = markets[0]
   const { symbol } = market
   const names = markets.map((m) => m.market.symbol).join(' or ')
+  const list = markets.map((m) => m.market.symbol).join(' and ')
   const loanFor1 = snapshot && minBig((snapshot.oracle.price * snapshot.vault.maxLtvBps) / 10_000n, snapshot.vault.walletDebtCap, snapshot.vault.globalDebtCap)
 
   return (
     <div className="home">
       <section className="hero">
-        <div>
-          <h1>Get ETH without selling your {names}</h1>
-          <p>Leave your tokens, take ETH now, and get them back when you repay. Have ETH instead? Lend it and earn interest.</p>
+        <InkHero />
+        <div className="hero-text">
+          <h1>Liquid NFT lending marketplace</h1>
+          <p>
+            Borrow ETH against the tokens behind your NFTs, or lend ETH and earn the interest. Now taking {list} as
+            collateral.
+          </p>
           <div className="hero-actions">
             <a className="btn" href="#borrow">Borrow ETH</a>
             <a className="btn btn-quiet" href="#lend">Lend ETH</a>
           </div>
         </div>
+      </section>
+
+      <section className="listing" aria-label="Markets">
         <table className="markets">
           <thead>
             <tr>
-              <th scope="col">Token</th>
+              <th scope="col">Collateral</th>
               <th scope="col">Worth</th>
               <th scope="col">Borrow for</th>
               <th scope="col">Lend and earn</th>
@@ -112,7 +121,7 @@ export function Home() {
             <li><strong>If you lend:</strong> when the price falls very fast, the sale may not cover the loans, and you can lose part or all of your ETH.</li>
             <li><strong>It is new:</strong> no outside firm has audited it. Only use what you can afford to lose.</li>
           </ul>
-          <a href="#risks">Read all the risks</a>
+          <a href="#risks">Read all the risks</a> or <a href="#docs">how it works in detail</a>
         </div>
       </section>
     </div>

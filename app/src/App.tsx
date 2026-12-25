@@ -2,6 +2,7 @@ import { ConnectButton } from '@rainbow-me/rainbowkit'
 import { useEffect, useState } from 'react'
 import { Borrow } from './components/Borrow'
 import { DemoControls } from './components/DemoControls'
+import { Docs } from './components/Docs'
 import { Home } from './components/Home'
 import { Lend } from './components/Lend'
 import { Risks } from './components/Risks'
@@ -11,31 +12,35 @@ import { CONFIG_PROBLEM, MARKETS, USE_MOCK, type MarketId } from './config/marke
 import { addressUrl } from './config/chain'
 import { MarketScope, useMarkets } from './data/ProtocolProvider'
 
-type Page = 'home' | 'borrow' | 'lend' | 'risks'
+type Page = 'home' | 'borrow' | 'lend' | 'docs' | 'risks'
 const PAGES: { id: Page; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'borrow', label: 'Borrow' },
   { id: 'lend', label: 'Lend' },
+  { id: 'docs', label: 'Docs' },
   { id: 'risks', label: 'Risks' },
 ]
 
-/** #borrow, #lend/quotron, … */
-function fromHash(): { page: Page; market?: MarketId } {
-  const [page, market] = window.location.hash.slice(1).split('/')
-  return { page: PAGES.find((p) => p.id === page)?.id ?? 'home', market: MARKETS.find((m) => m.id === market)?.id }
+/** #borrow, #lend/quotron, #docs/rates, … */
+function fromHash(): { page: Page; part?: string; market?: MarketId } {
+  const [page, part] = window.location.hash.slice(1).split('/')
+  return { page: PAGES.find((p) => p.id === page)?.id ?? 'home', part, market: MARKETS.find((m) => m.id === part)?.id }
 }
 
 export default function App() {
   const markets = useMarkets()
   const [page, setPage] = useState<Page>(() => fromHash().page)
+  const [part, setPart] = useState(() => fromHash().part)
   const [marketId, setMarketId] = useState<MarketId>(() => fromHash().market ?? MARKETS[0].id)
 
   useEffect(() => {
     const onHash = () => {
       const next = fromHash()
       setPage(next.page)
+      setPart(next.part)
       if (next.market) setMarketId(next.market)
-      window.scrollTo(0, 0)
+      // A docs section scrolls to itself.
+      if (!(next.page === 'docs' && next.part)) window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
@@ -98,6 +103,7 @@ export default function App() {
             {USE_MOCK && forms && marketId === m.id && <DemoControls />}
           </MarketScope>
         ))}
+        {page === 'docs' && <Docs section={part} />}
         {page === 'risks' && <Risks />}
       </main>
 
