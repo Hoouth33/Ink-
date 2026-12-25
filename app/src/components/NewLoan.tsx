@@ -77,7 +77,7 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
     onStart()
     const steps: Step[] = []
     if (adding > 0n) {
-      if (user.wiredAllowance < adding) steps.push({ label: `Allow InkVault to use this ${symbol}`, send: () => actions.approveWired(adding) })
+      if (user.wiredAllowance < adding) steps.push({ label: `Allow Inkpawn to use this ${symbol}`, send: () => actions.approveWired(adding) })
       steps.push({ label: `Leave the ${symbol}`, send: () => actions.depositCollateral(adding) })
     }
     steps.push({ label: `Get ${fmtEth(eth)}`, send: () => actions.borrow(eth, adding > 0n ? wired : 0n) })

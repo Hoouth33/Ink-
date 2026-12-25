@@ -53,7 +53,7 @@ export default function App() {
             <path className="cut" d="M16 6.5c-3.9 5.6-6.5 8.9-6.5 12.4a6.5 6.5 0 0 0 13 0c0-3.5-2.6-6.8-6.5-12.4z" />
             <path d="M12.5 19.2h7" stroke="currentColor" strokeWidth="2" />
           </svg>
-          InkVault
+          Inkpawn
         </a>
         <nav>
           {PAGES.map((p) => (
@@ -69,7 +69,7 @@ export default function App() {
         {CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{CONFIG_PROBLEM}</Alert>}
         {USE_MOCK && (
           <p className="strip">
-            <strong>Demo.</strong> InkVault is not live yet. The numbers are made up and no real money moves.
+            <strong>Demo.</strong> Inkpawn is not live yet. The numbers are made up and no real money moves.
           </p>
         )}
         {!USE_MOCK && forms && (

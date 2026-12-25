@@ -17,7 +17,7 @@ const wallets = projectId
   : [injectedWallet, rabbyWallet]
 
 const connectors = connectorsForWallets([{ groupName: 'Wallets', wallets }], {
-  appName: 'InkVault',
+  appName: 'Inkpawn',
   // RainbowKit requires a value even when no WalletConnect-based wallet is listed.
   projectId: projectId || 'inkvault-no-walletconnect',
 })

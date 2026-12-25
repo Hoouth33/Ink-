@@ -9,7 +9,7 @@ export function Risks() {
     <section className="prose">
       <h1>Risks</h1>
       <p>
-        InkVault is experimental. <strong>No outside firm has audited it.</strong> Only use money you can afford to lose
+        Inkpawn is experimental. <strong>No outside firm has audited it.</strong> Only use money you can afford to lose
         completely.
       </p>
       <h2>If you lend ETH</h2>

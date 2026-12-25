@@ -1,4 +1,6 @@
-# InkVault
+# Inkpawn
+
+The product is called Inkpawn. The contracts were deployed under an earlier name, so the code and the contracts say `InkVault`.
 
 Borrow ETH against WIRED on Ink. MVP: pool lending, WIRED only, capped, open to all borrowers.
 

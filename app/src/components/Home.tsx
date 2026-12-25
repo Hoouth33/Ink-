@@ -50,7 +50,7 @@ export function Home() {
       </section>
 
       <section className="block">
-        <h2>What is InkVault?</h2>
+        <h2>What is Inkpawn?</h2>
         <p className="lead">
           A place to borrow and lend ETH. Every loan is backed by {names}, the tokens behind NFT collections on Ink. You use it with
           your own wallet: no sign-up and no paperwork.
@@ -64,7 +64,7 @@ export function Home() {
           <div className="flow">
             <div className="flow-box"><strong>People with ETH</strong><span>lend it</span></div>
             <div className="flow-arrows"><span className="go">ETH</span><span className="back">ETH + interest</span></div>
-            <div className="flow-box flow-main"><strong>InkVault</strong><span>lends the ETH, holds the tokens</span></div>
+            <div className="flow-box flow-main"><strong>Inkpawn</strong><span>lends the ETH, holds the tokens</span></div>
             <div className="flow-arrows"><span className="go">ETH</span><span className="back">Tokens, until repaid</span></div>
             <div className="flow-box"><strong>People with {names}</strong><span>borrow, then repay</span></div>
           </div>

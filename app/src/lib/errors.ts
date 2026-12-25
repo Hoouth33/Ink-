@@ -17,7 +17,7 @@ const HINTS: [RegExp, string][] = [
   [/collateralpaused/i, 'Adding collateral is not open right now.'],
   [/paused/i, 'New loans are paused right now.'],
   [/depositcap/i, 'The pool is almost full. Try a smaller amount.'],
-  [/globalcap|global.?debt|globaldebtcap/i, 'InkVault has reached its lending limit. Try a smaller amount.'],
+  [/globalcap|global.?debt|globaldebtcap/i, 'Inkpawn has reached its lending limit. Try a smaller amount.'],
   [/walletcap|wallet.?debt|walletdebtcap/i, 'This is above the limit for one wallet.'],
   [/cap/i, 'This is above the lending limit.'],
   [/debttoosmall/i, 'The smallest loan is 0.01 ETH.'],
@@ -28,7 +28,7 @@ const HINTS: [RegExp, string][] = [
   [/nodebt/i, 'You have no loan to repay.'],
   [/ethtransferfailed/i, 'Your wallet contract refused the ETH transfer.'],
   [/cash|liquidity|insufficient.?assets/i, 'The pool does not have that much free ETH right now.'],
-  [/allowance/i, 'Allow InkVault to use your tokens first.'],
+  [/allowance/i, 'Allow Inkpawn to use your tokens first.'],
   [/balance/i, 'Insufficient balance.'],
   [/zero|amount/i, 'Enter a valid amount.'],
 ]
