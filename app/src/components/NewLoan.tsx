@@ -63,7 +63,7 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
   const cannot =
     blocked ??
     (!available
-      ? `${pool.cash >= MIN_LOAN * 2n ? 'The limit for all loans together has been reached' : 'All the ETH is lent out'} right now. You can still see how a loan would look.`
+      ? `${pool.cash >= MIN_LOAN * 2n ? 'The limit for all loans together has been reached' : pool.totalAssets < MIN_LOAN ? 'Nobody has lent ETH here yet, so there is nothing to borrow' : 'All the ETH is lent out'} right now. You can still see how a loan would look.`
       : undefined) ??
     (user && !hasWired ? `This wallet has no ${symbol}. The numbers below are an example.` : undefined)
 

@@ -17,15 +17,16 @@ Fork tests use `INK_RPC_URL` (defaults to the public Ink RPC) and pin block 6422
 
 ## Live contracts (Ink mainnet)
 
-| WIRED market | Address |
-| --- | --- |
-| Pool | `0xbfFFDA3f40784c55E148d970d1bc3E00F95Adc2D` |
-| Collateral vault | `0x40293162cbFa2903424f72B7592039338b897114` |
-| Oracle | `0x2E0eB27AafC9896fa968a21b616fC8d421317734` |
-| Liquidator | `0xbF970d2CC5276571F79cB6A3c8366D7ef16174bb` |
-| Owner (Safe, 3 of 3) | `0xc09cC45EdF3Cb96f187bBCE38ca3BF0fED3c6D14` |
+| | WIRED market | QUOTRON market |
+| --- | --- | --- |
+| Pool | `0xbfFFDA3f40784c55E148d970d1bc3E00F95Adc2D` | `0x1190a15856BDb5F3FE0150958C71910503c8fC0F` |
+| Collateral vault | `0x40293162cbFa2903424f72B7592039338b897114` | `0x5320b8aC70Ff9e00Fe68986b1F56C8282715Af71` |
+| Oracle | `0x2E0eB27AafC9896fa968a21b616fC8d421317734` | `0x3C73675e2C5Cbe9681B71699302Fd1865fea191d` |
+| Liquidator | `0xbF970d2CC5276571F79cB6A3c8366D7ef16174bb` | `0x0e4Ed76c7fFAe80916609b0a35E61F7FE26fFacE` |
 
-Deployed on 2026-12-24 from commit `86bd93e`, block 64644924.
+The Safe `0xc09cC45EdF3Cb96f187bBCE38ca3BF0fED3c6D14` (3 of 3) owns all of them.
+
+WIRED was deployed on 2026-12-24 from commit `86bd93e` in block 64644924, QUOTRON on 2026-12-25 from the same contracts in block 64665565.
 
 ## Deploy to Ink mainnet
 
