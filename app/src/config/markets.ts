@@ -10,7 +10,7 @@ export type Market = {
   token: Address
   contracts?: MarketContracts
   /** names used by the collection */
-  nft: { many: string; plain: string; active: string }
+  nft: { one: string; many: string; plain: string; active: string }
   /** risks of this token only, shown before anyone uses it */
   risks: { lend: string; borrow: string }
   /** price in the demo, in ETH */
@@ -37,7 +37,7 @@ const ALL: Market[] = [
     symbol: 'WIRED',
     token: '0xC7d264d906B488ef6660005af5450c979F58006c',
     contracts: readContracts('VITE_', [env.VITE_POOL, env.VITE_VAULT, env.VITE_ORACLE]),
-    nft: { many: 'WIRED NFTs', plain: 'not activated', active: 'Activated NFTs (the ones that earn)' },
+    nft: { one: 'WIRED NFT', many: 'WIRED NFTs', plain: 'not activated', active: 'Activated NFTs (the ones that earn)' },
     risks: {
       lend: 'The team behind WIRED can change its token contract and the fee of its market. That could hurt lenders.',
       borrow: 'The team behind WIRED can change its token contract and the fee of its market.',
@@ -49,7 +49,7 @@ const ALL: Market[] = [
     symbol: 'QUOTRON',
     token: '0xfe858a0Dd13DB45Cc11E89902B44e139865e2012',
     contracts: readContracts('VITE_QUOTRON_', [env.VITE_QUOTRON_POOL, env.VITE_QUOTRON_VAULT, env.VITE_QUOTRON_ORACLE]),
-    nft: { many: 'QUOTRONS terminals', plain: 'not hardwired', active: 'Hardwired terminals' },
+    nft: { one: 'QUOTRONS terminal', many: 'QUOTRONS terminals', plain: 'not hardwired', active: 'Hardwired terminals' },
     risks: {
       lend: 'The team behind QUOTRON can pause the token, and can take all the ETH out of its only market, at any time. The QUOTRON could then not be sold, and lenders could lose their ETH.',
       borrow: 'The team behind QUOTRON can pause the token at any time. While it is paused, you cannot get your QUOTRON back.',

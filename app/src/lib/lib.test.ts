@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PoolState, UserState, VaultState, OracleState } from '../data/types'
 import { fmt, fmtBps, MAX_UINT, parseAmount } from './format'
-import { describeCushion, loanFor, MIN_LOAN, nftsLost, priceCushionBps } from './loan'
+import { describeCushion, loanFor, MIN_LOAN, nftChoices, nftsLost, priceCushionBps } from './loan'
 import { borrowApr, ratesAfter } from './rates'
 import { liquidationPrice, ltvBps, maxBorrowAmount, maxCollateralWithdrawal, maxDepositAmount, maxWithdrawal, repayAllValue } from './risk'
 
@@ -117,6 +117,14 @@ describe('new loan', () => {
     expect(priceCushionBps((35n * ETH) / 100n, ETH / 2n, v, crash)).toBe(0n)
     expect(describeCushion(3000n).level).toBe('err')
     expect(describeCushion(8000n).level).toBe('ok')
+  })
+  it('offers whole NFTs only, up to what the wallet holds', () => {
+    const labels = (balance: bigint) => nftChoices(balance).map((c) => c.label)
+    expect(labels(ETH - 1n)).toEqual([])
+    expect(labels(ETH)).toEqual(['1 NFT'])
+    expect(labels(3n * ETH + ETH / 2n)).toEqual(['1 NFT', '2 NFTs', '3 NFTs'])
+    expect(labels(7n * ETH)).toEqual(['1 NFT', '2 NFTs', '3 NFTs', 'All 7'])
+    expect(nftChoices(7n * ETH).at(-1)?.count).toBe(7)
   })
   it('counts the NFTs that leave with the tokens', () => {
     expect(nftsLost(3n * ETH + ETH / 2n, ETH / 4n)).toBe(0n)

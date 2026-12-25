@@ -43,3 +43,10 @@ export function describeCushion(bps: bigint): Cushion {
 
 /** Whole WIRED leaving the wallet: how many NFTs disappear. */
 export const nftsLost = (balance: bigint, leaving: bigint) => balance / WAD - (balance - leaving) / WAD
+
+/** Buttons for "use my NFTs": 1, 2, 3 and all of them, as far as the wallet's whole tokens go. */
+export function nftChoices(balance: bigint): { count: number; label: string }[] {
+  const whole = Number(balance / WAD)
+  const few = [1, 2, 3].filter((n) => n <= whole).map((n) => ({ count: n, label: n === 1 ? '1 NFT' : `${n} NFTs` }))
+  return whole > 3 ? [...few, { count: whole, label: `All ${whole}` }] : few
+}

@@ -6,6 +6,7 @@ import { ratesAfter } from '../lib/rates'
 import { useTx } from '../lib/useTx'
 import { Cushion } from './Cushion'
 import { hasAckedNftWarning, NftWarningModal } from './NftWarning'
+import { NftPicker } from './NftPicker'
 import { SliderField } from './SliderField'
 import { Row } from './Stat'
 import { TxStatus } from './TxStatus'
@@ -104,6 +105,7 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
         disabled={busy}
         problem={wiredProblem}
       />
+      <NftPicker value={wired} onPick={setWired} disabled={busy} />
       <SliderField
         id={`${market.id}-eth`}
         label="I get now"
