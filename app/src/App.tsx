@@ -53,10 +53,13 @@ export default function App() {
     <div className="app">
       <header className="header">
         <a className="brand" href="#home">
-          <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden>
-            <rect width="32" height="32" rx="4" fill="currentColor" />
-            <path className="cut" d="M16 6.5c-3.9 5.6-6.5 8.9-6.5 12.4a6.5 6.5 0 0 0 13 0c0-3.5-2.6-6.8-6.5-12.4z" />
-            <path d="M12.5 19.2h7" stroke="currentColor" strokeWidth="2" />
+          {/* The logo: a pawn made of ink. */}
+          <svg viewBox="-24 -26 560 560" width="30" height="30" aria-hidden>
+            <rect x="-24" y="-26" width="560" height="560" rx="90" fill="#1b3fd6" />
+            <path fill="#fff" d="M256 34C240 76 156 112 156 196a100 100 0 0 0 200 0C356 112 272 76 256 34Z" />
+            <path fill="#fff" d="M180 278H332a20 20 0 0 1 0 40H180a20 20 0 0 1 0-40Z" />
+            <path fill="#fff" d="M206 300H306C308 352 326 380 362 398C388 410 404 420 404 440C404 464 386 474 360 474H152C126 474 108 464 108 440C108 420 124 410 150 398C186 380 204 352 206 300Z" />
+            <path fill="none" stroke="#1b3fd6" strokeWidth="22" strokeLinecap="round" d="M200 200a56 56 0 0 0 36 50" />
           </svg>
           Inkpawn
         </a>

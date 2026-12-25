@@ -106,9 +106,6 @@ input {
   font-weight: 650;
   text-decoration: none;
 }
-.brand .cut {
-  fill: var(--page);
-}
 .header nav {
   display: flex;
   gap: 24px;
