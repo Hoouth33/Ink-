@@ -80,11 +80,6 @@ export default function App() {
             <strong>Demo.</strong> Inkpawn is not live yet. The numbers are made up and no real money moves.
           </p>
         )}
-        {!USE_MOCK && forms && (
-          <p className="strip">
-            <strong>New and not audited.</strong> Only use what you can afford to lose.
-          </p>
-        )}
         {forms && error && <Alert kind="err" title="Something is wrong">{error}</Alert>}
         {(forms ? stale : markets.some((m) => m.stale)) && (
           <Alert kind="warn" title="Connection problem">
