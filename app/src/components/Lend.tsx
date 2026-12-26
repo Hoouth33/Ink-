@@ -145,7 +145,7 @@ export function Lend() {
             <li>If most of the ETH is lent out, you may have to wait to take yours.</li>
             <li>The rate goes up when people borrow or take their ETH out, and down when people repay or lend.</li>
           </ul>
-          <a href="#risks">Read all the risks</a>
+          <a href="#docs/lend">How lending works</a>
           <Details title="Pool details">
             <Row label="Total in the pool" value={fmtEth(pool.totalAssets, 3)} />
             <Row label="Lent out" value={`${fmtEth(pool.totalDebt, 3)} (${fmtWadPct(pool.utilization, 0)})`} />

@@ -226,10 +226,6 @@ export function Docs({ section }: { section?: string }) {
             contracts, without a waiting period. Repaying a loan is never paused, and lenders can always take out ETH that is
             not lent out.
           </p>
-          <p>
-            The code was reviewed with automated and AI tools. <strong>No outside firm has audited it.</strong> Read{' '}
-            <a href="#risks">all the risks</a> before you use it.
-          </p>
         </>
       ),
     },

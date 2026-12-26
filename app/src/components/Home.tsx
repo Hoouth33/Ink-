@@ -122,9 +122,8 @@ export function Home() {
           <ul className="know">
             <li><strong>If you borrow:</strong> when the price falls too much, everything you left is sold to pay your loan. What is left over comes back to you in ETH.</li>
             <li><strong>If you lend:</strong> when the price falls very fast, the sale may not cover the loans, and you can lose part or all of your ETH.</li>
-            <li><strong>It is new:</strong> no outside firm has audited it. Only use what you can afford to lose.</li>
           </ul>
-          <a href="#risks">Read all the risks</a> or <a href="#docs">how it works in detail</a>
+          <a href="#docs">Read how it works in detail</a>
         </div>
       </section>
     </div>

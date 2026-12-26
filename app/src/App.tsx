@@ -5,20 +5,18 @@ import { DemoControls } from './components/DemoControls'
 import { Docs } from './components/Docs'
 import { Home } from './components/Home'
 import { Lend } from './components/Lend'
-import { Risks } from './components/Risks'
 import { Alert } from './components/Stat'
 import { TokenPicker } from './components/TokenPicker'
 import { CONFIG_PROBLEM, MARKETS, USE_MOCK, type MarketId } from './config/markets'
 import { addressUrl } from './config/chain'
 import { MarketScope, useMarkets } from './data/ProtocolProvider'
 
-type Page = 'home' | 'borrow' | 'lend' | 'docs' | 'risks'
+type Page = 'home' | 'borrow' | 'lend' | 'docs'
 const PAGES: { id: Page; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'borrow', label: 'Borrow' },
   { id: 'lend', label: 'Lend' },
   { id: 'docs', label: 'Docs' },
-  { id: 'risks', label: 'Risks' },
 ]
 
 /** #borrow, #lend/quotron, #docs/rates, … */
@@ -102,11 +100,10 @@ export default function App() {
           </MarketScope>
         ))}
         {page === 'docs' && <Docs section={part} />}
-        {page === 'risks' && <Risks />}
       </main>
 
       <footer className="footer">
-        <span>Runs on the Ink network. New and not audited: use at your own risk.</span>
+        <span>Runs on the Ink network.</span>
         <span className="footer-links">
           {MARKETS.map((m) => (
             <span key={m.id}>

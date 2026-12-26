@@ -121,7 +121,7 @@ export function Borrow() {
             <li>{market.risks.borrow}</li>
           </ul>
           <p><a href="#docs/start">No {symbol} or NFT? Start here</a></p>
-          <a href="#risks">Read all the risks</a>
+          <a href="#docs/liquidations">How liquidations work</a>
           <Details title="Prices and limits">
             <Row label="Yearly rate" value={rate} />
             <Row label={`1 ${symbol} counts as`} value={fmtEth(oracle.price)} />
