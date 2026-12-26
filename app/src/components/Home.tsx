@@ -111,6 +111,9 @@ export function Home() {
             <a href="#lend">See what you could earn</a>
           </article>
         </div>
+        <p className="no-nft">
+          <strong>No NFT?</strong> You can lend ETH, or borrow with a small part of a token. <a href="#docs/start">Start here</a>
+        </p>
       </section>
 
       <section className="block">

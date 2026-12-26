@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PoolState, UserState, VaultState, OracleState } from '../data/types'
 import { fmt, fmtBps, MAX_UINT, parseAmount } from './format'
-import { describeCushion, loanFor, MIN_LOAN, nftChoices, nftsLost, priceCushionBps } from './loan'
+import { describeCushion, loanFor, MIN_LOAN, nftChoices, nftsLost, priceCushionBps, smallestCollateral } from './loan'
 import { borrowApr, ratesAfter } from './rates'
 import { liquidationPrice, ltvBps, maxBorrowAmount, maxCollateralWithdrawal, maxDepositAmount, maxWithdrawal, repayAllValue } from './risk'
 
@@ -89,6 +89,13 @@ describe('rates', () => {
 })
 
 describe('new loan', () => {
+  it('the amount the docs suggest is enough for the smallest loan, even after a 10% fall', () => {
+    const need = smallestCollateral(vault, oracle)!
+    const fallen = { price: (oracle.price * 9n) / 10n } as OracleState
+    const rich = { ...vault, walletDebtCap: ETH, globalDebtCap: ETH } as VaultState
+    expect(loanFor(need.tokens, { pool: pool({ cash: ETH }), vault: rich, oracle: fallen }).max).toBeGreaterThan(MIN_LOAN)
+    expect(smallestCollateral(vault, { price: 0n } as OracleState)).toBeUndefined()
+  })
   const market = (p: Partial<PoolState>) => ({
     pool: pool({ cash: 2n * ETH, ...p }),
     vault: { ...vault, walletDebtCap: (7n * ETH) / 10n, globalDebtCap: (7n * ETH) / 10n } as VaultState,

@@ -949,6 +949,10 @@ input[type='range']:disabled {
 .paths li {
   padding: 3px 0;
 }
+.block > .no-nft {
+  grid-column: -2 / -1;
+  margin-top: 24px;
+}
 .gain {
   margin-bottom: 14px;
   padding-top: 14px;
@@ -985,6 +989,10 @@ input[type='range']:disabled {
 .prose h2 {
   margin: 32px 0 10px;
   font-size: 1.15rem;
+}
+.prose h3 {
+  margin: 22px 0 6px;
+  font-size: 1rem;
 }
 .prose ul {
   padding-left: 20px;

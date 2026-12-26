@@ -2,8 +2,8 @@ import { useEffect, type ReactNode } from 'react'
 import { MARKETS } from '../config/markets'
 import { addressUrl } from '../config/chain'
 import { useMarkets } from '../data/ProtocolProvider'
-import { fmtBps, fmtEth, fmtWadPct } from '../lib/format'
-import { MIN_LOAN } from '../lib/loan'
+import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
+import { MIN_LOAN, smallestCollateral } from '../lib/loan'
 
 /** What the protocol does, for people who want more than the home page. Keep in step with docs/DESIGN.md. */
 export function Docs({ section }: { section?: string }) {
@@ -30,6 +30,52 @@ export function Docs({ section }: { section?: string }) {
           <p>
             It takes {names} today. Each token has its own pool, so a loss in one never reaches the people who lend to the
             other. Everything runs in contracts: there is no account to open and nobody approves your loan.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'start',
+      title: 'No NFT? Start here',
+      body: (
+        <>
+          <p>You do not need an NFT to use Inkpawn. You need a wallet with a little ETH on the Ink network. This is real money, so start small.</p>
+          <h3>Lend ETH</h3>
+          <ol>
+            <li>Open <a href="#lend">Lend</a> and pick a pool.</li>
+            <li>Supply a small amount of ETH.</li>
+            <li>Take it out whenever it is not lent to somebody.</li>
+          </ol>
+          <h3>Borrow with part of a token</h3>
+          <p>A whole token comes with an NFT, but a part of one is enough for a loan. For the smallest loan, {fmtEth(MIN_LOAN, 2)}, you need about:</p>
+          <div className="scroll">
+            <table className="plain">
+              <thead>
+                <tr><th scope="col">Token</th><th scope="col">Amount</th><th scope="col">Worth</th><th scope="col">Address on Ink</th></tr>
+              </thead>
+              <tbody>
+                {markets.map(({ market, snapshot }) => {
+                  const need = snapshot && smallestCollateral(snapshot.vault, snapshot.oracle)
+                  return (
+                    <tr key={market.id}>
+                      <td>{market.symbol}</td>
+                      <td>{need ? fmt(need.tokens, 4) : '…'}</td>
+                      <td>{need ? fmtEth(need.worth, 3) : '…'}</td>
+                      <td><a href={addressUrl(market.token)} target="_blank" rel="noreferrer">{market.token}</a></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <ol>
+            <li>Buy the token on its main market. Use the link on the collection's own page, and check that the address is the one above.</li>
+            <li>Open <a href="#borrow">Borrow</a>, leave the token and take the ETH.</li>
+            <li>Repay when you want, then take the token back.</li>
+          </ol>
+          <p>
+            Each purchase and each sale of these tokens costs about 3% in market fees, and their price can fall while you hold
+            them. A loan is only possible when somebody has supplied ETH to that pool.
           </p>
         </>
       ),

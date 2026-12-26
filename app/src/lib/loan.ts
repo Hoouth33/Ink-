@@ -41,6 +41,13 @@ export function describeCushion(bps: bigint): Cushion {
   return { level: 'err', title: bps === 0n ? 'No room left' : 'Little room' }
 }
 
+/** What the smallest loan needs, with a fifth more than the minimum so a small price move does not stop it. */
+export function smallestCollateral(vault: VaultState, oracle: OracleState): { tokens: bigint; worth: bigint } | undefined {
+  if (oracle.price === 0n || vault.maxLtvBps === 0n) return undefined
+  const worth = (MIN_LOAN * 10_000n * 12n) / (vault.maxLtvBps * 10n)
+  return { tokens: (worth * WAD) / oracle.price, worth }
+}
+
 /** Whole WIRED leaving the wallet: how many NFTs disappear. */
 export const nftsLost = (balance: bigint, leaving: bigint) => balance / WAD - (balance - leaving) / WAD
 
