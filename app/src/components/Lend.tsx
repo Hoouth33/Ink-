@@ -15,12 +15,14 @@ export function Lend() {
   const { snapshot, actions, market } = useProtocol()
   const { symbol } = market
   const tx = useTx()
-  const [tab, setTab] = useState<Tab>('deposit')
+  const [chosenTab, setTab] = useState<Tab>('deposit')
   const [input, setInput] = useState('0.5')
   const [all, setAll] = useState(false)
 
   if (!snapshot) return null
   const { pool, oracle, user } = snapshot
+  // With nothing left here there is nothing to take out, and no tabs to leave that form.
+  const tab: Tab = user && user.supplied > 0n ? chosenTab : 'deposit'
   // Loans cannot be secured or sold right now, so new ETH would only take over the risk of the people leaving.
   const unsafe = oracle.tokenPaused || !oracle.safe
   const closed = pool.depositCap === 0n

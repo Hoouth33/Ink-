@@ -68,7 +68,8 @@ export default function App() {
             </a>
           ))}
         </nav>
-        <ConnectButton chainStatus="none" showBalance={false} accountStatus="address" />
+        {/* The chain part only shows on a wrong network, where it is the only way to switch or disconnect. */}
+        <ConnectButton chainStatus="full" showBalance={false} accountStatus="address" />
       </header>
 
       <main>
