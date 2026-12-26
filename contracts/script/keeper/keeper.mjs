@@ -48,6 +48,7 @@ const CHAIN_ID = 57073;
 const DEFAULT_RPCS = "https://rpc-gel.inkonchain.com,https://rpc-qnd.inkonchain.com";
 const RPC_TIMEOUT_MS = 10_000;
 const READ_CHUNK = 50;
+const NONCE_MEMORY_MS = 60_000;
 const TX_ATTEMPTS = 3; // each attempt after the first replaces the transaction with a higher fee
 const TX_WAIT_MS = Number(process.env.TX_WAIT_MS ?? 30_000);
 const TX_POLL_MS = 1_000;
@@ -240,6 +241,7 @@ async function discoverBorrowers(market) {
 
 // ---- Transactions ----
 
+let lastMined = null; // { next, at }: the nonce after our newest mined transaction, and when we saw it
 let lastSent = null; // nonce and fees of the newest broadcast, to outbid it if it gets stuck
 
 /**
@@ -262,6 +264,16 @@ async function feesFor(nonce) {
   }
   if (maxPriorityFeePerGas > maxFeePerGas) maxPriorityFeePerGas = maxFeePerGas;
   return { maxFeePerGas, maxPriorityFeePerGas };
+}
+
+/**
+ * The next nonce to use. A node behind the others can still answer with the count from before our last transaction, and
+ * the network refuses a nonce twice. Our own memory wins for a minute; after that the chain is right, even if a
+ * reorganisation dropped the transaction.
+ */
+async function nextNonce() {
+  const count = await provider.getTransactionCount(signer.address, "latest");
+  return lastMined && Date.now() - lastMined.at < NONCE_MEMORY_MS ? Math.max(count, lastMined.next) : count;
 }
 
 /** Polls for the receipt of any of `hashes`. A failed read is retried, not thrown. */
@@ -291,7 +303,7 @@ async function send(name, contract, method, args) {
   await contract[method].staticCall(...args); // surface reverts before paying gas
   const call = await contract[method].populateTransaction(...args);
   const gasLimit = ((await contract[method].estimateGas(...args)) * 3n) / 2n; // costs vary between blocks
-  const nonce = await provider.getTransactionCount(signer.address, "latest");
+  let nonce = await nextNonce();
   const hashes = [];
   for (let i = 0; i < TX_ATTEMPTS; i++) {
     const fees = await feesFor(nonce);
@@ -299,19 +311,24 @@ async function send(name, contract, method, args) {
     const { hash } = Transaction.from(signed);
     hashes.push(hash);
     lastSent = { nonce, ...fees };
+    let usedNonce = false;
     try {
       await provider.send("eth_sendRawTransaction", [signed]);
       log(`${name} sent ${hash}`);
     } catch (err) {
       // It may have reached the network anyway, so still look for its receipt.
       logError(`${name} broadcast:`, err);
+      usedNonce = err.code === "NONCE_EXPIRED";
     }
     const receipt = await waitForAny(hashes);
     if (receipt) {
+      lastMined = { next: nonce + 1, at: Date.now() };
       if (receipt.status !== 1) throw new Error(`reverted in block ${receipt.blockNumber}`);
       log(`${name} mined in block ${receipt.blockNumber}`);
       return;
     }
+    // Something else took this nonce, so trying it again can never work.
+    if (usedNonce) nonce = Math.max(nonce + 1, await nextNonce());
   }
   throw new Error(`not mined after ${TX_ATTEMPTS} attempts`);
 }

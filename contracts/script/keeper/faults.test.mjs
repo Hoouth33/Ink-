@@ -34,7 +34,7 @@ const abi = new Interface([
 const rpcError = (message) => Object.assign(new Error(message), { code: -32005 });
 
 /** `minesAt(sent)` decides whether the newest transaction is mined; `receiptFailures` breaks receipt reads. */
-async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, maxSent = Infinity, saleWorks = true, oracleOf } = {}) {
+async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, maxSent = Infinity, saleWorks = true, oracleOf, countLag = 0 } = {}) {
   const sent = [];
   const mined = new Map();
   let requests = 0;
@@ -75,11 +75,15 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
         ranges.push([from, to]);
         return [];
       }
-      case "eth_getTransactionCount": return toQuantity(new Set([...mined.values()].map((t) => t.nonce)).size);
+      case "eth_getTransactionCount": {
+        const count = new Set([...mined.values()].map((t) => t.nonce)).size;
+        return toQuantity(Math.max(0, count - countLag));
+      }
       case "eth_call": return call(params[0].data ?? params[0].input, params[0].to);
       case "eth_sendRawTransaction": {
         if (sent.length >= maxSent) throw rpcError("insufficient funds");
         const tx = Transaction.from(params[0]);
+        if ([...mined.values()].some((t) => t.nonce === tx.nonce)) throw rpcError("nonce too low");
         sent.push({ name: abi.parseTransaction(tx).name, args: abi.parseTransaction(tx).args, nonce: tx.nonce, maxFee: tx.maxFeePerGas, tip: tx.maxPriorityFeePerGas, hash: tx.hash });
         if (minesAt(sent)) mined.set(tx.hash, tx);
         return tx.hash;
@@ -214,6 +218,15 @@ test("serves several markets from one wallet, each with its own borrowers", asyn
   assert.deepEqual(rpc.sent.map((s) => s.name), ["poke", "poke", "liquidate", "liquidate"]);
   assert.deepEqual(rpc.sent.map((s) => s.nonce), [0, 1, 2, 3]);
   assert.deepEqual(rpc.sent.slice(2).map((s) => s.args[0].toLowerCase()), [GOOD, "0x" + "44".repeat(20)]);
+});
+
+test("a node that is one transaction behind does not stop the second market", async (t) => {
+  const rpc = await fakeRpc({ countLag: 1 });
+  t.after(rpc.close);
+  const second = getAddress("0x" + "bb".repeat(20));
+  const { code, out } = await runOnce([rpc.url], { settings: { ORACLE_ADDRESS: `${VAULT},${second}`, VAULT_ADDRESS: `${VAULT},${second}`, START_BLOCK: "4000,4500" } });
+  assert.equal(code, 0, out);
+  assert.deepEqual(rpc.sent.map((s) => s.nonce), [0, 1]);
 });
 
 test("refuses lists that do not match", async (t) => {
