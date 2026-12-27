@@ -123,8 +123,13 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
         <>
           <Cushion debt={eth} collateral={wired} vault={vault} oracle={oracle} />
           <div className="terms">
-            <Row label="Cost" value={`about ${fmtEth((eth * rate) / WAD / 12n)} a month`} />
-            <Row label="Yearly rate with this loan, then it varies" value={fmtWadPct(rate)} />
+            {/* A loan the pool cannot make has no rate: it would only show the maximum. */}
+            {eth <= pool.cash && (
+              <>
+                <Row label="Cost" value={`about ${fmtEth((eth * rate) / WAD / 12n)} a month`} />
+                <Row label="Yearly rate with this loan, then it varies" value={fmtWadPct(rate)} />
+              </>
+            )}
             <Row label="The rate can go up to" value={`${fmtWadPct(pool.rateModel.max, 0)} a year`} />
             <Row label="Repay" value="Whenever you want" />
             {lost > 0n && <Row label="NFTs that disappear from your wallet" value={`up to ${lost}`} />}

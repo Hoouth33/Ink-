@@ -40,6 +40,9 @@ export function Docs({ section }: { section?: string }) {
       body: (
         <>
           <p>You do not need an NFT to use Inkpawn. You need a wallet with a little ETH on the Ink network. This is real money, so start small.</p>
+          <p>
+            Your ETH is on another network? Move it with the <a href="https://inkonchain.com/bridge" target="_blank" rel="noreferrer">official Ink bridge</a>.
+          </p>
           <h3>Lend ETH</h3>
           <ol>
             <li>Open <a href="#lend">Lend</a> and pick a pool.</li>
@@ -48,7 +51,7 @@ export function Docs({ section }: { section?: string }) {
           </ol>
           <h3>Borrow with part of a token</h3>
           <p>A whole token comes with an NFT, but a part of one is enough for a loan. For the smallest loan, {fmtEth(MIN_LOAN, 2)}, you need about:</p>
-          <div className="scroll">
+          <div className="scroll" tabIndex={0}>
             <table className="plain">
               <thead>
                 <tr><th scope="col">Token</th><th scope="col">Amount</th><th scope="col">Worth</th><th scope="col">Address on Ink</th></tr>
@@ -196,7 +199,7 @@ export function Docs({ section }: { section?: string }) {
       body: (
         <>
           <p>The limits are small on purpose. They keep known attacks on these small markets unprofitable.</p>
-          <div className="scroll">
+          <div className="scroll" tabIndex={0}>
             <table className="plain">
               <thead>
                 <tr><th scope="col">Pool</th><th scope="col">Deposits</th><th scope="col">All loans</th><th scope="col">One wallet</th></tr>
@@ -233,7 +236,7 @@ export function Docs({ section }: { section?: string }) {
       id: 'contracts',
       title: 'Contracts',
       body: MARKETS.some((m) => m.contracts) ? (
-        <div className="scroll">
+        <div className="scroll" tabIndex={0}>
           <table className="plain">
             <thead>
               <tr><th scope="col">Contract</th><th scope="col">Address on Ink</th></tr>

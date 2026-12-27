@@ -11,7 +11,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   render() {
     if (!this.state.failed) return this.props.children
     return (
-      <div className="app crash">
+      <div className="wide crash">
         <h1>This page stopped working</h1>
         <p>
           Your funds are not affected. If you just approved something in your wallet, check there whether it went through

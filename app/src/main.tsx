@@ -1,7 +1,7 @@
 import '@rainbow-me/rainbowkit/styles.css'
-import '@fontsource-variable/ibm-plex-sans'
+import '@fontsource-variable/archivo/standard.css'
 import './styles.css'
-import { darkTheme, lightTheme, RainbowKitProvider } from '@rainbow-me/rainbowkit'
+import { lightTheme, RainbowKitProvider } from '@rainbow-me/rainbowkit'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -13,10 +13,8 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { ProtocolProvider } from './data/ProtocolProvider'
 
 const queryClient = new QueryClient()
-const walletTheme = {
-  lightMode: lightTheme({ accentColor: '#0c0f12', borderRadius: 'small' }),
-  darkMode: darkTheme({ accentColor: '#eceff1', accentColorForeground: '#0d0f11', borderRadius: 'small' }),
-}
+const walletTheme = lightTheme({ accentColor: '#0a0d14', borderRadius: 'none' })
+walletTheme.fonts.body = "'Archivo Variable', system-ui, sans-serif"
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

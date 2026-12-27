@@ -20,6 +20,11 @@ export function Borrow() {
     if (hasLoan) setManaging(true)
   }, [hasLoan])
 
+  // The good news is at the top of the ticket, the button that was pressed at the bottom.
+  useEffect(() => {
+    if (done) document.getElementById('ticket')?.scrollIntoView()
+  }, [done])
+
   if (!snapshot) return null
   const { pool, vault, oracle, user } = snapshot
   const rate = fmtWadPct(aprFromRate(pool.borrowRatePerSecond))
@@ -37,15 +42,6 @@ export function Borrow() {
 
   return (
     <>
-      <header className="page-head">
-        <h1>{hasLoan ? 'Your loan' : showLoan ? `Your ${symbol}` : 'Borrow ETH'}</h1>
-        <p>
-          {showLoan
-            ? `Repay, add ${symbol} or take it back. There is no deadline.`
-            : `Choose how much ${symbol} to leave and how much ETH you want. Repay to get your ${symbol} back.`}
-        </p>
-      </header>
-
       {done && (
         <Alert kind="ok" title={done.title} onClose={() => setDone(undefined)}>
           {done.text}
@@ -83,8 +79,7 @@ export function Borrow() {
         </Alert>
       )}
 
-      <div className="split">
-        <section className="panel">
+      <section className="panel">
           {showLoan ? (
             <ManageLoan
               startWith={hasLoan ? 'repay' : 'withdraw'}
@@ -107,10 +102,11 @@ export function Borrow() {
               onWithdraw={() => setManaging(true)}
             />
           )}
-        </section>
+      </section>
 
-        <aside className="facts">
-          <h2>How it works</h2>
+      <p className="fine">{market.risks.borrow}</p>
+      <Details title="Before you borrow">
+        <div className="facts">
           <ul>
             <li>Your {symbol} stays in the contract until you repay.</li>
             <li>
@@ -118,10 +114,11 @@ export function Borrow() {
               sold. What is left after the loan and a fee comes back to you in ETH.
             </li>
             <li>Your {market.nft.many} may come back with different art.</li>
-            <li>{market.risks.borrow}</li>
           </ul>
           <p><a href="#docs/start">No {symbol} or NFT? Start here</a></p>
-          <a href="#docs/liquidations">How liquidations work</a>
+          <p><a href="#docs/liquidations">How liquidations work</a></p>
+        </div>
+      </Details>
           <Details title="Prices and limits">
             <Row label="Yearly rate" value={rate} />
             <Row label={`1 ${symbol} counts as`} value={fmtEth(oracle.price)} />
@@ -132,8 +129,6 @@ export function Borrow() {
             <Row label="Most for one wallet" value={fmtEth(vault.walletDebtCap, 2)} />
             <Row label="Left for everyone" value={`${fmt(left, 3)} of ${fmtEth(vault.globalDebtCap, 2)}`} />
           </Details>
-        </aside>
-      </div>
     </>
   )
 }

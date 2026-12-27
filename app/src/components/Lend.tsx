@@ -75,11 +75,6 @@ export function Lend() {
 
   return (
     <>
-      <header className="page-head">
-        <h1>Lend ETH</h1>
-        <p>People borrow it against their {symbol} and pay you interest. Take it out whenever the pool has free ETH.</p>
-      </header>
-      <div className="split">
         <section className="panel">
           {user && user.supplied > 0n && (
             <div className="figures">
@@ -136,18 +131,22 @@ export function Lend() {
           <TxStatus state={tx.state} onClose={tx.reset} />
         </section>
 
-        <aside className="facts">
-          <h2>How it works</h2>
+        <p className="fine">
+          <strong>You can lose money.</strong> {market.risks.lend}
+        </p>
+        <Details title="Before you lend">
+          <div className="facts">
           <ul>
             <li>
-              <strong>You can lose money.</strong> If {symbol} falls very fast, selling it may not cover the loans, and lenders
+              If {symbol} falls very fast, selling it may not cover the loans, and lenders
               take the loss.
             </li>
-            <li>{market.risks.lend}</li>
             <li>If most of the ETH is lent out, you may have to wait to take yours.</li>
             <li>The rate goes up when people borrow or take their ETH out, and down when people repay or lend.</li>
           </ul>
-          <a href="#docs/lend">How lending works</a>
+          <p><a href="#docs/lend">How lending works</a></p>
+          </div>
+        </Details>
           <Details title="Pool details">
             <Row label="Total in the pool" value={fmtEth(pool.totalAssets, 3)} />
             <Row label="Lent out" value={`${fmtEth(pool.totalDebt, 3)} (${fmtWadPct(pool.utilization, 0)})`} />
@@ -156,8 +155,6 @@ export function Lend() {
             <Row label="Borrowers pay" value={`${fmtWadPct(aprFromRate(pool.borrowRatePerSecond))} a year`} />
             {user && <Row label="Your pool shares" value={fmt(user.shares)} />}
           </Details>
-        </aside>
-      </div>
     </>
   )
 }

@@ -35,6 +35,7 @@ export function SliderField({ id, label, unit, value, onChange, min = 0n, max, d
         <span className="slide-value">
           <input
             id={id}
+            className={value.length > 7 ? 'long' : undefined}
             inputMode="decimal"
             autoComplete="off"
             value={value}
