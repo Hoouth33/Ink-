@@ -7,16 +7,17 @@ import { Home } from './components/Home'
 import { Lend } from './components/Lend'
 import { Alert } from './components/Stat'
 import { TokenPicker } from './components/TokenPicker'
-import { CONFIG_PROBLEM, MARKETS, USE_MOCK, type MarketId } from './config/markets'
+import { CONFIG_PROBLEM, MARKETS, PAWN, USE_MOCK, type MarketId } from './config/markets'
 import { addressUrl } from './config/chain'
 import { MarketScope, useMarkets } from './data/ProtocolProvider'
 
 type Page = 'home' | 'borrow' | 'lend' | 'docs'
 const PAGES: Page[] = ['home', 'borrow', 'lend', 'docs']
-/** The first three are places on the front page. */
+/** All but the last are places on the front page. */
 const LINKS = [
   { id: 'markets', label: 'Markets' },
   { id: 'how', label: 'How it works' },
+  { id: 'token', label: 'Token' },
   { id: 'security', label: 'Security' },
   { id: 'docs', label: 'Docs' },
 ]
@@ -141,6 +142,7 @@ export default function App() {
           <span>Inkpawn runs on the Ink network</span>
         <span className="footer-links">
           <a href="https://x.com/InkPawn_Finance" target="_blank" rel="noreferrer">X: @InkPawn_Finance</a>
+          <a href={addressUrl(PAWN)} target="_blank" rel="noreferrer">PAWN token</a>
           {MARKETS.map((m) => (
             <span key={m.id}>
               <a href={addressUrl(m.token)} target="_blank" rel="noreferrer">{m.symbol}</a>

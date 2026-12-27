@@ -3,6 +3,7 @@ import { useMarkets } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtBps, fmtEth, fmtWadPct, maxBig, minBig } from '../lib/format'
 import { Sprite } from './Sprite'
 import { Row } from './Stat'
+import { Token } from './Token'
 
 /** Everything under the ticket: the markets, how a loan goes, and what to know before using it. */
 export function Home() {
@@ -63,6 +64,8 @@ export function Home() {
           </p>
         </div>
       </section>
+
+      <Token />
 
       <section className="security" id="security">
         <div className="wide">

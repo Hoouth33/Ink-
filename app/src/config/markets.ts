@@ -1,5 +1,8 @@
 import { getAddress, isAddress, type Address } from 'viem'
 
+/** Inkpawn's own token, name Inkpawn, symbol PAWN. */
+export const PAWN: Address = '0xf5a34B640d5Ec57B96bf947Fd638899A1256e798'
+
 export type MarketId = 'wired' | 'quotron'
 export type MarketContracts = { pool: Address; vault: Address; oracle: Address }
 
