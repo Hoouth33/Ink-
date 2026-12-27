@@ -106,6 +106,7 @@ export default function App() {
       <footer className="footer">
         <span>Runs on the Ink network.</span>
         <span className="footer-links">
+          <a href="https://x.com/InkPawn_Finance" target="_blank" rel="noreferrer">X: @InkPawn_Finance</a>
           {MARKETS.map((m) => (
             <span key={m.id}>
               <a href={addressUrl(m.token)} target="_blank" rel="noreferrer">{m.symbol}</a>
