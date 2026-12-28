@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useMarkets } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtBps, fmtEth, fmtWadPct, maxBig, minBig } from '../lib/format'
 import { Sprite } from './Sprite'
+import { Stake } from './Stake'
 import { Row } from './Stat'
 import { Token } from './Token'
 
@@ -66,6 +67,8 @@ export function Home() {
       </section>
 
       <Token />
+
+      <Stake />
 
       <section className="security" id="security">
         <div className="wide">

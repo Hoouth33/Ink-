@@ -11,6 +11,9 @@ library InkAddresses {
     /// Uniswap v4 PoolManager used by the WIRED pool.
     address internal constant POOL_MANAGER = 0x360E68faCcca8cA495c1B759Fd9EEe466db9FB32;
 
+    /// Inkpawn's own token, symbol PAWN. Staked for a share of protocol fee revenue and an interest discount rebate.
+    address internal constant PAWN = 0xf5a34B640d5Ec57B96bf947Fd638899A1256e798;
+
     // WIRED (Chimera 404). Both token and collection are upgradeable proxies.
     /// ERC20 side of WIRED. 1 token (1e18) == 1 NFT. This is the collateral asset.
     address internal constant WIRED = 0xC7d264d906B488ef6660005af5450c979F58006c;

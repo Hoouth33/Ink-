@@ -2,12 +2,16 @@
 
 The product is called Inkpawn. The contracts were deployed under an earlier name, so the code and the contracts say `InkVault`.
 
-Borrow ETH against WIRED on Ink. MVP: pool lending, WIRED only, capped, open to all borrowers.
+Borrow ETH against WIRED or QUOTRON on Ink, funded by ETH lenders. Each market is a separate, capped pool, open to all borrowers.
+
+PAWN (`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) is Inkpawn's own token and sits at the centre of the protocol: staking it shares protocol fee revenue paid in ETH and cuts loan interest by up to 15%. Staking is not live yet; see `docs/STAKING.md`. Official X: [@INKpawnFi](https://x.com/INKpawnFi).
 
 - `contracts/` Foundry project.
 - `contracts/script/keeper/` bot that keeps the oracle fresh and liquidates.
 - `app/` frontend.
 - `docs/DESIGN.md` design, flows, parameters. `docs/CHIMERA_NOTES.md` on-chain findings.
+- `docs/STAKING.md` PAWN staking, the interest discount rebate, and its launch checklist. The
+  staking vault is not deployed yet; the site shows it as not live until `VITE_PAWN_STAKING` is set.
 
 ```bash
 cd contracts && forge test

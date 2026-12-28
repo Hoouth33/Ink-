@@ -1,6 +1,6 @@
 # InkVault MVP design
 
-InkVault lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRON has a second, separate pool: see below.
+InkVault lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRON has a second, separate pool: see below. PAWN, Inkpawn's own token, sits at the centre of the protocol: staking it shares protocol fee revenue and cuts loan interest. Staking is designed and documented in `docs/STAKING.md` but is not deployed or live yet.
 
 ## Collateral: the WIRED ERC20, not the NFT
 
@@ -19,8 +19,9 @@ WIRED is a Chimera 404 asset: an ERC20 (`0xC7d2…006c`) paired with an ERC721 c
 | `InkVaultCollateral` | A | WIRED collateral, LTV, caps, whitelist, pause, liquidation flow |
 | `InkVaultOracle` | B | Own TWAP of the v4 pool spot price, circuit breaker |
 | `InkVaultLiquidator` | B | Sells WIRED for WETH on the v4 pool |
+| `PawnStakingVault` | — | PAWN staking: fee revenue share and interest discount rebate. Not deployed yet; see `docs/STAKING.md` |
 
-Admin of every contract: an `Ownable2Step` owner, set to the partners' Safe after deploy. Pool and Vault are UUPS upgradeable (OpenZeppelin v5). Oracle and Liquidator are plain contracts; the Vault has admin setters to swap them.
+Admin of every contract: an `Ownable2Step` owner, set to the partners' Safe after deploy. Pool and Vault are UUPS upgradeable (OpenZeppelin v5). Oracle, Liquidator and the staking vault are plain contracts; the Vault has admin setters to swap the oracle and liquidator.
 
 ## Flows
 
@@ -120,6 +121,29 @@ Lending stops when a tenth of the team's full-range liquidity leaves, because th
 Before signing any upgrade, read `WIRED()` on the new vault implementation: both vaults have the same layout, and the wrong one would point at the other token.
 
 One keeper process serves both pools from one wallet.
+
+## PAWN staking: fee share and interest discount
+
+PAWN (`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) is at the centre of Inkpawn. Staking it in
+`PawnStakingVault` gives holders a share of protocol fee revenue paid in ETH and a discount on
+loan interest in both markets. **Staking is not live yet**: the vault is not deployed, and the
+site shows staking as not live until `VITE_PAWN_STAKING` is set. Full design, rebate calculation
+and launch checklist: `docs/STAKING.md`.
+
+- Tiers: 250,000 PAWN staked takes 3% off the interest, 1,000,000 takes 5%, 5,000,000 takes
+  10%, 20,000,000 takes 15%. A stake counts toward the tier after a 12 hour activation delay;
+  requesting an unstake ends the discount and rewards at once, and the PAWN is withdrawable
+  after a 3 day cooldown.
+- The pools charge one global rate, so the discount is paid as an ETH **rebate** funded by
+  protocol fee revenue, settled per period on interest actually repaid. Lender yield is never
+  reduced, and the pool reserve (15% of the interest, the first-loss buffer) is never spent on
+  discounts or rewards.
+- Fee revenue split by policy, executed by the Safe: 50% to stakers, 25% to buyback and burn
+  of PAWN, 25% to reserve and liquidity. Rebate funding comes out of fee revenue before the
+  split. Rewards have no promised rate: stakers earn only fee revenue actually deposited.
+- Possible future uses — governance over parameters and new markets, priority access for new
+  market launches, keeper and liquidation incentives, discounts on future products — are
+  possibilities being explored, not promises, and none is live.
 
 ## Hook constraints the liquidator must respect
 

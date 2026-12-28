@@ -18,6 +18,7 @@ const LINKS = [
   { id: 'markets', label: 'Markets' },
   { id: 'how', label: 'How it works' },
   { id: 'token', label: 'Token' },
+  { id: 'stake', label: 'Stake' },
   { id: 'security', label: 'Security' },
   { id: 'docs', label: 'Docs' },
 ]

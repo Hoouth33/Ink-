@@ -25,6 +25,7 @@ Copy `.env.example` to `.env` (or `.env.local`). Values are baked in at build ti
 | `VITE_VAULT` | for live mode | `InkVaultCollateral` proxy address |
 | `VITE_ORACLE` | for live mode | `InkVaultOracle` address |
 | `VITE_QUOTRON_POOL`, `VITE_QUOTRON_VAULT`, `VITE_QUOTRON_ORACLE` | no | The QUOTRON market. Without them the site shows only WIRED |
+| `VITE_PAWN_STAKING` | no | `PawnStakingVault` address. Without it the site shows staking as not live and offers no stake transaction |
 | `VITE_RPC_URL` | no | Ink RPC, default `https://rpc-gel.inkonchain.com` |
 | `VITE_WALLETCONNECT_PROJECT_ID` | for a public site | WalletConnect Cloud project id (free). Without it only browser-extension wallets are offered, so most phones cannot connect. |
 | `VITE_DEMO` | no | Set to `1` to build the demo without addresses |

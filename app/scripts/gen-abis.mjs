@@ -13,6 +13,7 @@ const targets = [
   { file: 'src/InkVaultPool.sol', name: 'InkVaultPool', exportName: 'poolAbi', out: 'pool.ts' },
   { file: 'src/InkVaultCollateral.sol', name: 'InkVaultCollateral', exportName: 'vaultAbi', out: 'vault.ts' },
   { file: 'src/InkVaultOracle.sol', name: 'InkVaultOracle', exportName: 'oracleAbi', out: 'oracle.ts' },
+  { file: 'src/PawnStakingVault.sol', name: 'PawnStakingVault', exportName: 'pawnStakingAbi', out: 'pawnStaking.ts' },
   {
     file: 'src/interfaces/external/IChimeraToken404.sol',
     name: 'IChimeraToken404',

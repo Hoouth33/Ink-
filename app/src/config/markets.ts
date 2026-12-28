@@ -34,6 +34,22 @@ function readContracts(prefix: string, raw: (string | undefined)[]): MarketContr
 const problems: string[] = []
 const env = import.meta.env
 
+/**
+ * The PAWN staking vault, once it is deployed. Unset means staking is not live: the site shows the
+ * tiers as planned and offers no stake transaction, so nobody sends PAWN anywhere by mistake.
+ */
+function readStaking(raw: string | undefined): Address | undefined {
+  const value = raw?.trim() ?? ''
+  if (!value) return undefined
+  if (!isAddress(value, { strict: false })) {
+    problems.push('VITE_PAWN_STAKING must be a valid address.')
+    return undefined
+  }
+  return getAddress(value)
+}
+
+export const PAWN_STAKING: Address | undefined = readStaking(env.VITE_PAWN_STAKING)
+
 const ALL: Market[] = [
   {
     id: 'wired',
