@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
-import { MARKETS } from '../config/markets'
+import { MARKETS, PAWN, PAWN_STAKING } from '../config/markets'
 import { addressUrl } from '../config/chain'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
@@ -30,6 +30,10 @@ export function Docs({ section }: { section?: string }) {
           <p>
             It takes {names} today. Each token has its own pool, so a loss in one never reaches the people who lend to the
             other. Everything runs in contracts: there is no account to open and nobody approves your loan.
+          </p>
+          <p>
+            PAWN, Inkpawn's own token, sits at the centre of the protocol: staking it shares protocol fee revenue
+            paid in ETH and cuts loan interest by up to 15%. See <a href="#docs/staking">PAWN and staking</a>.
           </p>
         </>
       ),
@@ -195,13 +199,32 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'staking',
-      title: 'PAWN staking',
+      title: 'PAWN and staking',
       body: (
         <>
           <p>
-            Stake PAWN to share protocol fee revenue paid in ETH, and to get a discount on the interest of a loan in
-            either market. PAWN is never collateral, and nobody needs it to borrow or lend.
+            PAWN is at the centre of Inkpawn. Staking it is how holders share in what the protocol earns and pay
+            less to borrow.
           </p>
+          <div className="pawn-highlight">
+            <h3>What PAWN is for</h3>
+            <ul>
+              <li>
+                <strong>Earn from protocol fees.</strong> Half of protocol fee revenue goes to stakers, paid in ETH
+                and shared in proportion to the PAWN staked. There is no promised rate: stakers earn only what is
+                actually deposited.
+              </li>
+              <li>
+                <strong>Pay less interest.</strong> Staking cuts the interest on a loan in either market, from 3%
+                off at 250,000 PAWN staked to 15% off at 20,000,000 PAWN. The discount comes back as a rebate paid
+                from protocol fees.
+              </li>
+              <li>
+                <strong>Buyback and burn.</strong> A quarter of protocol fee revenue goes to buying PAWN back and
+                burning it. The rest goes to reserve and liquidity.
+              </li>
+            </ul>
+          </div>
           <table className="plain">
             <thead>
               <tr><th scope="col">PAWN staked</th><th scope="col">Off the interest</th></tr>
@@ -223,9 +246,19 @@ export function Docs({ section }: { section?: string }) {
             </li>
             <li>Rewards are fee revenue actually deposited for stakers. There is no promised rate.</li>
           </ul>
+          <div className="pawn-highlight">
+            <h3>Possible future uses</h3>
+            <p>
+              PAWN may also be used for governance over protocol parameters and new markets, priority access when
+              new markets launch, keeper and liquidation incentives, and discounts on future Inkpawn products.
+              These are possibilities being explored, not promises: none of them is live, and none comes with a
+              guaranteed return or a date.
+            </p>
+          </div>
           <p>
-            Staking is live only when the <a href="#stake">stake page</a> offers it with a vault address you can check
-            on the explorer. Until then, do not send PAWN to any address claiming to be the staking vault.
+            <strong>Staking is not live yet.</strong> It is live only when the <a href="#stake">stake page</a>{' '}
+            offers it with a vault address you can check on the explorer. Until then, do not send PAWN to the token
+            address or to any address claiming to be the staking vault.
           </p>
         </>
       ),
@@ -279,6 +312,16 @@ export function Docs({ section }: { section?: string }) {
               <tr><th scope="col">Contract</th><th scope="col">Address on Ink</th></tr>
             </thead>
             <tbody>
+              <tr>
+                <td>PAWN token</td>
+                <td><a href={addressUrl(PAWN)} target="_blank" rel="noreferrer">{PAWN}</a></td>
+              </tr>
+              {PAWN_STAKING && (
+                <tr>
+                  <td>PAWN staking vault</td>
+                  <td><a href={addressUrl(PAWN_STAKING)} target="_blank" rel="noreferrer">{PAWN_STAKING}</a></td>
+                </tr>
+              )}
               {MARKETS.flatMap((m) =>
                 m.contracts
                   ? ([['token', m.token], ['pool', m.contracts.pool], ['vault', m.contracts.vault], ['prices', m.contracts.oracle]] as const).map(

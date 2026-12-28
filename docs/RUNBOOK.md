@@ -40,3 +40,25 @@ What to do when launching, changing or rescuing InkVault. "Safe" is the partners
 - **TWAP window**: raising it stops loans and liquidations until the longer window is covered.
 - **Total debt cap**: it is what makes attacks unprofitable. Do not raise it without the measurements in DESIGN.md.
 - **Upgrades**: test on a fork with the live state first. The contracts refuse an implementation, oracle or liquidator made for another token.
+
+## PAWN staking
+
+Staking is not live until the staking vault is deployed and `VITE_PAWN_STAKING` is set in the
+app. Follow the launch checklist in `docs/STAKING.md`: simulate, deploy paused, the Safe calls
+`acceptOwnership()`, checks the tiers and the PAWN address
+(`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) on-chain, then unpauses staking.
+
+- **Fee revenue split (policy, executed by the Safe):** 50% to stakers via `fundRewards()`,
+  25% to buyback and burn of PAWN, 25% to reserve and liquidity. Rebate funding comes out of
+  fee revenue before the split. Never fund rewards or rebates from the pool reserve: it is the
+  first-loss buffer for lenders.
+- **Rebate settlement:** settle per period (weekly to start), separately per market, using the
+  formula in `docs/STAKING.md`. Credit only interest actually repaid, never more than the
+  funded rebate reserve or `maxRebatePerCredit` per account per period. Re-running a period
+  cannot pay twice: each account is credited at most once per period on-chain.
+- **Emergency:** `setStakingPaused(true)` stops new stakes only. Unstaking, withdrawing after
+  the 3 day cooldown, and claiming rewards and rebates are never paused, and the owner cannot
+  take staked PAWN, earned rewards or credited rebates.
+- **Announcements:** tiers are 250,000 / 1,000,000 / 5,000,000 / 20,000,000 PAWN for 3% / 5% /
+  10% / 15% off the interest, with a 12 hour activation delay and a 3 day unstake cooldown.
+  Announce those timings with any launch, so nobody stakes expecting an instant discount.

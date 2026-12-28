@@ -77,7 +77,6 @@ input {
 h1,
 .markets h2,
 .how h2,
-.token h2,
 .stake h2,
 .security h2,
 .proofs h3 {
@@ -924,7 +923,6 @@ input[type='range']:disabled {
   padding-block: clamp(48px, 7vw, 96px);
 }
 .how h2,
-.token h2,
 .stake h2,
 .security h2 {
   max-width: 19ch;
@@ -1011,9 +1009,88 @@ input[type='range']:disabled {
   margin-top: 14px;
 }
 .token .wide {
+  text-align: center;
+}
+.token h2 {
+  font-stretch: 122%;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  max-width: 19ch;
+  margin-inline: auto;
+  font-size: clamp(2.2rem, 4.5vw, 3.6rem);
+}
+.token-lede {
+  max-width: 62ch;
+  margin: 18px auto 0;
+  font-size: 1.15rem;
+}
+.token .wide > p {
+  max-width: 72ch;
+  margin-inline: auto;
+}
+.token .address {
+  max-width: 44ch;
+}
+.token-links {
+  justify-content: center;
+}
+.token-uses-title {
+  margin-top: 44px;
+  font-size: clamp(1.5rem, 2.6vw, 2.1rem);
+  font-weight: 800;
+}
+.token-uses {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
-  gap: 24px clamp(24px, 4vw, 56px);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 22px;
+  text-align: center;
+}
+.token-uses > div {
+  padding: 26px 22px;
+  border: 3px solid var(--ink);
+  background: var(--panel);
+}
+.token-uses h4 {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.token-uses p {
+  margin-top: 10px;
+  color: var(--muted);
+}
+.token-future {
+  max-width: 78ch;
+  margin: 36px auto 0;
+  padding: 26px clamp(20px, 4vw, 44px);
+  border-block: 3px solid var(--ink);
+}
+.token-future h3 {
+  font-size: clamp(1.3rem, 2.2vw, 1.7rem);
+  font-weight: 800;
+}
+.token-future p {
+  margin-top: 10px;
+  color: var(--muted);
+}
+.token-status {
+  margin-top: 30px;
+  font-size: 1.08rem;
+}
+.pawn-highlight {
+  margin: 22px 0;
+  padding: 24px clamp(18px, 4vw, 40px);
+  border: 3px solid var(--ink);
+  background: var(--wash);
+  text-align: center;
+}
+.pawn-highlight h3 {
+  margin-top: 0;
+}
+.pawn-highlight ul {
+  padding-left: 0;
+  list-style: none;
 }
 .address {
   margin: 18px 0;
@@ -1154,11 +1231,11 @@ input[type='range']:disabled {
   .bar nav a {
     font-size: 0.95rem;
   }
-  .token .wide,
   .stake .wide,
   .scenes,
   .proofs,
-  .know {
+  .know,
+  .token-uses {
     grid-template-columns: minmax(0, 1fr);
   }
 }

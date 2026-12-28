@@ -1,15 +1,33 @@
 # PAWN staking and the interest discount
 
-PAWN is Inkpawn's own token on Ink mainnet: `0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`.
-`PawnStakingVault` gives it two uses:
+PAWN is at the centre of Inkpawn. It is Inkpawn's own token on Ink mainnet:
+`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`. Staking it is how holders share in what the
+protocol earns and pay less to borrow.
 
-1. **A share of protocol fee revenue.** The owner deposits ETH fee revenue with `fundRewards()`;
-   it is shared pro rata by the PAWN staked at that moment and claimed with `claimRewards()`.
-   There is no promised rate: stakers earn only what is actually deposited.
-2. **A discount on loan interest** in both markets (WIRED and QUOTRON), paid as a rebate. See
-   "How the rebate is paid" below.
+**Staking is not live yet.** The staking vault is not deployed, and the site shows staking as
+not live until `VITE_PAWN_STAKING` is set to a deployed vault address. Do not send PAWN to the
+token address or to any address claiming to be the staking vault.
 
-PAWN is never collateral, and nobody needs PAWN to borrow or lend.
+## What PAWN is for
+
+1. **Earn from protocol fees.** Half of protocol fee revenue goes to stakers. The owner deposits
+   ETH fee revenue with `fundRewards()`; it is shared pro rata by the PAWN staked at that moment
+   and claimed with `claimRewards()`. There is no promised rate: stakers earn only what is
+   actually deposited.
+2. **Pay less interest.** Staking cuts the interest on a loan in both markets (WIRED and
+   QUOTRON), from 3% off at 250,000 PAWN staked to 15% off at 20,000,000 PAWN, paid as a rebate.
+   See "How the rebate is paid" below.
+3. **Buyback and burn.** A quarter of protocol fee revenue goes to buying PAWN back and burning
+   it, executed by the Safe. The remaining quarter goes to reserve and liquidity. See "Fee
+   revenue split" below.
+
+## Possible future uses
+
+PAWN may also be used for governance over protocol parameters and new markets, priority access
+when new markets launch, keeper and liquidation incentives, and discounts on future Inkpawn
+products. These are possibilities being explored, not promises: none of them is live, and none
+comes with a guaranteed return or a date. Any of them would be designed, documented and
+announced before it took effect.
 
 ## Parameters
 

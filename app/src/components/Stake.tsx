@@ -81,7 +81,6 @@ export function Stake() {
             </p>
           )}
           <p className="fine">
-            You do not need PAWN to borrow or lend, and PAWN is not accepted as collateral.{' '}
             <a href="#docs/staking">How staking and the rebate work</a>
           </p>
         </div>
