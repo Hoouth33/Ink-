@@ -66,6 +66,12 @@ contract InkVaultCollateral is
     mapping(address => bool) public isWhitelisted;
     /// @notice Blocks collateral from wallets without debt. Borrowers can always add collateral to protect a loan.
     bool public collateralPaused;
+    /// @notice Emergency pause guardian. Appended after every pre-existing variable so upgrading a
+    /// live proxy keeps the old storage layout untouched (it packs into the free bytes of the
+    /// `collateralPaused` slot). The guardian can only flip the two pause flags, instantly, so an
+    /// emergency never waits for the 48h timelock that owns this contract. It has no other power:
+    /// it cannot change parameters, oracle, liquidator, itself, or upgrade. Zero disables it.
+    address public guardian;
 
     // ---- Events (admin) ----
 
@@ -81,6 +87,7 @@ contract InkVaultCollateral is
     event WhitelistSet(address indexed who, bool allowed);
     event BorrowPausedSet(bool paused);
     event CollateralPausedSet(bool paused);
+    event GuardianSet(address indexed guardian);
     event SurplusPaid(address indexed borrower, uint256 amount, bool asWeth);
 
     // ---- Errors ----
@@ -105,6 +112,7 @@ contract InkVaultCollateral is
     error UnexpectedEth();
     error LiquidatorShortfall();
     error WrongToken();
+    error NotGuardianOrOwner();
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor(address wired, address weth) {
@@ -406,12 +414,26 @@ contract InkVaultCollateral is
         }
     }
 
-    function setBorrowPaused(bool paused) external onlyOwner {
+    /// @notice Set or clear the emergency pause guardian. Owner only, so once ownership moves to
+    /// the timelock, changing the guardian is itself a 48h-delayed operation.
+    function setGuardian(address guardian_) external onlyOwner {
+        guardian = guardian_;
+        emit GuardianSet(guardian_);
+    }
+
+    /// @dev Owner or guardian. The guardian exists so pausing in an emergency does not wait for
+    /// the timelock; unpausing is allowed too, so a mistaken pause can be undone instantly.
+    modifier onlyOwnerOrGuardian() {
+        if (msg.sender != owner() && msg.sender != guardian) revert NotGuardianOrOwner();
+        _;
+    }
+
+    function setBorrowPaused(bool paused) external onlyOwnerOrGuardian {
         borrowPaused = paused;
         emit BorrowPausedSet(paused);
     }
 
-    function setCollateralPaused(bool paused) external onlyOwner {
+    function setCollateralPaused(bool paused) external onlyOwnerOrGuardian {
         collateralPaused = paused;
         emit CollateralPausedSet(paused);
     }

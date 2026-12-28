@@ -43,10 +43,10 @@ What to do when launching, changing or rescuing InkVault. "Safe" is the partners
 
 ## PAWN staking
 
-Staking is not live until the staking vault is deployed and `VITE_PAWN_STAKING` is set in the
-app. Follow the launch checklist in `docs/STAKING.md`: simulate, deploy paused, the Safe calls
-`acceptOwnership()`, checks the tiers and the PAWN address
-(`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) on-chain, then unpauses staking.
+Staking is live since 2026-12-28. The vault is `0x45fa4BF960724f06D9b9A08C6494c204b26b4C54`,
+owned by the Safe, and the app reads it through `VITE_PAWN_STAKING` (also committed in
+`app/vercel.json`, so a redeploy from the repo keeps staking wired). The launch checklist in
+`docs/STAKING.md` is the record of how it went live.
 
 - **Fee revenue split (policy, executed by the Safe):** 50% to stakers via `fundRewards()`,
   25% to buyback and burn of PAWN, 25% to reserve and liquidity. Rebate funding comes out of

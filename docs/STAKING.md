@@ -4,9 +4,10 @@ PAWN is at the centre of Inkpawn. It is Inkpawn's own token on Ink mainnet:
 `0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`. Staking it is how holders share in what the
 protocol earns and pay less to borrow.
 
-**Staking is not live yet.** The staking vault is not deployed, and the site shows staking as
-not live until `VITE_PAWN_STAKING` is set to a deployed vault address. Do not send PAWN to the
-token address or to any address claiming to be the staking vault.
+**Staking is live** since 2026-12-28. The staking vault is
+`0x45fa4BF960724f06D9b9A08C6494c204b26b4C54` on Ink mainnet, owned by the partners' Safe, and the
+site reads it through `VITE_PAWN_STAKING`. Stake only through the site; never send PAWN to the
+token address or to any other address claiming to be the staking vault.
 
 ## What PAWN is for
 
@@ -111,10 +112,12 @@ Rebate funding comes out of the same fee revenue before the split, sized to the 
 the period. The split is policy, not code: the contract only guarantees that rewards and rebates
 are paid from ETH actually deposited for them.
 
-## Launch checklist
+## Launch checklist (done 2026-12-28)
 
-Nothing here is live until every step is done. The app shows staking as not live until
-`VITE_PAWN_STAKING` is set.
+Staking went live on 2026-12-28: the vault was deployed paused, the Safe accepted ownership,
+funded the first rebate reserve, `VITE_PAWN_STAKING` was set, and staking was unpaused. The
+checklist below is kept as the record of how it was launched and as the template for any future
+redeployment.
 
 1. Review and merge the staking pull request. An external audit is recommended before real PAWN
    is staked; the existing contracts have not been externally audited either.
