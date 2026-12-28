@@ -78,6 +78,7 @@ h1,
 .markets h2,
 .how h2,
 .token h2,
+.stake h2,
 .security h2,
 .proofs h3 {
   font-stretch: 122%;
@@ -918,11 +919,13 @@ input[type='range']:disabled {
 }
 .how,
 .token,
+.stake,
 .security {
   padding-block: clamp(48px, 7vw, 96px);
 }
 .how h2,
 .token h2,
+.stake h2,
 .security h2 {
   max-width: 19ch;
   font-size: clamp(1.9rem, 3.6vw, 3rem);
@@ -977,6 +980,35 @@ input[type='range']:disabled {
 }
 .token {
   background: var(--wash);
+}
+.stake .wide {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  gap: 24px clamp(24px, 4vw, 56px);
+}
+.stake-tiers {
+  margin-block: 18px;
+}
+.stake-form {
+  margin-top: 18px;
+}
+.stake-amount {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+  font-weight: 700;
+}
+.stake-amount input {
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  background: var(--panel);
+  font-size: 1.1rem;
+}
+.stake-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
 }
 .token .wide {
   display: grid;
@@ -1123,6 +1155,7 @@ input[type='range']:disabled {
     font-size: 0.95rem;
   }
   .token .wide,
+  .stake .wide,
   .scenes,
   .proofs,
   .know {

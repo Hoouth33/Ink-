@@ -194,6 +194,43 @@ export function Docs({ section }: { section?: string }) {
       ),
     },
     {
+      id: 'staking',
+      title: 'PAWN staking',
+      body: (
+        <>
+          <p>
+            Stake PAWN to share protocol fee revenue paid in ETH, and to get a discount on the interest of a loan in
+            either market. PAWN is never collateral, and nobody needs it to borrow or lend.
+          </p>
+          <table className="plain">
+            <thead>
+              <tr><th scope="col">PAWN staked</th><th scope="col">Off the interest</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>250,000</td><td>3%</td></tr>
+              <tr><td>1,000,000</td><td>5%</td></tr>
+              <tr><td>5,000,000</td><td>10%</td></tr>
+              <tr><td>20,000,000</td><td>15%</td></tr>
+            </tbody>
+          </table>
+          <ul>
+            <li>A stake counts toward the tier after 12 hours. Topping up restarts that wait for the new part only.</li>
+            <li>Requesting an unstake ends the discount and the rewards for that amount at once. The PAWN can be taken out after a 3 day cooldown.</li>
+            <li>
+              The discount is on the interest only, never the amount borrowed. You pay the full rate, and the discount
+              comes back as an ETH rebate settled per period from protocol fee revenue. Lenders still earn their full
+              share, and a rebate is only paid on interest you have actually repaid.
+            </li>
+            <li>Rewards are fee revenue actually deposited for stakers. There is no promised rate.</li>
+          </ul>
+          <p>
+            Staking is live only when the <a href="#stake">stake page</a> offers it with a vault address you can check
+            on the explorer. Until then, do not send PAWN to any address claiming to be the staking vault.
+          </p>
+        </>
+      ),
+    },
+    {
       id: 'limits',
       title: 'Limits',
       body: (
