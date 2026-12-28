@@ -158,7 +158,7 @@ contract InkVaultCollateral is
     // =====================================================================
 
     /// @inheritdoc IInkVaultCollateral
-    function depositCollateral(uint256 amount) external nonReentrant {
+    function depositCollateral(uint256 amount) public virtual nonReentrant {
         if (amount == 0) revert ZeroAmount();
         if (collateralPaused && pool.debtOf(msg.sender) == 0) revert CollateralPaused();
         uint256 before = WIRED.balanceOf(address(this));
