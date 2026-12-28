@@ -141,7 +141,7 @@ export default function App() {
         <div className="wide">
           <span>Inkpawn runs on the Ink network</span>
         <span className="footer-links">
-          <a href="https://x.com/InkPawn_Finance" target="_blank" rel="noreferrer">X: @InkPawn_Finance</a>
+          <a href="https://x.com/INKpawnFi" target="_blank" rel="noreferrer">X: @INKpawnFi</a>
           <a href={addressUrl(PAWN)} target="_blank" rel="noreferrer">PAWN token</a>
           {MARKETS.map((m) => (
             <span key={m.id}>
