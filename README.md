@@ -8,6 +8,8 @@ Borrow ETH against WIRED on Ink. MVP: pool lending, WIRED only, capped, open to 
 - `contracts/script/keeper/` bot that keeps the oracle fresh and liquidates.
 - `app/` frontend.
 - `docs/DESIGN.md` design, flows, parameters. `docs/CHIMERA_NOTES.md` on-chain findings.
+- `docs/STAKING.md` PAWN staking, the interest discount rebate, and its launch checklist. The
+  staking vault is not deployed yet; the site shows it as not live until `VITE_PAWN_STAKING` is set.
 
 ```bash
 cd contracts && forge test
