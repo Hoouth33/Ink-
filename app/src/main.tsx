@@ -13,7 +13,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 import { ProtocolProvider } from './data/ProtocolProvider'
 
 const queryClient = new QueryClient()
-const walletTheme = lightTheme({ accentColor: '#0a0d14', borderRadius: 'none' })
+const walletTheme = lightTheme({ accentColor: '#2f4bff', accentColorForeground: '#ffffff', borderRadius: 'medium' })
 walletTheme.fonts.body = "'Archivo Variable', system-ui, sans-serif"
 
 createRoot(document.getElementById('root')!).render(
@@ -21,7 +21,7 @@ createRoot(document.getElementById('root')!).render(
     <ErrorBoundary>
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
-        <RainbowKitProvider initialChain={ink} theme={walletTheme}>
+        <RainbowKitProvider initialChain={ink} theme={walletTheme} locale="en-US">
           <ProtocolProvider>
             <App />
           </ProtocolProvider>
