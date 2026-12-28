@@ -119,7 +119,6 @@ export default function App() {
         {/* The ticket stays mounted, so changing page or token never loses a pending transaction. */}
         <div className="wide hero" hidden={!front}>
           <div className="hero-copy">
-            <p className="eyebrow">Liquid NFT lending on Ink</p>
             <h1>Borrow ETH against your NFTs. Lend ETH and earn.</h1>
             <p>
               Get ETH for the tokens behind your WIRED and QUOTRON NFTs, without selling them. Or supply ETH to a
