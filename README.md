@@ -8,7 +8,7 @@ PAWN (`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) is Inkpawn's own token and s
 
 - `contracts/` Foundry project.
 - `contracts/script/keeper/` bot that keeps the oracle fresh and liquidates.
-- `app/` frontend.
+- `app/` frontend: markets, dashboard, protocol metrics, PAWN token and staking pages, and docs. Hero and metrics numbers are read from the pool contracts; staking stays gated by `VITE_PAWN_STAKING` until the vault is deployed.
 - `docs/DESIGN.md` design, flows, parameters. `docs/CHIMERA_NOTES.md` on-chain findings.
 - `docs/STAKING.md` PAWN staking, the interest discount rebate, and its launch checklist. The
   staking vault is not deployed yet; the site shows it as not live until `VITE_PAWN_STAKING` is set.

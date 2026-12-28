@@ -91,6 +91,7 @@ export function useChainProtocol(market: Market): Protocol {
       { ...pool, functionName: 'reserveFactorBps' },
       { ...vault, functionName: 'WIRED' },
       { address: c.token, abi: transfersOpenAbi, chainId: ink.id, functionName: 'transfersOpen' },
+      { ...vault, functionName: 'totalCollateral' },
     ],
     query: { refetchInterval: REFETCH_MS },
   })
@@ -151,6 +152,7 @@ export function useChainProtocol(market: Market): Protocol {
         whitelistEnabled: v<boolean>(11)!,
         borrowPaused: v<boolean>(12)!,
         collateralPaused: v<boolean>(22)!,
+        totalCollateral: big(30),
       },
       oracle: {
         price,

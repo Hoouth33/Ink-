@@ -9,15 +9,8 @@ import { PAWN, PAWN_STAKING } from '../config/markets'
 import { wagmiConfig } from '../config/wagmi'
 import { readableError } from '../lib/errors'
 import { fmt, fmtBps, fmtEth, parseAmount } from '../lib/format'
+import { PAWN_TIERS } from '../lib/metrics'
 import { Row } from './Stat'
-
-/** Planned tiers, shown before the vault is deployed. The contract is the source of truth once live. */
-const PLANNED_TIERS: [bigint, bigint][] = [
-  [250_000n * 10n ** 18n, 300n],
-  [1_000_000n * 10n ** 18n, 500n],
-  [5_000_000n * 10n ** 18n, 1_000n],
-  [20_000_000n * 10n ** 18n, 1_500n],
-]
 
 const erc20Abi = [
   { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'account', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] },
@@ -66,8 +59,13 @@ export function Stake() {
             either market. The discount comes back as a rebate paid from protocol fees, so lenders still earn their
             full share. It counts after 12 hours of staking, and unstaking takes a 3 day cooldown.
           </p>
+          <p>
+            Protocol fee revenue is split by policy, executed by the Safe: 50% to stakers, 25% to buying PAWN back
+            and burning it, and 25% to reserve and liquidity. Rebate funding comes out of fee revenue before the
+            split, and stakers earn only what is actually deposited: there is no promised rate.
+          </p>
           <div className="stake-tiers">
-            {PLANNED_TIERS.map(([threshold, bps]) => (
+            {PAWN_TIERS.map(([threshold, bps]) => (
               <Row key={threshold.toString()} label={`${fmt(threshold, 0)} PAWN`} value={`${fmtBps(bps, 0)} off the interest`} />
             ))}
           </div>

@@ -1,41 +1,21 @@
 import type { ReactNode } from 'react'
 import { useMarkets } from '../data/ProtocolProvider'
-import { aprFromRate, fmt, fmtBps, fmtEth, fmtWadPct, maxBig, minBig } from '../lib/format'
+import { fmtBps, fmtEth } from '../lib/format'
+import { MarketCards, MetricsSection } from './Metrics'
 import { Sprite } from './Sprite'
 import { Stake } from './Stake'
-import { Row } from './Stat'
 import { Token } from './Token'
 
-/** Everything under the ticket: the markets, how a loan goes, and what to know before using it. */
+/** Everything under the hero: markets, metrics, how a loan goes, PAWN, staking, and what to know before using it. */
 export function Home() {
   const markets = useMarkets()
   const s = markets.find((m) => m.snapshot)?.snapshot
   const maxLtv = s ? fmtBps(s.vault.maxLtvBps, 0) : 'a part'
   return (
     <>
-      <section className="markets" id="markets" aria-label="Markets">
-        {markets.map(({ market: m, snapshot: x }, i) => {
-          const most = x && minBig((x.oracle.price * x.vault.maxLtvBps) / 10_000n, x.vault.walletDebtCap, x.vault.globalDebtCap)
-          return (
-            <article key={m.id}>
-              <div className="sprites">
-                {[0, 1, 2, 3].map((n) => <Sprite key={n} market={m.id} n={n} look={n === 3 && i % 2 === 0 ? 4 : n} />)}
-              </div>
-              <h2>{m.symbol}</h2>
-              <div>
-                <Row label="Worth now" value={x ? `${fmt(x.oracle.price, 2)} ETH` : '…'} />
-                <Row label={`For 1 ${m.symbol} you can get`} value={most !== undefined ? `up to ${fmtEth(most, 2)}` : '…'} />
-                <Row label="Borrow for" value={x ? `${fmtWadPct(aprFromRate(x.pool.borrowRatePerSecond))} a year` : '…'} />
-                <Row label="Lend and earn" value={x ? `${fmtWadPct(aprFromRate(x.pool.supplyRatePerSecond))} a year` : '…'} />
-                <Row label="Free to borrow" value={x ? `${fmt(minBig(maxBig(0n, x.vault.globalDebtCap - x.pool.totalDebt), x.pool.cash), 2)} ETH` : '…'} />
-              </div>
-              <p className="go">
-                <a href={`#borrow/${m.id}`}>Borrow with {m.symbol}</a> <a href={`#lend/${m.id}`}>Lend to this pool</a>
-              </p>
-            </article>
-          )
-        })}
-      </section>
+      <MarketCards />
+
+      <MetricsSection />
 
       <section className="how" id="how">
         <div className="wide">

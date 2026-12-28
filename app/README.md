@@ -1,6 +1,10 @@
-# InkVault web app
+# Inkpawn web app
 
-Static single-page app for InkVault on Ink mainnet (chain id 57073): lend ETH, or borrow ETH against WIRED.
+Static single-page app for Inkpawn on Ink mainnet (chain id 57073): lend ETH, or borrow ETH against WIRED
+or QUOTRON. WIRED and QUOTRON are the only supported markets. The header links to Markets, Dashboard,
+Stake, Token, Security and Docs; the hero and the metrics section read TVL, total supplied and total
+borrowed from the pool contracts, and the dashboard shows the connected wallet's supplied, borrowed,
+collateral and liquidation risk per market, plus its PAWN stake when staking is configured.
 Vite + React + TypeScript, wagmi v2 + viem, RainbowKit. No backend.
 
 ## Run
@@ -69,8 +73,8 @@ maps error names to sentences by keyword.
 
 - `src/config/` – markets and their addresses (env), Ink chain, wagmi / RainbowKit config
 - `src/data/` – `Protocol` interface (`types.ts`), on-chain implementation (`chain.ts`), mock (`mock.ts`)
-- `src/components/` – Home page, Borrow (`NewLoan`, `ManageLoan`), Lend and Risks screens, the amount slider, the price cushion, NFT warning, transaction status
-- `src/lib/` – formatting, risk math (LTV, liquidation price), error messages, transaction hook
+- `src/components/` – Home page (market cards and protocol metrics in `Metrics.tsx`, token, stake, security), Dashboard, Borrow (`NewLoan`, `ManageLoan`), Lend, Docs, the amount slider, the price cushion, NFT warning, transaction status
+- `src/lib/` – formatting, risk math (LTV, liquidation price), aggregate/position metric calculations (`metrics.ts`, unit-tested in `metrics.test.ts`), error messages, transaction hook
 
 ## Behaviour notes
 
@@ -82,6 +86,7 @@ maps error names to sentences by keyword.
   `localStorage`.
 - **Approve:** WIRED is approved for the exact deposit amount, then deposited (two transactions).
 - Reads refresh every 15 s and after each transaction. If a refresh fails, the last values stay on screen with a warning.
+- Hero, market-card and metrics numbers come from the same pool/vault/oracle reads (TVL is supplied ETH plus collateral value at the oracle lending price). A market that cannot be read makes the totals partial and labelled as such; with no market read, no numbers are shown instead of invented ones. The demo build labels its numbers as made up.
 - **Every write** is simulated first, sent from the account on screen only, and given 50% more gas than estimated: WIRED
   transfers mint NFTs whose cost varies, and an exact limit can run out. Unused gas is not charged.
 - **Max** stays slightly under the limits that move with interest or price, so the transaction does not revert.
