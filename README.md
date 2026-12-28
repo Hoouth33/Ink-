@@ -4,14 +4,15 @@ The product is called Inkpawn. The contracts were deployed under an earlier name
 
 Borrow ETH against WIRED or QUOTRON on Ink, funded by ETH lenders. Each market is a separate, capped pool, open to all borrowers.
 
-PAWN (`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) is Inkpawn's own token and sits at the centre of the protocol: staking it shares protocol fee revenue paid in ETH and cuts loan interest by up to 15%. Staking is not live yet; see `docs/STAKING.md`. Official X: [@INKpawnFi](https://x.com/INKpawnFi).
+PAWN (`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) is Inkpawn's own token and sits at the centre of the protocol: staking it shares protocol fee revenue paid in ETH and cuts loan interest by up to 15%. Staking is live since 2026-12-28 in the vault `0x45fa4BF960724f06D9b9A08C6494c204b26b4C54`; see `docs/STAKING.md`. Official X: [@INKpawnFi](https://x.com/INKpawnFi).
 
 - `contracts/` Foundry project.
 - `contracts/script/keeper/` bot that keeps the oracle fresh and liquidates.
-- `app/` frontend: markets, dashboard, protocol metrics, PAWN token and staking pages, and docs. Hero and metrics numbers are read from the pool contracts; staking stays gated by `VITE_PAWN_STAKING` until the vault is deployed.
+- `app/` frontend: markets, dashboard, protocol metrics, PAWN token and staking pages, and docs. Hero and metrics numbers are read from the pool contracts; the staking page reads the live staking vault configured by `VITE_PAWN_STAKING`.
 - `docs/DESIGN.md` design, flows, parameters. `docs/CHIMERA_NOTES.md` on-chain findings.
-- `docs/STAKING.md` PAWN staking, the interest discount rebate, and its launch checklist. The
-  staking vault is not deployed yet; the site shows it as not live until `VITE_PAWN_STAKING` is set.
+- `docs/STAKING.md` PAWN staking and the interest discount rebate. The staking vault
+  `0x45fa4BF960724f06D9b9A08C6494c204b26b4C54` is live on Ink mainnet since 2026-12-28.
+- `docs/TIMELOCK.md` the 48 hour timelock and emergency guardian design for the lending contracts.
 
 ```bash
 cd contracts && forge test
@@ -28,7 +29,9 @@ Fork tests use `INK_RPC_URL` (defaults to the public Ink RPC) and pin block 6422
 | Oracle | `0x2E0eB27AafC9896fa968a21b616fC8d421317734` | `0x3C73675e2C5Cbe9681B71699302Fd1865fea191d` |
 | Liquidator | `0xbF970d2CC5276571F79cB6A3c8366D7ef16174bb` | `0x0e4Ed76c7fFAe80916609b0a35E61F7FE26fFacE` |
 
-The Safe `0xc09cC45EdF3Cb96f187bBCE38ca3BF0fED3c6D14` (3 of 3) owns all of them.
+The Safe `0xc09cC45EdF3Cb96f187bBCE38ca3BF0fED3c6D14` (3 of 3) owns all of them, and the PAWN
+staking vault `0x45fa4BF960724f06D9b9A08C6494c204b26b4C54`. Moving the lending contracts behind a
+48 hour timelock, with a pause-only guardian, is designed in `docs/TIMELOCK.md`.
 
 WIRED was deployed on 2026-12-24 from commit `86bd93e` in block 64644924, QUOTRON on 2026-12-25 from the same contracts in block 64665565.
 

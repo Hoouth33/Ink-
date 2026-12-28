@@ -1,6 +1,6 @@
 # InkVault MVP design
 
-InkVault lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRON has a second, separate pool: see below. PAWN, Inkpawn's own token, sits at the centre of the protocol: staking it shares protocol fee revenue and cuts loan interest. Staking is designed and documented in `docs/STAKING.md` but is not deployed or live yet.
+InkVault lets WIRED holders borrow ETH against their WIRED, funded by ETH lenders. The MVP launches on Ink mainnet with WIRED only, a small global debt cap and borrowing open to everyone. QUOTRON has a second, separate pool: see below. PAWN, Inkpawn's own token, sits at the centre of the protocol: staking it shares protocol fee revenue and cuts loan interest. Staking is live since 2026-12-28; see `docs/STAKING.md`.
 
 ## Collateral: the WIRED ERC20, not the NFT
 
@@ -126,9 +126,10 @@ One keeper process serves both pools from one wallet.
 
 PAWN (`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) is at the centre of Inkpawn. Staking it in
 `PawnStakingVault` gives holders a share of protocol fee revenue paid in ETH and a discount on
-loan interest in both markets. **Staking is not live yet**: the vault is not deployed, and the
-site shows staking as not live until `VITE_PAWN_STAKING` is set. Full design, rebate calculation
-and launch checklist: `docs/STAKING.md`.
+loan interest in both markets. **Staking is live** since 2026-12-28 in the vault
+`0x45fa4BF960724f06D9b9A08C6494c204b26b4C54`, owned by the partners' Safe. Full design and rebate
+calculation: `docs/STAKING.md`. Admin actions on the lending contracts are moving behind a 48
+hour timelock with a pause-only guardian: `docs/TIMELOCK.md`.
 
 - Tiers: 250,000 PAWN staked takes 3% off the interest, 1,000,000 takes 5%, 5,000,000 takes
   10%, 20,000,000 takes 15%. A stake counts toward the tier after a 12 hour activation delay;

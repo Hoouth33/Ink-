@@ -209,7 +209,7 @@ contract InkVaultCollateralTest is BaseTest {
         vm.stopPrank();
 
         vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, alice));
+        vm.expectRevert(InkVaultCollateral.NotGuardianOrOwner.selector);
         vault.setCollateralPaused(false);
     }
 
@@ -633,7 +633,8 @@ contract InkVaultCollateralTest is BaseTest {
         vault.setWhitelistEnabled(false);
         vm.expectRevert(err);
         vault.setWhitelisted(list, true);
-        vm.expectRevert(err);
+        // Pause setters also accept the guardian, so they revert with their own error.
+        vm.expectRevert(InkVaultCollateral.NotGuardianOrOwner.selector);
         vault.setBorrowPaused(true);
         vm.expectRevert(err);
         vault.setOracle(alice);
