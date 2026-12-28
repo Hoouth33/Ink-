@@ -207,6 +207,9 @@ class MockStore {
         whitelistEnabled: s.whitelistEnabled,
         borrowPaused: s.borrowPaused,
         collateralPaused: false,
+        // The demo user's collateral plus enough backing the other borrowers' debt at max LTV.
+        totalCollateral:
+          s.collateral + (price === 0n ? 0n : (s.otherDebt * 10_000n * WAD) / (s.maxLtvBps * price)),
       },
       oracle: {
         price,

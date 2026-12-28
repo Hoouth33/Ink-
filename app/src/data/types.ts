@@ -38,6 +38,8 @@ export type VaultState = {
   borrowPaused: boolean
   /** wallets without debt cannot add collateral */
   collateralPaused: boolean
+  /** collateral tokens held for all borrowers (vault totalCollateral) */
+  totalCollateral: bigint
 }
 
 export type OracleState = {

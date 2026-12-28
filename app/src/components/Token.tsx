@@ -36,8 +36,8 @@ export function Token() {
           <div>
             <h4>Earn from protocol fees</h4>
             <p>
-              Stake PAWN to share protocol fee revenue paid in ETH. Half of protocol fee revenue goes to stakers,
-              shared in proportion to the PAWN staked. There is no promised rate: stakers earn only what is
+              Stake PAWN to share protocol fee revenue paid in ETH. By policy, 50% of protocol fee revenue goes to
+              stakers, shared in proportion to the PAWN staked. There is no promised rate: stakers earn only what is
               actually deposited.
             </p>
           </div>
@@ -52,8 +52,10 @@ export function Token() {
           <div>
             <h4>Buyback and burn</h4>
             <p>
-              A quarter of protocol fee revenue goes to buying PAWN back and burning it, so protocol earnings feed
-              back into the token. The rest goes to reserve and liquidity.
+              By policy, 25% of protocol fee revenue goes to buying PAWN back and burning it, so protocol earnings
+              feed back into the token. The remaining 25% goes to reserve and liquidity. The split is policy
+              executed by the Safe, not automated in a contract; rebate funding comes out of fee revenue before the
+              split.
             </p>
           </div>
         </div>

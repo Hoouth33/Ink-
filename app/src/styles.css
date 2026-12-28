@@ -1,5 +1,7 @@
-/* A pawn ticket printed in blue ink: flat fields of blue, black and white, ruled lines instead of boxes.
-   Green, amber and red only ever describe risk or a result; orange marks where a loan is sold. */
+/* Inkpawn in blue ink: a deep blue hero, white cards with ruled lines, black type.
+   Layout follows the familiar lending-market pattern (nav, hero metrics, market cards,
+   dashboard) with Inkpawn's own pawn mark, colours and type. Green, amber and red only
+   ever describe risk or a result; orange marks where a loan is sold. */
 :root {
   --page: #ffffff;
   --panel: #ffffff;
@@ -75,7 +77,6 @@ input {
   padding-inline: max(5vw, 18px);
 }
 h1,
-.markets h2,
 .how h2,
 .stake h2,
 .security h2,
@@ -103,13 +104,39 @@ h1,
   padding-block: 20px;
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   margin-right: auto;
   padding-block: 8px;
   color: #fff;
   font-size: 1.35rem;
   font-weight: 800;
   font-stretch: 118%;
+  letter-spacing: -0.01em;
   text-decoration: none;
+}
+.brand-mark {
+  width: 22px;
+  height: auto;
+  fill: #fff;
+}
+.brand-mark .shine {
+  stroke: var(--mark);
+  stroke-width: 26;
+}
+.skip-link {
+  position: absolute;
+  z-index: 10;
+  top: -60px;
+  left: 16px;
+  padding: 10px 16px;
+  background: var(--ink);
+  color: #fff;
+  font-weight: 700;
+}
+.skip-link:focus-visible {
+  top: 12px;
 }
 .bar nav {
   display: flex;
@@ -152,10 +179,49 @@ h1,
 .hero h1 {
   font-size: clamp(2.15rem, 4.7vw, 4rem);
 }
-.hero h1 + p {
-  max-width: 31ch;
+.hero-copy > p {
+  max-width: 46ch;
   margin-top: 20px;
-  font-size: 1.2rem;
+  font-size: 1.15rem;
+  color: #e6ebff;
+}
+.eyebrow {
+  margin: 0 0 14px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #cdd9ff;
+}
+.hero-metrics {
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid rgb(255 255 255 / 0.35);
+}
+.hero-metrics dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.hero-metrics dt {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #cdd9ff;
+}
+.hero-metrics dd {
+  margin-top: 4px;
+  font-size: clamp(1.3rem, 2.4vw, 1.9rem);
+  font-weight: 800;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.metrics-note {
+  margin-top: 14px;
+  font-size: 0.9rem;
+  color: #dbe4ff;
 }
 .ticket {
   --n: 11px;
@@ -163,16 +229,12 @@ h1,
   --pad: clamp(20px, 3vw, 34px);
   align-self: start;
   min-width: 0;
-  padding: 30px var(--pad) 36px;
+  padding: 26px var(--pad) 32px;
   scroll-margin-top: 12px;
+  border-radius: 20px;
   background: #fff;
   color: var(--ink);
-  -webkit-mask:
-    radial-gradient(circle at 50% 0, var(--cut)) 0 0 / 34px 51% repeat-x,
-    radial-gradient(circle at 50% 100%, var(--cut)) 0 100% / 34px 51% repeat-x;
-  mask:
-    radial-gradient(circle at 50% 0, var(--cut)) 0 0 / 34px 51% repeat-x,
-    radial-gradient(circle at 50% 100%, var(--cut)) 0 100% / 34px 51% repeat-x;
+  box-shadow: 0 24px 60px rgb(4 8 40 / 0.35);
 }
 .sprite {
   display: block;
@@ -216,6 +278,7 @@ h1,
   display: inline-block;
   padding: 11px 22px;
   border: 1px solid var(--ink);
+  border-radius: 10px;
   background: var(--ink);
   color: #fff;
   font-weight: 700;
@@ -868,53 +931,241 @@ input[type='range']:disabled {
   color: var(--muted);
 }
 
-/* Front page */
+/* Front page: market cards, metrics, dashboard */
+.section-head {
+  max-width: 72ch;
+  margin-bottom: 32px;
+}
+.section-head h1,
+.section-head h2 {
+  font-stretch: 122%;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  font-size: clamp(1.9rem, 3.6vw, 3rem);
+}
+.section-head p {
+  margin-top: 12px;
+  font-size: 1.08rem;
+  color: var(--muted);
+}
+.markets,
+.metrics,
+.dashboard {
+  padding-block: clamp(48px, 7vw, 88px);
+  scroll-margin-top: 12px;
+}
 .markets {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  background: var(--page);
 }
-.markets article {
-  --edge: max(5vw, 18px, calc(50vw - 620px + min(5vw, 62px)));
-  display: grid;
-  gap: 28px;
-  min-width: 0;
-  padding: clamp(32px, 5vw, 68px) max(5vw, 18px);
-}
-.markets article:nth-child(odd) {
-  --muted: #fff;
-  --line: #8d95a6;
-  background: var(--ink);
-  color: #fff;
-}
-.markets article:nth-child(even) {
-  --muted: var(--ink);
-  --line: var(--ink);
+.metrics {
   background: var(--wash);
 }
-.markets .row:first-child {
-  border-top: 1px solid var(--line);
+.market-grid,
+.position-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: 24px;
 }
-.markets .row > span:last-child {
-  font-weight: 700;
+.market-card,
+.position-card,
+.metric-card {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 10px 30px rgb(10 13 20 / 0.06);
 }
-.markets h2 {
-  font-size: clamp(2rem, 4vw, 3.3rem);
+.market-card {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+  padding: clamp(22px, 3vw, 34px);
+}
+.market-card header {
+  display: grid;
+  gap: 16px;
+}
+.market-card h3 {
+  font-stretch: 122%;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  font-size: clamp(1.8rem, 3vw, 2.6rem);
+}
+.market-sub {
+  margin-top: 6px;
+  color: var(--muted);
 }
 .sprites {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
+  max-width: 340px;
 }
-.markets .go {
+.market-rates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-block: 16px;
+  border-block: 1px solid var(--line);
+}
+.market-rates span {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.market-rates strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-stretch: 110%;
+  letter-spacing: -0.01em;
+}
+.util-bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--wash);
+  overflow: hidden;
+}
+.util-bar div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--blue);
+}
+.market-card .row:first-child {
+  border-top: 1px solid var(--line);
+}
+.go {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 28px;
+  gap: 10px 22px;
+  align-items: center;
 }
-.markets .go a {
+.go a:not(.btn) {
   padding-block: 8px;
-  color: inherit;
-  font-size: 1.08rem;
   font-weight: 700;
+}
+.metric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 18px;
+  margin-bottom: 32px;
+}
+.metric-card {
+  padding: 20px 22px;
+}
+.metric-card dt {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.metric-card dd {
+  margin-top: 6px;
+  font-size: 1.7rem;
+  font-weight: 800;
+  font-stretch: 110%;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.metric-card p {
+  margin-top: 6px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.metrics-table {
+  background: var(--panel);
+}
+.metrics-table th,
+.metrics-table td {
+  padding-inline: 16px;
+  white-space: nowrap;
+}
+.metrics-table .metrics-total th,
+.metrics-table .metrics-total td {
+  border-top: 2px solid var(--ink);
+  font-weight: 800;
+  color: var(--ink);
+}
+.dashboard {
+  background: var(--page);
+  min-height: 60vh;
+}
+.dashboard-wallet {
+  margin-bottom: 20px;
+  font-size: 0.95rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.position-card {
+  min-width: 0;
+  padding: clamp(22px, 3vw, 30px);
+}
+.position-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+}
+.position-card h2 {
+  font-size: 1.6rem;
+  font-weight: 800;
+  font-stretch: 115%;
+  letter-spacing: -0.01em;
+}
+.position-card .row:first-of-type {
+  border-top: 1px solid var(--line);
+}
+.pawn-position {
+  margin-top: 24px;
+}
+.health {
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 800;
+  background: var(--wash);
+  color: var(--ink);
+}
+.health-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+.health-warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.health-err,
+.health-liquidatable {
+  background: var(--err-bg);
+  color: var(--err);
+}
+.empty-state {
+  max-width: 62ch;
+  padding: clamp(24px, 4vw, 40px);
+  border: 1px dashed var(--line-strong);
+  border-radius: 18px;
+  background: var(--panel);
+}
+.empty-state h2 {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.empty-state p {
+  margin-top: 10px;
+  color: var(--muted);
+}
+.empty-state .btn,
+.empty-state .go {
+  margin-top: 18px;
 }
 .how,
 .token,
@@ -1137,15 +1388,6 @@ input[type='range']:disabled {
   border-top: 3px solid #fff;
   font-size: 1.08rem;
 }
-@media (min-width: 900px) {
-  .markets article:first-child {
-    padding-left: var(--edge);
-  }
-  .markets article:last-child {
-    padding-right: var(--edge);
-  }
-}
-
 .prose {
   max-width: 68ch;
   padding-top: 20px;
@@ -1220,13 +1462,24 @@ input[type='range']:disabled {
   }
   .bar nav {
     order: 3;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 4px 18px;
     width: 100%;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
   }
-  .hero h1 + p {
-    max-width: 26ch;
-    font-size: 1.08rem;
+  .bar nav a {
+    white-space: nowrap;
+  }
+  .hero-metrics dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .market-rates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero-copy > p {
+    font-size: 1.05rem;
   }
   .bar nav a {
     font-size: 0.95rem;

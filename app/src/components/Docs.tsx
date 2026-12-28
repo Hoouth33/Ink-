@@ -210,9 +210,9 @@ export function Docs({ section }: { section?: string }) {
             <h3>What PAWN is for</h3>
             <ul>
               <li>
-                <strong>Earn from protocol fees.</strong> Half of protocol fee revenue goes to stakers, paid in ETH
-                and shared in proportion to the PAWN staked. There is no promised rate: stakers earn only what is
-                actually deposited.
+                <strong>Earn from protocol fees.</strong> By policy, 50% of protocol fee revenue goes to stakers,
+                paid in ETH and shared in proportion to the PAWN staked. There is no promised rate: stakers earn
+                only what is actually deposited.
               </li>
               <li>
                 <strong>Pay less interest.</strong> Staking cuts the interest on a loan in either market, from 3%
@@ -220,8 +220,9 @@ export function Docs({ section }: { section?: string }) {
                 from protocol fees.
               </li>
               <li>
-                <strong>Buyback and burn.</strong> A quarter of protocol fee revenue goes to buying PAWN back and
-                burning it. The rest goes to reserve and liquidity.
+                <strong>Buyback and burn.</strong> By policy, 25% of protocol fee revenue goes to buying PAWN back
+                and burning it, and the remaining 25% goes to reserve and liquidity. The split is policy executed
+                by the Safe, not automated in a contract; rebate funding comes out of fee revenue before the split.
               </li>
             </ul>
           </div>
@@ -255,11 +256,18 @@ export function Docs({ section }: { section?: string }) {
               guaranteed return or a date.
             </p>
           </div>
-          <p>
-            <strong>Staking is not live yet.</strong> It is live only when the <a href="#stake">stake page</a>{' '}
-            offers it with a vault address you can check on the explorer. Until then, do not send PAWN to the token
-            address or to any address claiming to be the staking vault.
-          </p>
+          {PAWN_STAKING ? (
+            <p>
+              <strong>Staking is open</strong> on the <a href="#stake">stake page</a>, with the vault address listed
+              under <a href="#docs/contracts">Contracts</a> so you can check it on the explorer before staking.
+            </p>
+          ) : (
+            <p>
+              <strong>Staking is not live yet.</strong> It is live only when the <a href="#stake">stake page</a>{' '}
+              offers it with a vault address you can check on the explorer. Until then, do not send PAWN to the token
+              address or to any address claiming to be the staking vault.
+            </p>
+          )}
         </>
       ),
     },
