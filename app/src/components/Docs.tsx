@@ -260,7 +260,7 @@ export function Docs({ section }: { section?: string }) {
               comes back as an ETH rebate settled per period from protocol fee revenue. Lenders still earn their full
               share, and a rebate is only paid on interest you have actually repaid.
             </li>
-            <li>Rewards are fee revenue actually deposited for stakers. There is no promised rate.</li>
+            <li>Rewards are fee revenue actually deposited for stakers, streamed over 7 days in proportion to stake and time staked. Staking right before a deposit and leaving right after earns almost none of it. There is no promised rate.</li>
           </ul>
           <div className="pawn-highlight">
             <h3>Possible future uses</h3>

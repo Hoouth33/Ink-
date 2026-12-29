@@ -94,7 +94,7 @@ export function Token() {
               <Coins size={22} aria-hidden="true" />
               <p className="token-use-stat">50%</p>
               <h4>Distributable fees to stakers</h4>
-              <p>Stakers receive their share in ETH in proportion to their stake. Rewards depend on what is deposited, with no promised rate.</p>
+              <p>Stakers receive their share in ETH in proportion to their stake and time staked, streamed over 7 days from each deposit. Rewards depend on what is deposited, with no promised rate.</p>
             </m.article>
             <m.article variants={fadeUp}>
               <Percent size={22} aria-hidden="true" />
