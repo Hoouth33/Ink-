@@ -122,6 +122,16 @@ Before signing any upgrade, read `WIRED()` on the new vault implementation: both
 
 One keeper process serves both pools from one wallet.
 
+## SIPHON: a proposed third pool, priced through HKT
+
+SIPHON only trades against HKT, so its market crosses two Hookit pools (SIPHON -> HKT -> ETH),
+pays two hook fees (3.97% combined), and inherits both hooks' rules: a max swap of 1% of supply,
+which forces a per-wallet collateral cap so a whole position stays sellable, and one swap per
+block on the HKT pool, which a liquidation may have to retry around. It has its own pool, vault,
+oracle and liquidator (`DeploySiphon.s.sol`), tighter proposed caps than WIRED/QUOTRON, and is
+not deployed. Verified facts, design, parameters, risks and the launch checklist:
+`docs/SIPHON.md`.
+
 ## PAWN staking: fee share and interest discount
 
 PAWN (`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) is at the centre of Inkpawn. Staking it in

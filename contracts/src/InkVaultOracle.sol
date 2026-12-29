@@ -149,7 +149,8 @@ contract InkVaultOracle is IInkVaultOracle, IMarketPart, Ownable2Step {
         (uint256 twapG, bool covered) = _twapGross();
         ready = covered && _fresh() && _tradable();
         uint256 feeBps = _hookFeeBps();
-        if (feeBps > MAX_LIQUIDATION_FEE_BPS) feeBps = MAX_LIQUIDATION_FEE_BPS;
+        uint256 cap = _maxLiquidationFeeBps();
+        if (feeBps > cap) feeBps = cap;
         wethPerUnit = WiredPool.applyHookFee(twapG, feeBps);
     }
 
@@ -202,6 +203,12 @@ contract InkVaultOracle is IInkVaultOracle, IMarketPart, Ownable2Step {
     /// @dev False while the token cannot be moved or traded.
     function _tradable() internal view virtual returns (bool) {
         return true;
+    }
+
+    /// @dev Cap on the fee counted in the liquidation price. Markets whose sale crosses more than one
+    /// fee (SIPHON pays two hook fees) override it with their own combined fee.
+    function _maxLiquidationFeeBps() internal view virtual returns (uint256) {
+        return MAX_LIQUIDATION_FEE_BPS;
     }
 
     /// @dev Gross spot, gross TWAP and the safe flag.
