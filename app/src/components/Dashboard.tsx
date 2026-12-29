@@ -7,7 +7,7 @@ import { PAWN_STAKING, USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
 import type { Protocol } from '../data/types'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
-import { marketMetrics, pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
+import { marketMetrics, marketStatus, pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
 import { fadeUp, revealViewport, stagger } from '../lib/motion'
 import { Sprite } from './Sprite'
 import { Alert, Row } from './Stat'
@@ -159,6 +159,7 @@ function DashboardMarket({ market, showPosition }: { market: Protocol; showPosit
   const health = user && user.debt > 0n && snapshot ? positionHealth(snapshot) : undefined
   const threshold = snapshot?.vault.liquidationLtvBps
   const hasPosition = user && (user.supplied > 0n || user.debt > 0n || user.collateral > 0n)
+  const status = snapshot ? marketStatus(snapshot) : undefined
 
   return (
     <m.article className="position-card market-position" aria-labelledby={`position-${id}`} variants={fadeUp}>
@@ -167,6 +168,7 @@ function DashboardMarket({ market, showPosition }: { market: Protocol; showPosit
           <Sprite market={id} />
           <h3 id={`position-${id}`}>{symbol}</h3>
         </div>
+        {!health && status?.label && <span className="health">{status.label}</span>}
         {health && (
           <m.span
             key={health.level}
@@ -180,6 +182,11 @@ function DashboardMarket({ market, showPosition }: { market: Protocol; showPosit
         )}
       </header>
 
+      {status?.closed && !hasPosition && (
+        <p className="muted" role="status">
+          Deployed on Ink and paused on-chain: lending, collateral and borrowing open gradually through the Safe.
+        </p>
+      )}
       {user?.isLiquidatable && (
         <Alert kind="err" title={`Act now: your ${symbol} can be sold`}>
           Repay ETH or add {symbol} now, or anyone can sell all of it to pay the loan.
@@ -230,10 +237,16 @@ function DashboardMarket({ market, showPosition }: { market: Protocol; showPosit
 
       <div className="go position-actions">
         <a className={health ? 'btn' : 'btn btn-quiet'} href={`#borrow/${id}`}>
-          {health ? 'Manage loan' : (user?.collateral ?? 0n) > 0n ? 'Manage collateral' : 'Borrow ETH'}
+          {health
+            ? 'Manage loan'
+            : (user?.collateral ?? 0n) > 0n
+              ? 'Manage collateral'
+              : status?.closed
+                ? 'See this market'
+                : 'Borrow ETH'}
         </a>
         <a className="btn btn-quiet" href={`#lend/${id}`}>
-          {user && user.supplied > 0n ? 'Manage supplied ETH' : 'Lend ETH'}
+          {user && user.supplied > 0n ? 'Manage supplied ETH' : status?.closed ? 'Lending not open yet' : 'Lend ETH'}
         </a>
       </div>
     </m.article>

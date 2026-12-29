@@ -2,7 +2,7 @@ import { m as motion } from 'framer-motion'
 import { USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmt, fmtBps, fmtEth, fmtWadPct, minBig } from '../lib/format'
-import { aggregateMetrics, marketMetrics, type AggregateMetrics } from '../lib/metrics'
+import { aggregateMetrics, marketMetrics, marketStatus, type AggregateMetrics } from '../lib/metrics'
 import { EASE_OUT, fadeUp, revealViewport, stagger } from '../lib/motion'
 import { Sprite } from './Sprite'
 import { Row } from './Stat'
@@ -69,7 +69,7 @@ export function MarketCards() {
         >
           <h2>Markets</h2>
           <p>
-            Each market is its own pool: a loss in one never reaches the people who lend to the other. These are the
+            Each market is its own pool: a loss in one never reaches the people who lend to the others. These are the
             only markets Inkpawn supports.
           </p>
         </motion.div>
@@ -85,6 +85,7 @@ export function MarketCards() {
             const most =
               x && minBig((x.oracle.price * x.vault.maxLtvBps) / 10_000n, x.vault.walletDebtCap, x.vault.globalDebtCap)
             const dash = loading && !x ? 'Loading…' : '—'
+            const status = x ? marketStatus(x) : undefined
             return (
               <motion.article key={m.id} className="market-card" aria-label={`${m.symbol} market`} variants={fadeUp} whileHover="hover">
                 <header>
@@ -95,7 +96,11 @@ export function MarketCards() {
                   </motion.div>
                   <div>
                     <h3>{m.symbol}</h3>
-                    <p className="market-sub">Borrow ETH against {m.symbol}, or lend ETH to this pool</p>
+                    <p className="market-sub">
+                      {status?.closed
+                        ? `Deployed on Ink, not open yet: lending, collateral and borrowing are paused`
+                        : `Borrow ETH against ${m.symbol}, or lend ETH to this pool`}
+                    </p>
                   </div>
                 </header>
                 {error && !x && (
@@ -104,6 +109,16 @@ export function MarketCards() {
                   </p>
                 )}
                 {stale && x && <p className="notice">The last refresh failed, so these numbers may be out of date.</p>}
+                {status?.closed && (
+                  <p className="notice" role="status">
+                    <strong>{m.symbol} is not open yet.</strong> Its contracts are deployed and owned by the Safe, with a
+                    deposit cap of 0 and borrowing and collateral paused on-chain. It opens gradually, only as the Safe
+                    raises the caps and unpauses it; the numbers below are read live and will change when it does.
+                  </p>
+                )}
+                {status && !status.closed && status.label && (
+                  <p className="notice" role="status">{status.label} in this market right now, read from the contracts.</p>
+                )}
                 <div className="market-rates">
                   <div>
                     <span>Supply rate</span>
@@ -135,7 +150,10 @@ export function MarketCards() {
                 )}
                 <div>
                   <Row label="Collateral price" value={x ? `${fmt(x.oracle.price, 3)} ETH` : dash} />
-                  <Row label={`For 1 ${m.symbol} you can get`} value={most !== undefined ? `up to ${fmtEth(most, 3)}` : dash} />
+                  <Row
+                    label={`For 1 ${m.symbol} you can get`}
+                    value={status?.borrowClosed ? 'Not open yet' : most !== undefined ? `up to ${fmtEth(most, 3)}` : dash}
+                  />
                   <Row label="Total supplied" value={mm ? fmtEth(mm.supplied, 3) : dash} />
                   <Row label="Total borrowed" value={mm ? fmtEth(mm.borrowed, 3) : dash} />
                   <Row label="Free to borrow" value={mm ? fmtEth(mm.availableToBorrow, 3) : dash} />
@@ -153,14 +171,25 @@ export function MarketCards() {
                     value={mm ? `${fmt(mm.collateralTokens, 3)} ${m.symbol} (${fmtEth(mm.collateralValue, 3)})` : dash}
                   />
                 </div>
-                <p className="go">
-                  <a className="btn" href={`#borrow/${m.id}`}>
-                    Borrow with {m.symbol}
-                  </a>
-                  <a className="btn btn-quiet" href={`#lend/${m.id}`}>
-                    Lend to this pool
-                  </a>
-                </p>
+                {status?.closed ? (
+                  <p className="go">
+                    <a className="btn btn-quiet" href={`#borrow/${m.id}`}>
+                      See the {m.symbol} market
+                    </a>
+                    <a className="btn btn-quiet" href="#docs/contracts">
+                      Contract addresses
+                    </a>
+                  </p>
+                ) : (
+                  <p className="go">
+                    <a className="btn" href={`#borrow/${m.id}`}>
+                      Borrow with {m.symbol}
+                    </a>
+                    <a className="btn btn-quiet" href={`#lend/${m.id}`}>
+                      Lend to this pool
+                    </a>
+                  </p>
+                )}
               </motion.article>
             )
           })}

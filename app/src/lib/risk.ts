@@ -9,7 +9,7 @@ export function ltvBps(collateral: bigint, debt: bigint, price: bigint): bigint 
   return (debt * 10_000n) / value
 }
 
-/** WIRED that can leave the vault while staying at or under max LTV. */
+/** Collateral that can leave the vault while staying at or under max LTV. */
 export function maxWithdrawableCollateral(user: UserState, vault: VaultState, oracle: OracleState): bigint {
   if (user.debt === 0n) return user.collateral
   if (oracle.price === 0n || vault.maxLtvBps === 0n) return 0n
@@ -19,7 +19,7 @@ export function maxWithdrawableCollateral(user: UserState, vault: VaultState, or
   return user.collateral > needed ? user.collateral - needed : 0n
 }
 
-/** WIRED price (wei per WIRED) at which the position reaches the liquidation LTV. */
+/** Collateral price (wei per token) at which the position reaches the liquidation LTV. */
 export function liquidationPrice(user: Pick<UserState, 'debt' | 'collateral'>, vault: VaultState): bigint | undefined {
   if (user.debt === 0n || user.collateral === 0n) return undefined
   return (user.debt * 10_000n * WAD) / (vault.liquidationLtvBps * user.collateral)

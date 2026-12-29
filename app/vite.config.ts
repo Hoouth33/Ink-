@@ -9,9 +9,11 @@ const requireAddresses: Plugin = {
   configResolved({ env, logger }) {
     if (env.VITE_DEMO === '1') return
     const names = ['VITE_POOL', 'VITE_VAULT', 'VITE_ORACLE']
-    const quotron = ['VITE_QUOTRON_POOL', 'VITE_QUOTRON_VAULT', 'VITE_QUOTRON_ORACLE']
-    // QUOTRON is optional, but all or nothing.
-    if (quotron.some((k) => env[k]?.trim())) names.push(...quotron)
+    // QUOTRON and SIPHON are optional, but each is all or nothing.
+    for (const prefix of ['VITE_QUOTRON_', 'VITE_SIPHON_']) {
+      const market = [`${prefix}POOL`, `${prefix}VAULT`, `${prefix}ORACLE`]
+      if (market.some((k) => env[k]?.trim())) names.push(...market)
+    }
     const bad = names.filter((k) => !isAddress(env[k]?.trim() ?? '', { strict: false }))
     if (bad.length > 0) throw new Error(`${bad.join(', ')} must be set to an address. For a demo build, set VITE_DEMO=1.`)
     if (!env.VITE_WALLETCONNECT_PROJECT_ID)

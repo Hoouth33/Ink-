@@ -504,7 +504,7 @@ img {
 /* Token picker */
 .picker {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
   gap: 10px;
   min-width: 0;
   margin: 0;

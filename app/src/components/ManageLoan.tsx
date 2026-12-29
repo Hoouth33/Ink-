@@ -36,7 +36,7 @@ const tabs = (symbol: string): { id: Tab; label: string }[] => [
   { id: 'withdraw', label: `${symbol} back` },
 ]
 
-/** An open position: what you owe, how far WIRED can fall, and the four things you can do. */
+/** An open position: what you owe, how far the collateral can fall, and the four things you can do. */
 export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab; onNewLoan: () => void; onEmptied: () => void }) {
   const { snapshot, actions, market } = useProtocol()
   const { symbol } = market
@@ -133,7 +133,9 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
         note = (
           <p className="hint">
             {amount !== undefined && amount > 0n && user.wiredAllowance < amount && 'Your wallet will ask you to confirm twice. '}
-            Your {market.nft.many} may come back with different art.
+            {market.nftLinked
+              ? `Your ${market.nft.many} may come back with different art.`
+              : `Only the fungible ${symbol} coin moves; your ${market.nft.many} stay in your wallet.`}
           </p>
         )
         break
@@ -209,7 +211,7 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
       if (ok) {
         setInput('')
         setRepayAll(false)
-        // Everything repaid: the next step is taking the WIRED back. Keep the success message on screen.
+        // Everything repaid: the next step is taking the collateral back. Keep the success message on screen.
         if (tab === 'repay' && amount >= user.debt) setTab('withdraw')
         if (tab === 'withdraw' && amount >= user.collateral) onEmptied()
       }

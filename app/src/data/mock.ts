@@ -35,6 +35,7 @@ type MockState = {
   whitelistEnabled: boolean
   userWhitelisted: boolean
   borrowPaused: boolean
+  depositCap: bigint
   // oracle
   spot: bigint
   twap: bigint
@@ -48,11 +49,13 @@ type MockState = {
 }
 
 const RESERVE_FACTOR_BPS = 1500n
-const DEPOSIT_CAP = e(2)
 
-function initialState(price: number): MockState {
-  const cash = e(1.2)
-  const otherDebt = e(0.2)
+/** Demo parameters per market, mirroring the live caps and LTVs so the demo screens look alike. */
+function initialState(market: Market): MockState {
+  const price = market.demoPrice
+  const siphon = market.id === 'siphon'
+  const cash = siphon ? e(0.5) : e(1.2)
+  const otherDebt = siphon ? e(0.1) : e(0.2)
   return {
     cash,
     otherDebt,
@@ -62,11 +65,12 @@ function initialState(price: number): MockState {
     totalShares: cash + otherDebt,
     userShares: 0n,
     lastAccrual: Date.now(),
-    maxLtvBps: 3500n,
-    liquidationLtvBps: 5000n,
-    liquidationRewardBps: 500n,
-    globalDebtCap: e(0.7),
-    walletDebtCap: e(0.7),
+    maxLtvBps: siphon ? 2500n : 3500n,
+    liquidationLtvBps: siphon ? 4000n : 5000n,
+    liquidationRewardBps: siphon ? 800n : 500n,
+    globalDebtCap: siphon ? e(0.35) : e(0.7),
+    walletDebtCap: siphon ? e(0.1) : e(0.7),
+    depositCap: siphon ? e(1) : e(2),
     whitelistEnabled: false,
     userWhitelisted: true,
     borrowPaused: false,
@@ -75,7 +79,7 @@ function initialState(price: number): MockState {
     oracleSafe: true,
     lastObservation: BigInt(Math.floor(Date.now() / 1000) - 140),
     ethBalance: e(2.5),
-    wiredBalance: e(3.5),
+    wiredBalance: siphon ? e(20) : e(3.5),
     wiredAllowance: 0n,
     collateral: 0n,
   }
@@ -90,8 +94,8 @@ class MockStore {
   private snap: Snapshot
   private ticker?: ReturnType<typeof setInterval>
 
-  constructor(private price0: number) {
-    this.state = initialState(price0)
+  constructor(private market: Market) {
+    this.state = initialState(market)
     this.snap = this.compute()
   }
 
@@ -118,7 +122,7 @@ class MockStore {
   }
 
   reset() {
-    this.state = initialState(this.price0)
+    this.state = initialState(this.market)
     this.update(() => {})
   }
 
@@ -192,7 +196,7 @@ class MockStore {
         cash: s.cash,
         totalDebt,
         totalAssets: this.totalAssets(),
-        depositCap: DEPOSIT_CAP,
+        depositCap: s.depositCap,
         utilization: util,
         supplyRatePerSecond: supplyRate,
         borrowRatePerSecond: borrowRate,
@@ -251,8 +255,8 @@ function req(cond: boolean, message: string) {
   if (!cond) throw new Error(message)
 }
 
-function createMock(price: number) {
-  const mockStore = new MockStore(price)
+function createMock(market: Market) {
+  const mockStore = new MockStore(market)
 
   /** Demo controls: flip the states the UI must handle. */
   const controls = {
@@ -309,7 +313,7 @@ function createMock(price: number) {
         () => {
           req(assets > 0n, 'Enter a valid amount.')
           req(assets <= s.ethBalance, 'Not enough ETH in your wallet to cover this transaction and gas.')
-          req(mockStore.totalAssets() + assets <= DEPOSIT_CAP, 'This would exceed the pool deposit cap.')
+          req(mockStore.totalAssets() + assets <= s.depositCap, 'This would exceed the pool deposit cap.')
         },
         (s) => {
           const shares = mockStore.convertToShares(assets)
@@ -350,8 +354,9 @@ function createMock(price: number) {
       return send(
         () => {
           req(amount > 0n, 'Enter a valid amount.')
-          req(amount <= s.wiredBalance, 'Insufficient WIRED balance.')
-          req(amount <= s.wiredAllowance, 'Approve WIRED for the vault first.')
+          req(amount <= s.wiredBalance, `Insufficient ${market.symbol} balance.`)
+          req(amount <= s.wiredAllowance, `Approve ${market.symbol} for the vault first.`)
+          if (market.id === 'siphon') req(s.collateral + amount <= e(50), 'That is above the 50 SIPHON collateral limit for one wallet.')
         },
         (s) => {
           s.wiredBalance -= amount
@@ -432,7 +437,7 @@ function createMock(price: number) {
 const mocks = new Map<MarketId, ReturnType<typeof createMock>>()
 function mockOf(market: Market) {
   let mock = mocks.get(market.id)
-  if (!mock) mocks.set(market.id, (mock = createMock(market.demoPrice)))
+  if (!mock) mocks.set(market.id, (mock = createMock(market)))
   return mock
 }
 

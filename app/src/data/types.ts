@@ -1,7 +1,7 @@
 import type { Address, Hash } from 'viem'
 import type { Market } from '../config/markets'
 
-/** Everything the screens read. All amounts in wei / WIRED base units (1e18). */
+/** Everything the screens read. All amounts in wei / collateral-token base units (1e18). */
 export type PoolState = {
   cash: bigint
   totalDebt: bigint
@@ -43,7 +43,7 @@ export type VaultState = {
 }
 
 export type OracleState = {
-  /** conservative price used by the vault: min(spot, twap), net of the hook fee; wei per 1e18 WIRED */
+  /** conservative price used by the vault: min(spot, twap), net of the hook fee; wei per 1e18 collateral tokens */
   price: bigint
   safe: boolean
   spot: bigint

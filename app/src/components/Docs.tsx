@@ -9,6 +9,7 @@ import { addressUrl } from '../config/chain'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
 import { MIN_LOAN, smallestCollateral } from '../lib/loan'
+import { marketStatus } from '../lib/metrics'
 import { tabTransition } from '../lib/motion'
 
 /** What the protocol does, for people who want more than the home page. Keep in step with docs/DESIGN.md. */
@@ -21,7 +22,10 @@ export function Docs({ section }: { section?: string }) {
   const reward = bps(s?.vault.liquidationRewardBps, '5%')
   const rates = s?.pool.rateModel
   const pct = (v: bigint | undefined, fallback: string) => (v === undefined ? fallback : fmtWadPct(v, 0))
-  const names = MARKETS.map((m) => m.symbol).join(' and ')
+  const symbols = MARKETS.map((m) => m.symbol)
+  const names = symbols.length > 2 ? `${symbols.slice(0, -1).join(', ')} and ${symbols.at(-1)}` : symbols.join(' and ')
+  const siphon = markets.find((m) => m.market.id === 'siphon')
+  const siphonStatus = siphon?.snapshot ? marketStatus(siphon.snapshot) : undefined
 
   const sections: { id: string; title: string; icon: LucideIcon; body: ReactNode }[] = [
     {
@@ -32,16 +36,29 @@ export function Docs({ section }: { section?: string }) {
         <>
           <p>
             Inkpawn is a lending marketplace for liquid NFTs on Ink. People leave tokens that belong to an NFT collection
-            and borrow ETH. Other people supply that ETH and earn the interest.
+            and borrow ETH. Other people supply that ETH and earn the interest. SIPHON is the exception in shape: only
+            its fungible coin is collateral, never the creature ERC-721.
           </p>
           <p>
-            It takes {names} today. Each token has its own pool, so a loss in one never reaches the people who lend to the
-            other. Everything runs in contracts: there is no account to open and nobody approves your loan.
+            Its markets are {names}. Each token has its own pool, so a loss in one never reaches the people who lend to
+            the others. Everything runs in contracts: there is no account to open and nobody approves your loan.
           </p>
           <p>
             PAWN, Inkpawn's own token, sits at the centre of the protocol: staking it shares protocol fee revenue
             paid in ETH and cuts loan interest by up to 15%. See <a href="#docs/staking">PAWN and staking</a>.
           </p>
+          {siphon && (
+            <p>
+              <strong>SIPHON is deployed but {siphonStatus?.closed ? 'not open yet' : 'opening gradually'}.</strong>{' '}
+              {siphonStatus?.closed
+                ? 'Its pool, vault, oracle and liquidator are on Ink and owned by the Safe, with a deposit cap of 0 and borrowing and collateral paused on-chain. '
+                : 'Its contracts are on Ink and owned by the Safe. '}
+              It opens gradually, only as the Safe raises the caps and unpauses it, starting from conservative limits:
+              0.35 ETH of loans in total, 0.1 ETH per wallet, borrowing up to 25% of the value, liquidation at 40%, and
+              at most 50 SIPHON of collateral per wallet. Until a step is unpaused on-chain, this site shows it as
+              closed and will not offer the transaction.
+            </p>
+          )}
         </>
       ),
     },
@@ -62,7 +79,11 @@ export function Docs({ section }: { section?: string }) {
             <li>Take it out whenever it is not lent to somebody.</li>
           </ol>
           <h3>Borrow with part of a token</h3>
-          <p>A whole token comes with an NFT, but a part of one is enough for a loan. For the smallest loan, {fmtEth(MIN_LOAN, 2)}, you need about:</p>
+          <p>
+            For WIRED and QUOTRON a whole token comes with an NFT, but a part of one is enough for a loan. For SIPHON
+            only the fungible coin counts, not the creature NFT. For the smallest loan, {fmtEth(MIN_LOAN, 2)}, you need
+            about:
+          </p>
           <div className="scroll" tabIndex={0}>
             <table className="plain">
               <thead>
@@ -89,8 +110,10 @@ export function Docs({ section }: { section?: string }) {
             <li>Repay when you want, then take the token back.</li>
           </ol>
           <p>
-            Each purchase and each sale of these tokens costs about 3% in market fees, and their price can fall while you hold
-            them. A loan is only possible when somebody has supplied ETH to that pool.
+            Each purchase and each sale of WIRED and QUOTRON costs about 3% in market fees; SIPHON trades through two
+            pools (SIPHON to HKT to ETH) at about 3.97% in combined hook fees. Their prices can fall while you hold
+            them. A loan is only possible when somebody has supplied ETH to that pool, and the SIPHON market is still
+            opening gradually.
           </p>
         </>
       ),
@@ -112,6 +135,12 @@ export function Docs({ section }: { section?: string }) {
             <li>Activated WIRED NFTs and hardwired QUOTRONS terminals have no token in the wallet, so they cannot be used.</li>
           </ul>
           <p>
+            <strong>SIPHON works differently.</strong> One whole SIPHON coin can be converted into a creature NFT
+            through a separate contract, and converting a creature back returns 0.95 SIPHON with 5% burned. Only the
+            fungible coin is collateral here: the creature ERC-721 is never taken, never moves with the coin, and
+            stays in your wallet. Leaving SIPHON here changes no NFT.
+          </p>
+          <p>
             <strong>Do not use a wallet that holds a piece you want to keep.</strong>
           </p>
         </>
@@ -125,7 +154,10 @@ export function Docs({ section }: { section?: string }) {
         <>
           <ol>
             <li>Open <a href="#borrow">Borrow</a> and pick a token.</li>
-            <li>Choose how much to leave and how much ETH you want, up to {maxLtv} of what the tokens are worth.</li>
+            <li>
+              Choose how much to leave and how much ETH you want, up to that market's limit of what the tokens are
+              worth ({maxLtv} for WIRED and QUOTRON, 25% for SIPHON; see <a href="#docs/limits">Limits</a>).
+            </li>
             <li>Confirm in your wallet: allow the token, leave it, receive the ETH.</li>
             <li>Repay all or part whenever you want. There is no deadline.</li>
             <li>Take your tokens back once the loan is repaid, or a part of them while it stays small enough.</li>
@@ -182,14 +214,17 @@ export function Docs({ section }: { section?: string }) {
       body: (
         <>
           <p>
-            If your loan passes {limit} of the value of your tokens, anyone can close it. <strong>All the tokens you left are
-            sold</strong>, not only a part. The sale pays the loan, the person who closed it earns {reward} of the debt
-            repaid, and anything left comes back to you in ETH.
+            If your loan passes the market's liquidation limit ({limit} for WIRED and QUOTRON, 40% for SIPHON) of the
+            value of your tokens, anyone can close it. <strong>All the tokens you left are sold</strong>, not only a
+            part. The sale pays the loan, the person who closed it earns a reward ({reward} of the debt repaid in the
+            WIRED and QUOTRON markets, 8% for SIPHON, paid only from what is left after lenders are repaid in full),
+            and anything left comes back to you in ETH.
           </p>
           <p>
-            Liquidations use the average price of the last 30 minutes, so a sudden spike or dip does not close loans. After
-            a real crash it can take about that long. To stay clear of it, borrow less than the maximum, or repay or add
-            tokens when the price falls. Inkpawn cannot send you a warning.
+            Liquidations use the average price of the last 30 minutes (1 hour for SIPHON, whose price crosses two
+            pools), so a sudden spike or dip does not close loans. After a real crash it can take about that long. To
+            stay clear of it, borrow less than the maximum, or repay or add tokens when the price falls. Inkpawn cannot
+            send you a warning.
           </p>
           <p>
             In a fast crash, selling everything at once may not be possible at a protected price. Part of the tokens may
@@ -207,11 +242,15 @@ export function Docs({ section }: { section?: string }) {
         <>
           <p>
             Prices come from each token's main market on Ink and are recorded about once a minute. New loans use the lower
-            of the current price and the 30-minute average, after the market's trading fee.
+            of the current price and the average (30 minutes for WIRED and QUOTRON, 1 hour for SIPHON), after the
+            market's trading fees. SIPHON has no direct ETH pool: its price is the product of two Hookit/Uniswap v4
+            pools, SIPHON to HKT and HKT to ETH, net of about 3.97% in combined hook fees, so HKT falling moves the
+            SIPHON price even without a SIPHON trade.
           </p>
           <p>
             New loans stop when the two prices are too far apart, when the market has too little liquidity, or when no price
-            was recorded for 10 minutes. After such a gap, loans and liquidations need 30 minutes of new prices.
+            was recorded for 10 minutes. After such a gap, loans and liquidations need a full window of new prices
+            (30 minutes, or 1 hour for SIPHON).
           </p>
         </>
       ),
@@ -235,7 +274,7 @@ export function Docs({ section }: { section?: string }) {
                 only what is actually deposited.
               </li>
               <li>
-                <strong>Pay less interest.</strong> Staking cuts the interest on a loan in either market, from 3%
+                <strong>Pay less interest.</strong> Staking cuts the interest on a loan in any market, from 3%
                 off at 250,000 PAWN staked to 15% off at 20,000,000 PAWN. The discount comes back as a rebate paid
                 from protocol fees.
               </li>
@@ -297,19 +336,31 @@ export function Docs({ section }: { section?: string }) {
       title: 'Limits',
       body: (
         <>
-          <p>The limits are small on purpose. They keep known attacks on these small markets unprofitable.</p>
+          <p>
+            The limits are small on purpose. They keep known attacks on these small markets unprofitable. The status
+            and caps above are read from the contracts: a deposit cap of 0 with borrowing and collateral paused means
+            the market is deployed but not open yet, as SIPHON is while it opens gradually through the Safe. SIPHON
+            also caps collateral at 50 SIPHON per wallet.
+          </p>
           <div className="scroll" tabIndex={0}>
             <table className="plain">
               <thead>
-                <tr><th scope="col">Pool</th><th scope="col">Deposits</th><th scope="col">All loans</th><th scope="col">One wallet</th></tr>
+                <tr>
+                  <th scope="col">Pool</th><th scope="col">Status</th><th scope="col">Deposits</th>
+                  <th scope="col">All loans</th><th scope="col">One wallet</th><th scope="col">Borrow up to</th>
+                  <th scope="col">Liquidation at</th>
+                </tr>
               </thead>
               <tbody>
                 {markets.map(({ market, snapshot }) => (
                   <tr key={market.id}>
                     <td>{market.symbol}</td>
+                    <td>{snapshot ? (marketStatus(snapshot).label ?? 'Open') : '…'}</td>
                     <td>{snapshot ? fmtEth(snapshot.pool.depositCap, 2) : '…'}</td>
                     <td>{snapshot ? fmtEth(snapshot.vault.globalDebtCap, 2) : '…'}</td>
                     <td>{snapshot ? fmtEth(snapshot.vault.walletDebtCap, 2) : '…'}</td>
+                    <td>{snapshot ? fmtBps(snapshot.vault.maxLtvBps, 0) : '…'}</td>
+                    <td>{snapshot ? fmtBps(snapshot.vault.liquidationLtvBps, 0) : '…'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -331,8 +382,8 @@ export function Docs({ section }: { section?: string }) {
           </p>
           <h3>Tokens Inkpawn does not control</h3>
           <p>
-            WIRED and QUOTRON belong to other teams, and Inkpawn cannot stop those teams changing them. This is a risk of
-            lending to, or borrowing from, either pool, on top of the price falling.
+            WIRED, QUOTRON and SIPHON belong to other teams, and Inkpawn cannot stop those teams changing them. This is
+            a risk of lending to, or borrowing from, any pool, on top of the price falling.
           </p>
           <ul>
             <li>
@@ -350,6 +401,14 @@ export function Docs({ section }: { section?: string }) {
               <strong>QUOTRON can be paused, and its market emptied.</strong> The team behind QUOTRON can pause the token
               and can take the ETH out of its only market at any time. While it is paused you cannot get QUOTRON back, and
               if the market is emptied a loan cannot be closed by selling it, so lenders could lose ETH.
+            </li>
+            <li>
+              <strong>SIPHON depends on Hookit, HKT and two thin pools.</strong> Its price and every liquidation cross
+              SIPHON to HKT to ETH through Hookit/Uniswap v4 hooks that take about 3.97% combined, cap a single swap
+              at about 1% of SIPHON supply, and allow one HKT swap per block. Whether either pool's liquidity is locked
+              and whether the SIPHON and HKT contracts can be changed or paused has not been verified, so treat those
+              contracts as trusted third parties. That is why SIPHON's caps start far smaller than the other markets'
+              and the market opens gradually.
             </li>
           </ul>
           <p>
@@ -393,6 +452,7 @@ export function Docs({ section }: { section?: string }) {
       icon: FileCode,
       title: 'Contracts',
       body: MARKETS.some((m) => m.contracts) ? (
+        <>
         <div className="scroll" tabIndex={0}>
           <table className="plain">
             <thead>
@@ -411,19 +471,37 @@ export function Docs({ section }: { section?: string }) {
               )}
               {MARKETS.flatMap((m) =>
                 m.contracts
-                  ? ([['token', m.token], ['pool', m.contracts.pool], ['vault', m.contracts.vault], ['prices', m.contracts.oracle]] as const).map(
-                      ([name, address]) => (
-                        <tr key={m.id + name}>
-                          <td>{m.symbol} {name}</td>
-                          <td><a href={addressUrl(address)} target="_blank" rel="noreferrer">{address}</a></td>
-                        </tr>
-                      ),
-                    )
+                  ? (
+                      [
+                        ['token', m.token],
+                        ['pool', m.contracts.pool],
+                        ['vault', m.contracts.vault],
+                        ['prices', m.contracts.oracle],
+                        ...(m.liquidator ? [['liquidator', m.liquidator] as const] : []),
+                      ] as const
+                    ).map(([name, address]) => (
+                      <tr key={m.id + name}>
+                        <td>{m.symbol} {name}</td>
+                        <td><a href={addressUrl(address)} target="_blank" rel="noreferrer">{address}</a></td>
+                      </tr>
+                    ))
                   : [],
               )}
             </tbody>
           </table>
         </div>
+        {siphon?.market.contracts && (
+          <p>
+            The SIPHON contracts above are deployed on Ink and owned by the Safe.{' '}
+            {siphonStatus?.closed
+              ? 'The market is closed for now: the pool deposit cap is 0 and borrowing and collateral are paused on-chain. '
+              : 'The market is opening gradually through the Safe. '}
+            Opening is gradual and on-chain: the Safe raises the deposit cap and unpauses collateral and borrowing in
+            steps, within the conservative caps in <a href="#docs/limits">Limits</a>. This site reads those pauses
+            and caps live, so it shows SIPHON as closed until each step actually happens.
+          </p>
+        )}
+        </>
       ) : (
         <p>This is a demo. The addresses appear here on the live site.</p>
       ),

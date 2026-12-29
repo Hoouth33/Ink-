@@ -210,8 +210,8 @@ export default function App() {
             <div className="hero-copy">
               <h1>Borrow ETH against your NFTs. Lend ETH and earn.</h1>
               <p>
-                Get ETH for the tokens behind your WIRED and QUOTRON NFTs, without selling them. Or supply ETH to a
-                pool and earn the interest borrowers pay.
+                Get ETH for the tokens behind your WIRED and QUOTRON NFTs, without selling them. The SIPHON market is
+                deployed and opens gradually. Or supply ETH to a pool and earn the interest borrowers pay.
               </p>
               <div className="hero-cta">
                 <Magnetic>
@@ -328,7 +328,7 @@ export default function App() {
                   {PAWN_STAKING && <a href={addressUrl(PAWN_STAKING)} target="_blank" rel="noreferrer">Staking vault</a>}
                 </dd>
               </div>
-              {MARKETS.map(({ id, symbol, token, contracts }) => (
+              {MARKETS.map(({ id, symbol, token, contracts, liquidator }) => (
                 <div key={id}>
                   <dt>{symbol}</dt>
                   <dd>
@@ -338,6 +338,9 @@ export default function App() {
                         <a href={addressUrl(contracts.pool)} target="_blank" rel="noreferrer" aria-label={`${symbol} pool`}>Pool</a>
                         <a href={addressUrl(contracts.vault)} target="_blank" rel="noreferrer" aria-label={`${symbol} vault`}>Vault</a>
                         <a href={addressUrl(contracts.oracle)} target="_blank" rel="noreferrer" aria-label={`${symbol} prices`}>Prices</a>
+                        {liquidator && (
+                          <a href={addressUrl(liquidator)} target="_blank" rel="noreferrer" aria-label={`${symbol} liquidator`}>Liquidator</a>
+                        )}
                       </>
                     )}
                   </dd>

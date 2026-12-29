@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Snapshot } from '../data/types'
-import { aggregateMetrics, marketMetrics, pawnTier, positionHealth, positionTotals, type MarketRead } from './metrics'
+import { aggregateMetrics, marketMetrics, marketStatus, pawnTier, positionHealth, positionTotals, type MarketRead } from './metrics'
 
 const ETH = 10n ** 18n
 
@@ -10,6 +10,9 @@ function snapshot(p: {
   cash?: bigint
   totalCollateral?: bigint
   price?: bigint
+  depositCap?: bigint
+  borrowPaused?: boolean
+  collateralPaused?: boolean
   user?: Partial<NonNullable<Snapshot['user']>>
 }): Snapshot {
   const price = p.price ?? 2n * ETH
@@ -18,7 +21,7 @@ function snapshot(p: {
       cash: p.cash ?? ETH,
       totalDebt: p.borrowed ?? ETH / 2n,
       totalAssets: p.supplied ?? (3n * ETH) / 2n,
-      depositCap: 2n * ETH,
+      depositCap: p.depositCap ?? 2n * ETH,
       utilization: ETH / 3n,
       supplyRatePerSecond: 0n,
       borrowRatePerSecond: 0n,
@@ -31,8 +34,8 @@ function snapshot(p: {
       globalDebtCap: (7n * ETH) / 10n,
       walletDebtCap: (7n * ETH) / 10n,
       whitelistEnabled: false,
-      borrowPaused: false,
-      collateralPaused: false,
+      borrowPaused: p.borrowPaused ?? false,
+      collateralPaused: p.collateralPaused ?? false,
       totalCollateral: p.totalCollateral ?? ETH,
     },
     oracle: {
@@ -175,5 +178,27 @@ describe('pawnTier', () => {
     expect(t.nextDiscountBps).toBe(300n)
     expect(t.toNext).toBe(50_000n * ETH)
     expect(pawnTier(20_000_000n * ETH).nextThreshold).toBeUndefined()
+  })
+})
+
+describe('marketStatus', () => {
+  it('reports a deployed-but-closed market as not open yet', () => {
+    const st = marketStatus(snapshot({ depositCap: 0n, borrowPaused: true, collateralPaused: true }))
+    expect(st.closed).toBe(true)
+    expect(st.label).toBe('Not open yet')
+  })
+  it('reports an open market with no label, and partial pauses by name', () => {
+    expect(marketStatus(snapshot({})).label).toBeUndefined()
+    expect(marketStatus(snapshot({ borrowPaused: true })).label).toBe('Borrowing paused')
+    expect(marketStatus(snapshot({ depositCap: 0n })).label).toBe('Lending paused')
+    expect(marketStatus(snapshot({ collateralPaused: true })).closed).toBe(false)
+  })
+  it('aggregates three markets, counting a closed one with its real zeroes', () => {
+    const closed = snapshot({ supplied: 0n, borrowed: 0n, cash: 0n, totalCollateral: 0n, depositCap: 0n, borrowPaused: true, collateralPaused: true })
+    const a = aggregateMetrics([read(snapshot({})), read(snapshot({ supplied: ETH, borrowed: 0n })), read(closed)])
+    expect(a.status).toBe('ready')
+    expect(a.marketsLoaded).toBe(3)
+    expect(a.marketsTotal).toBe(3)
+    expect(a.supplied).toBe((5n * ETH) / 2n)
   })
 })

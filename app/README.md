@@ -1,7 +1,10 @@
 # Inkpawn web app
 
 Static single-page app for Inkpawn on Ink mainnet (chain id 57073): lend ETH, or borrow ETH against WIRED
-or QUOTRON. WIRED and QUOTRON are the only supported markets. The header links to Markets, Dashboard,
+or QUOTRON. WIRED, QUOTRON and SIPHON are the only supported markets; SIPHON is deployed closed/paused
+(deposit cap 0, borrowing and collateral paused) and opens gradually through the Safe, which the site reads
+on-chain and shows as "Not open yet" until each step is unpaused. Only the fungible SIPHON coin is
+collateral, never the creature ERC-721. The header links to Markets, Dashboard,
 Stake, Token, Security and Docs; the hero and the metrics section read TVL, total supplied and total
 borrowed from the pool contracts, and the dashboard shows the connected wallet's supplied, borrowed,
 collateral and liquidation risk per market, plus its PAWN stake when staking is configured.
@@ -17,7 +20,7 @@ npm run dev        # http://localhost:5173
 
 With no contract addresses set, the app runs on an in-browser **mock data layer** (`src/data/mock.ts`):
 every screen and flow works, transactions are simulated, and a "Demo controls" panel lets you flip the
-oracle to unsafe, pause borrowing, drop the whitelist and move the WIRED price.
+oracle to unsafe, pause borrowing, drop the whitelist and move the collateral price.
 
 ## Environment variables
 
@@ -28,7 +31,8 @@ Copy `.env.example` to `.env` (or `.env.local`). Values are baked in at build ti
 | `VITE_POOL` | for live mode | `InkVaultPool` proxy address |
 | `VITE_VAULT` | for live mode | `InkVaultCollateral` proxy address |
 | `VITE_ORACLE` | for live mode | `InkVaultOracle` address |
-| `VITE_QUOTRON_POOL`, `VITE_QUOTRON_VAULT`, `VITE_QUOTRON_ORACLE` | no | The QUOTRON market. Without them the site shows only WIRED |
+| `VITE_QUOTRON_POOL`, `VITE_QUOTRON_VAULT`, `VITE_QUOTRON_ORACLE` | no | The QUOTRON market. Without them the site does not show QUOTRON |
+| `VITE_SIPHON_POOL`, `VITE_SIPHON_VAULT`, `VITE_SIPHON_ORACLE` | no | The SIPHON market (all three or none). Without them the site does not show SIPHON |
 | `VITE_PAWN_STAKING` | no | `PawnStakingVault` address. Without it the site shows staking as not live and offers no stake transaction |
 | `VITE_RPC_URL` | no | Ink RPC, default `https://rpc-gel.inkonchain.com` |
 | `VITE_WALLETCONNECT_PROJECT_ID` | for a public site | WalletConnect Cloud project id (free). Without it only browser-extension wallets are offered, so most phones cannot connect. |
@@ -81,14 +85,18 @@ maps error names to sentences by keyword.
 - **Withdraw (lend):** the typed ETH amount is converted with `pool.convertToShares`; "Max" withdraws all shares.
 - **Repay:** `pool.repayFor(borrower)` with value. "Max" sends the debt plus 0.05% for interest accrued until the
   transaction is mined; the pool refunds the excess.
-- **First WIRED deposit:** a modal explains that unactivated WIRED NFTs dissolve when tokens move, may come back with
-  different artwork, and that activated (earning) NFTs are not supported. Acknowledgement is stored per address in
-  `localStorage`.
-- **Approve:** WIRED is approved for the exact deposit amount, then deposited (two transactions).
+- **First collateral deposit:** a modal explains the market's NFT shape: unactivated WIRED NFTs dissolve when tokens
+  move and may come back with different artwork, activated (earning) NFTs are not supported, and for SIPHON only the
+  fungible coin is collateral while the creature ERC-721 stays in the wallet (converting back burns 5%).
+  Acknowledgement is stored per market and address in `localStorage`.
+- **Approve:** the collateral token is approved for the exact deposit amount, then deposited (two transactions).
+- **Closed markets:** pauses and caps are read on-chain. A market with deposit cap 0 and borrowing/collateral paused
+  (SIPHON at deployment) is labelled "Not open yet" on its card, picker, dashboard and docs, and the lend/borrow
+  flows disable the transaction with the reason instead of offering a doomed one.
 - Reads refresh every 15 s and after each transaction. If a refresh fails, the last values stay on screen with a warning.
 - Hero, market-card and metrics numbers come from the same pool/vault/oracle reads (TVL is supplied ETH plus collateral value at the oracle lending price). A market that cannot be read makes the totals partial and labelled as such; with no market read, no numbers are shown instead of invented ones. The demo build labels its numbers as made up.
 - **Every write** is simulated first, sent from the account on screen only, and given 50% more gas than estimated: WIRED
-  transfers mint NFTs whose cost varies, and an exact limit can run out. Unused gas is not charged.
+  transfers in the NFT-linked markets mint NFTs whose cost varies, and an exact limit can run out. Unused gas is not charged.
 - **Max** stays slightly under the limits that move with interest or price, so the transaction does not revert.
 
 ## Known npm advisories

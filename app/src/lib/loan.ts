@@ -7,9 +7,9 @@ type Market = { pool: PoolState; vault: VaultState; oracle: OracleState }
 export const MIN_LOAN = 10n ** 16n
 
 /**
- * Largest new loan for `collateral` WIRED. It stays slightly under the contract limits, which move with interest and
+ * Largest new loan for `collateral` tokens. It stays slightly under the contract limits, which move with interest and
  * price while the wallet is confirming. `available` is false when the pool cannot lend now; `max` is then what the
- * same WIRED would normally allow, so people can still see how a loan looks.
+ * same collateral would normally allow, so people can still see how a loan looks.
  */
 export function loanFor(collateral: bigint, { pool, vault, oracle }: Market): { max: bigint; available: boolean } {
   const byValue = ((collateral * oracle.price) / WAD) * vault.maxLtvBps / 10_000n
@@ -21,7 +21,7 @@ export function loanFor(collateral: bigint, { pool, vault, oracle }: Market): { 
 }
 
 /**
- * How far the price can fall, in bps, before the loan can be liquidated. Liquidations use the 30-minute average, but in
+ * How far the price can fall, in bps, before the loan can be liquidated. Liquidations use the oracle average, but in
  * a crash that average is only catching up, so this counts from the lower of the average and the price now.
  */
 export function priceCushionBps(debt: bigint, collateral: bigint, vault: VaultState, oracle: OracleState): bigint {
@@ -48,7 +48,7 @@ export function smallestCollateral(vault: VaultState, oracle: OracleState): { to
   return { tokens: (worth * WAD) / oracle.price, worth }
 }
 
-/** Whole WIRED leaving the wallet: how many NFTs disappear. */
+/** Whole NFT-linked tokens leaving the wallet: how many NFTs disappear. Not used for SIPHON. */
 export const nftsLost = (balance: bigint, leaving: bigint) => balance / WAD - (balance - leaving) / WAD
 
 /** Buttons for "use my NFTs": 1, 2, 3 and all of them, as far as the wallet's whole tokens go. */

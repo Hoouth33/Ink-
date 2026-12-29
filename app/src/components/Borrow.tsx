@@ -16,7 +16,7 @@ export function Borrow() {
   const [managing, setManaging] = useState(false)
   const hasLoan = !!snapshot?.user && snapshot.user.debt > 0n
 
-  // Stay on the loan view after repaying, so the next step (taking the WIRED back) is right there.
+  // Stay on the loan view after repaying, so the next step (taking the collateral back) is right there.
   useEffect(() => {
     if (hasLoan) setManaging(true)
   }, [hasLoan])
@@ -55,16 +55,16 @@ export function Borrow() {
             {symbol} stays in the contract and can be taken back when the pause ends.
           </Alert>
         )}
-        {!oracle.safe && !priceStale && !oracle.tokenPaused && (
+        {!oracle.safe && !priceStale && !oracle.tokenPaused && !vault.borrowPaused && (
           <Alert key="market-paused" kind="warn" title="New loans are paused for now">
             The {symbol} price is moving too fast, or there is not enough price history yet. If you have a loan, you can repay
-            or add {symbol}, but not take {symbol} out. Your {symbol} can still be sold if your loan gets too big.
+            {vault.collateralPaused ? '' : ` or add ${symbol}`}, but not take {symbol} out. Your {symbol} can still be sold if your loan gets too big.
           </Alert>
         )}
-        {priceStale && !oracle.tokenPaused && (
+        {priceStale && !oracle.tokenPaused && !vault.borrowPaused && (
           <Alert key="price-stale" kind="warn" title={`The ${symbol} price is out of date, so new loans are paused`}>
-            Last update: {fmtAge(oracle.lastObservation)}. Loans come back after 30 minutes of new prices. You can still repay or
-            add {symbol}. Anyone can send a price update for the network fee.
+            Last update: {fmtAge(oracle.lastObservation)}. Loans come back after {market.priceWindow} of new prices. You can
+            still repay{vault.collateralPaused ? '' : ` or add ${symbol}`}. Anyone can send a price update for the network fee.
             {user && (
               <BusyButton className="btn btn-quiet" pending={!!pokeTx.progress} pendingLabel="Updating price…" disabled={pokeTx.busy || wrongChain} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
                 Update the price
@@ -121,9 +121,16 @@ export function BorrowDetails() {
               If the loan reaches {fmtBps(vault.liquidationLtvBps, 0)} of your {symbol}'s value, <strong>all of it</strong> can be
               sold. What is left after the loan and a fee comes back to you in ETH.
             </li>
-            <li>Your {market.nft.many} may come back with different art.</li>
+            {market.nftLinked ? (
+              <li>Your {market.nft.many} may come back with different art.</li>
+            ) : (
+              <li>
+                Only the fungible {symbol} coin is left here. Your {market.nft.many} (ERC-721) stay in your wallet and
+                cannot be used as collateral; converting one back gives 0.95 {symbol}, with 5% burned.
+              </li>
+            )}
           </ul>
-          <p><a href="#docs/start">No {symbol} or NFT? Start here</a></p>
+          <p><a href="#docs/start">{market.nftLinked ? `No ${symbol} or NFT? Start here` : `No ${symbol}? Start here`}</a></p>
           <p><a href="#docs/liquidations">How liquidations work</a></p>
         </div>
       </Details>
@@ -132,7 +139,7 @@ export function BorrowDetails() {
             <Row label="The rate can go up to" value={`${fmtWadPct(pool.rateModel.max, 0)} a year`} />
             <Row label={`1 ${symbol} counts as`} value={fmtEth(oracle.price)} />
             <Row label="Price now" value={fmtEth(oracle.spot)} />
-            <Row label="30-minute average" value={fmtEth(oracle.twap)} />
+            <Row label={`${market.priceWindow} average`} value={fmtEth(oracle.twap)} />
             <Row label="Last price update" value={fmtAge(oracle.lastObservation)} />
             <Row label="Borrow up to" value={`${fmtBps(vault.maxLtvBps, 0)} of the value`} />
             <Row label="Most for one wallet" value={fmtEth(vault.walletDebtCap, 2)} />
