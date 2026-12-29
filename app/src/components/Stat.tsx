@@ -1,4 +1,6 @@
+import { m } from 'framer-motion'
 import type { ReactNode } from 'react'
+import { EASE_OUT } from '../lib/motion'
 
 export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
@@ -23,7 +25,15 @@ type AlertProps = { kind: 'ok' | 'warn' | 'err' | 'info'; title: string; childre
 
 export function Alert({ kind, title, children, id, onClose }: AlertProps) {
   return (
-    <div id={id} className={`alert alert-${kind}`} role={kind === 'err' ? 'alert' : undefined}>
+    <m.div
+      id={id}
+      className={`alert alert-${kind}`}
+      role={kind === 'err' ? 'alert' : undefined}
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -4 }}
+      transition={{ duration: 0.22, ease: EASE_OUT }}
+    >
       <strong>{title}</strong>
       {children && <div>{children}</div>}
       {onClose && (
@@ -31,7 +41,7 @@ export function Alert({ kind, title, children, id, onClose }: AlertProps) {
           ×
         </button>
       )}
-    </div>
+    </m.div>
   )
 }
 

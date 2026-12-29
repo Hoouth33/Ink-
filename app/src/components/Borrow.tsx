@@ -1,14 +1,15 @@
+import { AnimatePresence } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtAge, fmtBps, fmtEth, fmtWadPct, maxBig, minBig } from '../lib/format'
 import { useTx } from '../lib/useTx'
+import { BusyButton } from './BusyButton'
 import { ManageLoan } from './ManageLoan'
 import { NewLoan } from './NewLoan'
 import { Alert, Details, Row } from './Stat'
-import { TxStatus } from './TxStatus'
 
 export function Borrow() {
-  const { snapshot, actions, market } = useProtocol()
+  const { snapshot, actions, market, wrongChain } = useProtocol()
   const { symbol } = market
   const pokeTx = useTx()
   const [done, setDone] = useState<{ title: string; text: string }>()
@@ -20,21 +21,14 @@ export function Borrow() {
     if (hasLoan) setManaging(true)
   }, [hasLoan])
 
-  // The good news is at the top of the ticket, the button that was pressed at the bottom.
-  useEffect(() => {
-    if (done) document.getElementById('ticket')?.scrollIntoView()
-  }, [done])
-
   if (!snapshot) return null
-  const { pool, vault, oracle, user } = snapshot
-  const rate = fmtWadPct(aprFromRate(pool.borrowRatePerSecond))
-  const left = minBig(maxBig(0n, vault.globalDebtCap - pool.totalDebt), pool.cash)
+  const { vault, oracle, user } = snapshot
   const notWhitelisted = vault.whitelistEnabled && user !== undefined && !user.isWhitelisted
   const priceStale = !oracle.safe && BigInt(Math.floor(Date.now() / 1000)) - oracle.lastObservation > oracle.maxStaleness
   const showLoan = hasLoan || (managing && !!user && user.collateral > 0n)
   const blocked = vault.borrowPaused
     ? 'New loans are not open right now. You can still see how one would look.'
-    : !oracle.safe
+    : !oracle.safe || oracle.tokenPaused
       ? 'New loans are paused for now. You can still see how one would look.'
       : notWhitelisted
         ? 'This wallet cannot borrow yet.'
@@ -42,42 +36,43 @@ export function Borrow() {
 
   return (
     <>
-      {done && (
-        <Alert kind="ok" title={done.title} onClose={() => setDone(undefined)}>
-          {done.text}
-        </Alert>
-      )}
-      {user?.isLiquidatable && (
-        <Alert kind="err" title={`Act now: your ${symbol} can be sold`}>
+      <AnimatePresence initial={false}>
+        {done && (
+          <Alert key="done" kind="ok" title={done.title} onClose={() => setDone(undefined)}>
+            {done.text}
+          </Alert>
+        )}
+        {user?.isLiquidatable && (
+          <Alert key="liquidatable" kind="err" title={`Act now: your ${symbol} can be sold`}>
           Your loan is too big for what your {symbol} is worth. Repay ETH or add {symbol} now. Otherwise anyone can sell{' '}
-          <strong>all</strong> of your {symbol} to pay the loan, and keep a reward worth {fmtBps(vault.liquidationRewardBps, 0)} of
-          it.
-        </Alert>
-      )}
-      {oracle.tokenPaused && (
-        <Alert kind="err" title={`${symbol} is paused by its team`}>
-          Nobody can move {symbol} right now, so it cannot be added, taken back or sold. You can still repay your loan. Your{' '}
-          {symbol} stays in the contract and can be taken back when the pause ends.
-        </Alert>
-      )}
-      {!oracle.safe && !priceStale && !oracle.tokenPaused && (
-        <Alert kind="warn" title="New loans are paused for now">
-          The {symbol} price is moving too fast, or there is not enough price history yet. If you have a loan, you can repay
-          or add {symbol}, but not take {symbol} out. Your {symbol} can still be sold if your loan gets too big.
-        </Alert>
-      )}
-      {priceStale && !oracle.tokenPaused && (
-        <Alert kind="warn" title={`The ${symbol} price is out of date, so new loans are paused`}>
-          Last update: {fmtAge(oracle.lastObservation)}. Loans come back after 30 minutes of new prices. You can still repay or
-          add {symbol}. Anyone can send a price update for the network fee.
-          {user && (
-            <button className="btn btn-quiet" disabled={pokeTx.busy} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
-              Update the price
-            </button>
-          )}
-          <TxStatus state={pokeTx.state} onClose={pokeTx.reset} />
-        </Alert>
-      )}
+            <strong>all</strong> of your {symbol} to pay the loan, and keep a reward worth {fmtBps(vault.liquidationRewardBps, 0)} of
+            it.
+          </Alert>
+        )}
+        {oracle.tokenPaused && (
+          <Alert key="token-paused" kind="err" title={`${symbol} is paused by its team`}>
+            Nobody can move {symbol} right now, so it cannot be added, taken back or sold. You can still repay your loan. Your{' '}
+            {symbol} stays in the contract and can be taken back when the pause ends.
+          </Alert>
+        )}
+        {!oracle.safe && !priceStale && !oracle.tokenPaused && (
+          <Alert key="market-paused" kind="warn" title="New loans are paused for now">
+            The {symbol} price is moving too fast, or there is not enough price history yet. If you have a loan, you can repay
+            or add {symbol}, but not take {symbol} out. Your {symbol} can still be sold if your loan gets too big.
+          </Alert>
+        )}
+        {priceStale && !oracle.tokenPaused && (
+          <Alert key="price-stale" kind="warn" title={`The ${symbol} price is out of date, so new loans are paused`}>
+            Last update: {fmtAge(oracle.lastObservation)}. Loans come back after 30 minutes of new prices. You can still repay or
+            add {symbol}. Anyone can send a price update for the network fee.
+            {user && (
+              <BusyButton className="btn btn-quiet" pending={!!pokeTx.progress} pendingLabel="Updating price…" disabled={pokeTx.busy || wrongChain} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
+                Update the price
+              </BusyButton>
+            )}
+          </Alert>
+        )}
+      </AnimatePresence>
 
       <section className="panel">
           {showLoan ? (
@@ -103,7 +98,20 @@ export function Borrow() {
             />
           )}
       </section>
+    </>
+  )
+}
 
+export function BorrowDetails() {
+  const { snapshot, market } = useProtocol()
+  if (!snapshot) return null
+  const { symbol } = market
+  const { pool, vault, oracle } = snapshot
+  const rate = fmtWadPct(aprFromRate(pool.borrowRatePerSecond))
+  const left = minBig(maxBig(0n, vault.globalDebtCap - pool.totalDebt), pool.cash)
+
+  return (
+    <>
       <p className="fine">{market.risks.borrow}</p>
       <Details title="Before you borrow">
         <div className="facts">
@@ -121,6 +129,7 @@ export function Borrow() {
       </Details>
           <Details title="Prices and limits">
             <Row label="Yearly rate" value={rate} />
+            <Row label="The rate can go up to" value={`${fmtWadPct(pool.rateModel.max, 0)} a year`} />
             <Row label={`1 ${symbol} counts as`} value={fmtEth(oracle.price)} />
             <Row label="Price now" value={fmtEth(oracle.spot)} />
             <Row label="30-minute average" value={fmtEth(oracle.twap)} />

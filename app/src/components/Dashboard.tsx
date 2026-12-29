@@ -1,12 +1,18 @@
 import { useConnectModal } from '@rainbow-me/rainbowkit'
-import { useAccount, useReadContracts, useSwitchChain } from 'wagmi'
+import { m } from 'framer-motion'
+import { useAccount, useReadContracts } from 'wagmi'
 import { pawnStakingAbi } from '../abi/pawnStaking'
 import { ink } from '../config/chain'
 import { PAWN_STAKING, USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
-import { fmt, fmtBps, fmtEth } from '../lib/format'
-import { pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
+import type { Protocol } from '../data/types'
+import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
+import { marketMetrics, pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
+import { fadeUp, revealViewport, stagger } from '../lib/motion'
+import { Sprite } from './Sprite'
 import { Alert, Row } from './Stat'
+import { SwitchNetworkButton } from './SwitchNetworkButton'
+import { useWalletBusy } from '../lib/walletOperation'
 
 const HEALTH_WORDS: Record<HealthLevel, string> = {
   none: 'No loan',
@@ -16,182 +22,129 @@ const HEALTH_WORDS: Record<HealthLevel, string> = {
   liquidatable: 'Can be liquidated now',
 }
 
-/**
- * The connected wallet across both markets: supplied, borrowed, collateral and
- * liquidation risk, plus the PAWN stake when staking is configured. Every
- * state that is not a real read (disconnected, loading, RPC failure, empty
- * wallet, staking not live) is shown as itself, never as zeros.
- */
 export function Dashboard() {
   const markets = useMarkets()
   const { address, chainId, isConnected } = useAccount()
   const { openConnectModal } = useConnectModal()
-  const { switchChain, isPending: switching } = useSwitchChain()
+  const walletBusy = useWalletBusy()
   const wrongChain = isConnected && chainId !== ink.id
+  const showPositions = USE_MOCK || isConnected
   const totals = positionTotals(markets)
+  const hasTotals = showPositions && totals.marketsRead > 0
+  const partial = hasTotals && totals.marketsRead < markets.length
   const anyLoading = markets.some((m) => m.account === 'loading' || (m.loading && !m.snapshot))
   const anyError = markets.some((m) => m.account === 'error' || (!!m.error && !m.snapshot))
   const anyStale = markets.some((m) => m.stale)
 
   return (
-    <section className="dashboard" aria-label="Dashboard">
+    <section className="dashboard" aria-labelledby="dashboard-title">
       <div className="wide">
-        <div className="section-head">
-          <h1>Dashboard</h1>
-          <p>
-            Your supplied ETH, loans, collateral and liquidation risk across the WIRED and QUOTRON markets, read from
-            the contracts.
-          </p>
-        </div>
-
-        {USE_MOCK && (
-          <p className="strip">
-            <strong>Demo.</strong> Inkpawn is not live in this build. The position below is made up and no real money
-            moves.
-          </p>
-        )}
-
-        {!USE_MOCK && !isConnected ? (
-          <div className="empty-state">
-            <h2>No wallet connected</h2>
-            <p>Connect a wallet to see what it has supplied, borrowed and left as collateral.</p>
-            <button type="button" className="btn" onClick={openConnectModal}>
-              Connect wallet
-            </button>
-            <p className="fine">
-              New here? <a href="#markets">See the markets</a> or <a href="#docs/start">start with the docs</a>.
-            </p>
+        <m.header
+          className="dashboard-head"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div>
+            <h1 id="dashboard-title">Dashboard</h1>
+            <p>Manage your ETH positions and PAWN stake on Ink.</p>
           </div>
-        ) : (
-          <>
-            {wrongChain && (
-              <Alert kind="warn" title="Wrong network">
-                This wallet is not on the Ink network, so its Inkpawn position cannot be read or changed.{' '}
-                <button type="button" className="btn btn-quiet" disabled={switching} onClick={() => switchChain({ chainId: ink.id })}>
-                  Switch to the Ink network
-                </button>
-              </Alert>
-            )}
-            {anyError && (
-              <Alert kind="err" title="Could not read your position">
-                The contracts could not be reached, so some numbers below may be missing. Retrying every few seconds.
-              </Alert>
-            )}
-            {anyStale && !anyError && (
-              <Alert kind="warn" title="Connection problem">
-                The last refresh failed, so the numbers below may be out of date.
-              </Alert>
-            )}
-            {address && <p className="dashboard-wallet">Wallet {address}</p>}
+          {!USE_MOCK && (
+            <p className="dashboard-account">
+              <span>Ink mainnet</span>
+              {address && <span title={address} aria-label={`Wallet ${address}`}>{address.slice(0, 6)}…{address.slice(-4)}</span>}
+            </p>
+          )}
+        </m.header>
 
-            {totals.marketsRead === 0 ? (
-              <p className="loading" role="status">
-                {anyLoading ? 'Loading your position…' : 'Your position could not be read yet. Retrying every few seconds.'}
-              </p>
-            ) : (
-              <>
-                <dl className="metric-grid dashboard-totals">
-                  {(
-                    [
-                      ['You supplied', fmtEth(totals.supplied, 3), 'ETH in the pools, interest included'],
-                      ['You borrowed', fmtEth(totals.borrowed, 3), 'ETH owed, interest included'],
-                      ['Your collateral', fmtEth(totals.collateralValue, 3), 'Value at the oracle lending prices'],
-                      ['Net position', fmtEth(totals.net, 3), 'Supplied plus collateral, minus borrowed'],
-                      [
-                        'Liquidation risk',
-                        HEALTH_WORDS[totals.health],
-                        totals.health === 'none' ? 'No open loan in either market' : 'Worst loan across both markets',
-                      ],
-                    ] as [string, string, string][]
-                  ).map(([label, value, sub]) => (
-                    <div key={label} className="metric-card">
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                      <p>{sub}</p>
-                    </div>
-                  ))}
-                </dl>
-
-                {!totals.hasPosition && (
-                  <div className="empty-state">
-                    <h2>Nothing here yet</h2>
-                    <p>This wallet has not supplied ETH, borrowed, or left collateral in either market.</p>
-                    <p className="go">
-                      <a className="btn" href="#lend">
-                        Lend ETH
-                      </a>
-                      <a className="btn btn-quiet" href="#borrow">
-                        Borrow ETH
-                      </a>
-                    </p>
-                  </div>
-                )}
-
-                <div className="position-grid">
-                  {markets.map(({ market: m, snapshot: x, account }) => {
-                    const user = x?.user
-                    const health = x ? positionHealth(x) : undefined
-                    return (
-                      <article key={m.id} className="position-card" aria-label={`Your ${m.symbol} position`}>
-                        <header>
-                          <h2>{m.symbol}</h2>
-                          {health && user && user.debt > 0n && (
-                            <span className={`health health-${health.level}`}>{HEALTH_WORDS[health.level]}</span>
-                          )}
-                        </header>
-                        {!x || !user ? (
-                          <p className="muted" role="status">
-                            {account === 'error' || (x && !user && account !== 'loading')
-                              ? 'Could not read this market for your wallet. Retrying every few seconds.'
-                              : 'Loading your position…'}
-                          </p>
-                        ) : (
-                          <>
-                            {user.isLiquidatable && (
-                              <Alert kind="err" title={`Act now: your ${m.symbol} can be sold`}>
-                                Repay ETH or add {m.symbol} now, or anyone can sell all of it to pay the loan.
-                              </Alert>
-                            )}
-                            <Row label="Supplied" value={fmtEth(user.supplied, 3)} />
-                            <Row label="Borrowed" value={fmtEth(user.debt, 3)} />
-                            <Row label="Collateral" value={`${fmt(user.collateral, 3)} ${m.symbol}`} />
-                            <Row label="Collateral value" value={fmtEth(user.collateralValue, 3)} />
-                            {user.debt > 0n && health ? (
-                              <>
-                                <Row label="Loan-to-value" value={fmtBps(health.ltvBps, 1)} />
-                                <Row
-                                  label="Liquidation at"
-                                  value={`${fmtBps(x.vault.liquidationLtvBps, 0)} of the value`}
-                                />
-                                <Row
-                                  label="Price can fall"
-                                  value={`${fmtBps(health.cushionBps, 0)} before liquidation`}
-                                />
-                                {health.liquidationPrice !== undefined && (
-                                  <Row
-                                    label="Liquidation price"
-                                    value={`${fmt(health.liquidationPrice, 3)} ETH per ${m.symbol}`}
-                                  />
-                                )}
-                                <Row label="Price now" value={`${fmt(x.oracle.price, 3)} ETH`} />
-                              </>
-                            ) : (
-                              <p className="muted">No loan in this market.</p>
-                            )}
-                            <p className="go">
-                              <a href={`#borrow/${m.id}`}>{user.debt > 0n ? 'Manage loan' : `Borrow with ${m.symbol}`}</a>
-                              <a href={`#lend/${m.id}`}>{user.supplied > 0n ? 'Manage supplied ETH' : 'Lend ETH'}</a>
-                            </p>
-                          </>
-                        )}
-                      </article>
-                    )
-                  })}
-                </div>
-              </>
-            )}
-          </>
+        {USE_MOCK && <Alert kind="info" title="Demo mode">Positions and transactions are simulated in your browser.</Alert>}
+        {wrongChain && (
+          <Alert kind="warn" title="Wrong network">
+            Switch to Ink to manage positions with this wallet.
+            <SwitchNetworkButton className="btn btn-quiet" />
+          </Alert>
         )}
+        {anyError && (
+          <Alert kind="err" title={showPositions ? 'Could not read every market position' : 'Market data unavailable'}>
+            Retrying every few seconds.
+          </Alert>
+        )}
+        {anyStale && (
+          <Alert kind="warn" title="Connection problem">The last refresh failed. Some figures may be out of date.</Alert>
+        )}
+
+        <m.section
+          className="position-card portfolio"
+          aria-labelledby="portfolio-title"
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="show"
+          viewport={revealViewport}
+        >
+          <header>
+            <h2 id="portfolio-title">Portfolio overview</h2>
+            {hasTotals && totals.health !== 'none' && (
+              <m.span
+                key={totals.health}
+                className={`health health-${totals.health}`}
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.2 }}
+              >
+                {HEALTH_WORDS[totals.health]}
+              </m.span>
+            )}
+          </header>
+
+          <div className="portfolio-main">
+            <dl className="portfolio-net">
+              <dt>{partial ? 'Net position · partial' : 'Net position'}</dt>
+              <dd>{hasTotals ? <>{fmt(totals.net, 3)}<span className="unit"> ETH</span></> : '—'}</dd>
+            </dl>
+            {!showPositions ? (
+              <div className="portfolio-connect">
+                <p>Connect to see your positions.</p>
+                <button type="button" className="btn" disabled={walletBusy} onClick={openConnectModal}>Connect wallet</button>
+              </div>
+            ) : (
+              <p className="portfolio-caption" role="status">
+                {!hasTotals
+                  ? anyLoading ? 'Loading your positions…' : 'Waiting for position data.'
+                  : partial ? `Data from ${totals.marketsRead} of ${markets.length} markets.` : 'Supplied + collateral value − borrowed'}
+              </p>
+            )}
+          </div>
+          <dl className="portfolio-balances">
+            {([
+              ['Supplied', totals.supplied],
+              ['Borrowed', totals.borrowed],
+              ['Collateral value', totals.collateralValue],
+            ] as const).map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{hasTotals ? fmtEth(value, 3) : '—'}</dd>
+              </div>
+            ))}
+          </dl>
+        </m.section>
+
+        <section className="dashboard-markets" aria-labelledby="positions-title">
+          <header>
+            <h2 id="positions-title">{showPositions ? 'Market positions' : 'Markets'}</h2>
+            <a href="#markets">View market details</a>
+          </header>
+          <m.div
+            className="position-grid"
+            variants={stagger}
+            initial="hidden"
+            whileInView="show"
+            viewport={revealViewport}
+          >
+            {markets.map((market) => (
+              <DashboardMarket key={market.market.id} market={market} showPosition={showPositions} />
+            ))}
+          </m.div>
+        </section>
 
         <PawnPosition />
       </div>
@@ -199,82 +152,160 @@ export function Dashboard() {
   )
 }
 
-/** PAWN stake and tier, only read when a staking vault is configured. Otherwise: not live, plainly. */
-function PawnPosition() {
-  if (!PAWN_STAKING) {
-    return (
-      <article className="position-card pawn-position" aria-label="Your PAWN stake">
-        <header>
-          <h2>PAWN staking</h2>
-          <span className="health health-none">Not live yet</span>
-        </header>
-        <p>
-          <strong>Staking is not live yet.</strong> The staking vault is not deployed, so there is no stake to show and
-          nowhere to stake today. Do not send PAWN to the token address or to any address claiming to be the staking
-          vault.
-        </p>
-        <p className="fine">
-          <a href="#stake">See the planned tiers</a> · <a href="#token">What PAWN is for</a>
-        </p>
-      </article>
-    )
-  }
-  return <LivePawnPosition vault={PAWN_STAKING} />
-}
+function DashboardMarket({ market, showPosition }: { market: Protocol; showPosition: boolean }) {
+  const { market: { id, symbol }, snapshot, account, error } = market
+  const user = showPosition ? snapshot?.user : undefined
+  const metrics = snapshot && marketMetrics(snapshot)
+  const health = user && user.debt > 0n && snapshot ? positionHealth(snapshot) : undefined
+  const threshold = snapshot?.vault.liquidationLtvBps
+  const hasPosition = user && (user.supplied > 0n || user.debt > 0n || user.collateral > 0n)
 
-function LivePawnPosition({ vault }: { vault: NonNullable<typeof PAWN_STAKING> }) {
-  const { address, isConnected } = useAccount()
-  const who = address ?? '0x0000000000000000000000000000000000000000'
-  const reads = useReadContracts({
-    allowFailure: true,
-    contracts: [
-      { address: vault, abi: pawnStakingAbi, chainId: ink.id, functionName: 'positionOf', args: [who] },
-      { address: vault, abi: pawnStakingAbi, chainId: ink.id, functionName: 'discountBps', args: [who] },
-    ],
-    query: { enabled: !!address, refetchInterval: 15_000 },
-  })
-  const result = <T,>(i: number): T | undefined => {
-    const r = reads.data?.[i] as { status: string; result?: T } | undefined
-    return r?.status === 'success' ? r.result : undefined
-  }
-  const position = result<{ staked: bigint; mature: bigint; maturing: bigint; pendingRewards: bigint; claimableRebate: bigint }>(0)
-  const discount = result<bigint>(1)
-  const tier = position ? pawnTier(position.mature) : undefined
   return (
-    <article className="position-card pawn-position" aria-label="Your PAWN stake">
+    <m.article className="position-card market-position" aria-labelledby={`position-${id}`} variants={fadeUp}>
       <header>
-        <h2>PAWN staking</h2>
-        {discount !== undefined && isConnected && (
-          <span className="health health-ok">{fmtBps(discount, 0)} off loan interest</span>
+        <div className="position-identity">
+          <Sprite market={id} />
+          <h3 id={`position-${id}`}>{symbol}</h3>
+        </div>
+        {health && (
+          <m.span
+            key={health.level}
+            className={`health health-${health.level}`}
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.2 }}
+          >
+            {HEALTH_WORDS[health.level]}
+          </m.span>
         )}
       </header>
-      {!isConnected ? (
-        <p className="muted">Connect a wallet to see its PAWN stake and discount tier.</p>
-      ) : !position ? (
-        <p className="muted" role="status">
-          {reads.isError ? 'Could not read the staking vault. Retrying every few seconds.' : 'Loading your stake…'}
-        </p>
-      ) : (
-        <>
-          <Row label="PAWN staked" value={`${fmt(position.staked, 0)} PAWN`} />
-          <Row
-            label="Counting toward your tier"
-            value={`${fmt(position.mature, 0)} PAWN${position.maturing > 0n ? ` (${fmt(position.maturing, 0)} still activating)` : ''}`}
-          />
-          <Row label="Interest discount" value={discount === undefined ? '…' : fmtBps(discount, 0)} />
-          {tier?.nextThreshold !== undefined && tier.toNext !== undefined && tier.nextDiscountBps !== undefined && (
-            <Row
-              label="Next tier"
-              value={`${fmtBps(tier.nextDiscountBps, 0)} off at ${fmt(tier.nextThreshold, 0)} PAWN (${fmt(tier.toNext, 0)} more mature PAWN)`}
-            />
-          )}
-          <Row label="ETH rewards to claim" value={fmtEth(position.pendingRewards)} />
-          <Row label="ETH rebate to claim" value={fmtEth(position.claimableRebate)} />
-          <p className="go">
-            <a href="#stake">Manage stake</a>
-          </p>
-        </>
+
+      {user?.isLiquidatable && (
+        <Alert kind="err" title={`Act now: your ${symbol} can be sold`}>
+          Repay ETH or add {symbol} now, or anyone can sell all of it to pay the loan.
+        </Alert>
       )}
-    </article>
+
+      {showPosition && !user && (
+        <p className="muted" role="status">
+          {account === 'error' || error ? 'Could not read your position. Retrying…' : 'Loading your position…'}
+        </p>
+      )}
+
+      <dl className="portfolio-balances market-balances">
+        {hasPosition ? (
+          <>
+            <div><dt>Supplied</dt><dd>{fmtEth(user.supplied, 3)}</dd></div>
+            <div><dt>Borrowed</dt><dd>{fmtEth(user.debt, 3)}</dd></div>
+            <div><dt>Collateral</dt><dd>{fmt(user.collateral, 3)} {symbol}</dd></div>
+          </>
+        ) : (
+          <>
+            <div><dt>Supply APR</dt><dd>{fmtWadPct(metrics?.supplyApr)}</dd></div>
+            <div><dt>Borrow APR</dt><dd>{fmtWadPct(metrics?.borrowApr)}</dd></div>
+            <div><dt>Collateral price</dt><dd>{snapshot ? fmtEth(snapshot.oracle.price, 3) : '—'}</dd></div>
+          </>
+        )}
+      </dl>
+
+      {hasPosition && <Row label="Collateral value" value={fmtEth(user.collateralValue, 3)} />}
+      {health && threshold !== undefined ? (
+        <div className={`position-risk is-${health.level === 'liquidatable' ? 'err' : health.level}`}>
+          <div className="risk-meter-label">
+            <span>Loan-to-value <strong>{fmtBps(health.ltvBps, 1)}</strong></span>
+            <span>Liquidation at <strong>{fmtBps(threshold, 0)}</strong></span>
+          </div>
+          {threshold > 0n && (
+            <meter aria-hidden="true" min={0} max={Number(threshold)} value={Number(health.ltvBps)} />
+          )}
+          <Row label="Price can fall" value={`${fmtBps(health.cushionBps, 0)} before liquidation`} />
+          {health.liquidationPrice !== undefined && (
+            <Row label="Liquidation price" value={`${fmtEth(health.liquidationPrice, 3)} per ${symbol}`} />
+          )}
+          <Row label="Collateral price now" value={fmtEth(snapshot?.oracle.price, 3)} />
+        </div>
+      ) : user && (
+        <p className="position-note">{hasPosition ? 'No open loan' : 'No position in this market'}</p>
+      )}
+
+      <div className="go position-actions">
+        <a className={health ? 'btn' : 'btn btn-quiet'} href={`#borrow/${id}`}>
+          {health ? 'Manage loan' : (user?.collateral ?? 0n) > 0n ? 'Manage collateral' : 'Borrow ETH'}
+        </a>
+        <a className="btn btn-quiet" href={`#lend/${id}`}>
+          {user && user.supplied > 0n ? 'Manage supplied ETH' : 'Lend ETH'}
+        </a>
+      </div>
+    </m.article>
+  )
+}
+
+function PawnPosition() {
+  const { address, isConnected } = useAccount()
+  const vault = PAWN_STAKING
+  const reads = useReadContracts({
+    allowFailure: true,
+    contracts: vault && address ? [
+      { address: vault, abi: pawnStakingAbi, chainId: ink.id, functionName: 'positionOf', args: [address] },
+      { address: vault, abi: pawnStakingAbi, chainId: ink.id, functionName: 'discountBps', args: [address] },
+    ] as const : [],
+    query: { enabled: !!vault && !!address && isConnected, refetchInterval: 15_000 },
+  })
+
+  const [positionRead, discountRead] = isConnected ? reads.data ?? [] : []
+  const position = positionRead?.status === 'success' ? positionRead.result : undefined
+  const discount = discountRead?.status === 'success' ? fmtBps(discountRead.result, 0) : undefined
+  const tier = position ? pawnTier(position.mature) : undefined
+  const nextTier = !tier
+    ? '—'
+    : tier.nextThreshold === undefined
+      ? 'Highest tier reached'
+      : `${fmtBps(tier.nextDiscountBps, 0)} off at ${fmt(tier.nextThreshold, 0)} PAWN (${fmt(tier.toNext, 0)} more mature PAWN)`
+  const status = !isConnected
+    ? 'Connect your wallet to see your staking balances.'
+    : reads.isError || (reads.data && (!position || discount === undefined))
+      ? 'Some staking figures are unavailable. Retrying every few seconds.'
+      : reads.isPending ? 'Loading your stake…' : undefined
+
+  return (
+    <m.section
+      className="position-card pawn-position"
+      aria-labelledby="dashboard-staking"
+      variants={fadeUp}
+      initial="hidden"
+      whileInView="show"
+      viewport={revealViewport}
+    >
+      <header>
+        <div className="position-identity">
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="42" height="42" />
+          <h2 id="dashboard-staking">PAWN staking</h2>
+        </div>
+        {discount !== undefined && <span className="health health-ok">{discount} off loan interest</span>}
+      </header>
+      {vault ? (
+        <>
+          {status && <p className="muted" role="status">{status}</p>}
+          <div className="staking-balances">
+            <Row label="PAWN staked" value={position ? `${fmt(position.staked, 0)} PAWN` : '—'} />
+            <Row
+              label="Counting toward your tier"
+              value={position
+                ? `${fmt(position.mature, 0)} PAWN${position.maturing > 0n ? ` (${fmt(position.maturing, 0)} still activating)` : ''}`
+                : '—'}
+            />
+            <Row label="Interest discount" value={discount ?? '—'} />
+            <Row label="Next tier" value={nextTier} />
+            <Row label="ETH rewards to claim" value={position ? fmtEth(position.pendingRewards) : '—'} />
+            <Row label="ETH rebate to claim" value={position ? fmtEth(position.claimableRebate) : '—'} />
+          </div>
+        </>
+      ) : (
+        <p className="muted">Staking is unavailable in this build.</p>
+      )}
+      <div className="go position-actions">
+        <a href="#stake">{vault ? 'Manage stake' : 'View staking tiers'}</a>
+      </div>
+    </m.section>
   )
 }

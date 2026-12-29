@@ -1,12 +1,13 @@
+import { m } from 'framer-motion'
 import { useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, parseAmount, toInput, WAD } from '../lib/format'
 import { ratesAfter } from '../lib/rates'
 import { maxDepositAmount, maxWithdrawal } from '../lib/risk'
+import { tabTransition } from '../lib/motion'
 import { useTx } from '../lib/useTx'
 import { SliderField } from './SliderField'
 import { Details, Row, Stat } from './Stat'
-import { TxStatus } from './TxStatus'
 import { WalletButton } from './WalletButton'
 
 type Tab = 'deposit' | 'withdraw'
@@ -40,24 +41,26 @@ export function Lend() {
     setTab(t)
     setInput('')
     setAll(false)
-    tx.reset()
   }
 
   let problem: string | undefined
   if (input.trim() && amount === undefined) problem = 'Enter a valid number, for example 1.25.'
-  if (user && amount !== undefined && !closed) {
+  if (user && amount !== undefined) {
     if (tab === 'deposit') {
-      if (full) problem = undefined
-      else if (amount > user.ethBalance) problem = `You have ${fmtEth(user.ethBalance)} in your wallet.`
-      else if (amount + GAS_RESERVE / 10n > user.ethBalance) problem = 'Keep at least 0.0001 ETH in your wallet for network fees.'
-      else if (amount > depositRoom) problem = `The pool only has room for ${fmtEth(depositRoom)} more.`
+      if (!closed && !full) {
+        if (amount > user.ethBalance) problem = `You have ${fmtEth(user.ethBalance)} in your wallet.`
+        else if (amount + GAS_RESERVE / 10n > user.ethBalance) problem = 'Keep at least 0.0001 ETH in your wallet for network fees.'
+        else if (amount > depositRoom) problem = `The pool only has room for ${fmtEth(depositRoom)} more.`
+      }
     } else if (amount > user.supplied) problem = `You have ${fmtEth(user.supplied)} here.`
     else if (amount > pool.cash)
       problem = `Only ${fmtEth(pool.cash)} can be taken out right now, because the rest is lent out. Try less, or come back later.`
   }
 
+  const disabled = tx.busy || (tab === 'deposit' && (closed || full || unsafe)) || amount === undefined || amount === 0n || !!problem
+
   const submit = async () => {
-    if (amount === undefined || amount === 0n) return
+    if (disabled || !user || amount === undefined) return
     const ok =
       tab === 'deposit'
         ? await tx.run('Lend ETH', () => actions.deposit(amount))
@@ -74,63 +77,73 @@ export function Lend() {
   const yearly = (total * rateAfter) / WAD
 
   return (
-    <>
-        <section className="panel">
-          {user && user.supplied > 0n && (
-            <div className="figures">
-              <Stat label="Your ETH here, with interest" value={fmtEth(user.supplied)} />
-              <Stat label="Earning today" value={`${fmtWadPct(lendRate)} a year`} />
-            </div>
-          )}
-          {user && user.supplied > 0n && (
-            <div className="tabs" role="tablist">
-              {(['deposit', 'withdraw'] as Tab[]).map((t) => (
-                <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t)}>
-                  {t === 'deposit' ? 'Lend more' : 'Take out'}
-                </button>
-              ))}
-            </div>
-          )}
-          <SliderField
-            id={`${market.id}-lend`}
-            label={tab === 'deposit' ? 'I lend' : 'I take out'}
-            unit="ETH"
-            value={input}
-            onChange={(v) => {
-              setInput(v)
-              setAll(tab === 'withdraw' && user !== undefined && v === toInput(user.supplied))
-            }}
-            max={tab === 'deposit' ? maxDeposit : withdrawMax}
-            decimals={3}
-            disabled={tx.busy}
-            problem={problem}
-          />
-          <div className="terms">
-            {tab === 'deposit' ? (
-              <>
-                <Row label="You would earn" value={`about ${fmtEth(yearly)} a year`} />
-                <Row label="Yearly rate with this ETH, then it varies" value={fmtWadPct(rateAfter)} />
-              </>
-            ) : (
-              <Row label="Left here" value={fmtEth(all ? 0n : maxBig(0n, (user?.supplied ?? 0n) - (amount ?? 0n)))} />
-            )}
-          </div>
-          {tab === 'deposit' && !closed && unsafe && (
-            <p className="notice">
-              {oracle.tokenPaused
-                ? `${symbol} is paused by its team, so loans cannot be secured or sold. Lending is closed until that ends.`
-                : `The ${symbol} market is not safe to lend on right now. Lending is closed until it is.`}{' '}
-              You can take your ETH out as usual.
-            </p>
-          )}
-          {tab === 'deposit' && !unsafe && full && <p className="notice">The pool is full right now. You can still see what you would earn.</p>}
-          {tab === 'deposit' && closed && <p className="notice">Lending is not open yet. You can still see what you would earn.</p>}
-          <WalletButton disabled={tx.busy || (tab === 'deposit' && (closed || full || unsafe)) || amount === undefined || amount === 0n || !!problem} onClick={() => void submit()}>
-            {tab === 'deposit' ? 'Lend' : 'Take out'} {amount && !problem ? fmtEth(amount) : 'ETH'}
-          </WalletButton>
-          <TxStatus state={tx.state} onClose={tx.reset} />
-        </section>
+    <section className="panel">
+      {user && user.supplied > 0n && (
+        <div className="figures">
+          <Stat label="Your ETH here, with interest" value={fmtEth(user.supplied)} />
+          <Stat label="Earning today" value={`${fmtWadPct(lendRate)} a year`} />
+        </div>
+      )}
+      {user && user.supplied > 0n && (
+        <div className="tabs" role="tablist">
+          {(['deposit', 'withdraw'] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t)}>
+              {tab === t && (
+                <m.span layoutId={`lend-tab-${market.id}`} className="tab-indicator" aria-hidden="true" transition={tabTransition} />
+              )}
+              {t === 'deposit' ? 'Lend more' : 'Take out'}
+            </button>
+          ))}
+        </div>
+      )}
+      <SliderField
+        id={`${market.id}-lend`}
+        label={tab === 'deposit' ? 'I lend' : 'I take out'}
+        unit="ETH"
+        value={input}
+        onChange={(v) => {
+          setInput(v)
+          setAll(tab === 'withdraw' && user !== undefined && v === toInput(user.supplied))
+        }}
+        max={tab === 'deposit' ? maxDeposit : withdrawMax}
+        decimals={3}
+        disabled={tx.busy}
+        problem={problem}
+      />
+      <div className="terms">
+        {tab === 'deposit' ? (
+          <>
+            <Row label="You would earn" value={`about ${fmtEth(yearly)} a year`} />
+            <Row label="Yearly rate with this ETH, then it varies" value={fmtWadPct(rateAfter)} />
+          </>
+        ) : (
+          <Row label="Left here" value={fmtEth(all ? 0n : maxBig(0n, (user?.supplied ?? 0n) - (amount ?? 0n)))} />
+        )}
+      </div>
+      {tab === 'deposit' && !closed && unsafe && (
+        <p className="notice">
+          {oracle.tokenPaused
+            ? `${symbol} is paused by its team, so loans cannot be secured or sold. Lending is closed until that ends.`
+            : `The ${symbol} market is not safe to lend on right now. Lending is closed until it is.`}{' '}
+          You can take your ETH out as usual.
+        </p>
+      )}
+      {tab === 'deposit' && !unsafe && full && <p className="notice">The pool is full right now. You can still see what you would earn.</p>}
+      {tab === 'deposit' && closed && <p className="notice">Lending is not open yet. You can still see what you would earn.</p>}
+      <WalletButton pending={!!tx.progress} disabled={disabled} onClick={() => void submit()}>
+        {tab === 'deposit' ? 'Lend' : 'Take out'} {amount && !problem ? fmtEth(amount) : 'ETH'}
+      </WalletButton>
+    </section>
+  )
+}
 
+export function LendDetails() {
+  const { snapshot, market } = useProtocol()
+  if (!snapshot) return null
+  const { symbol } = market
+  const { pool, user } = snapshot
+  return (
+    <>
         <p className="fine">
           <strong>You can lose money.</strong> {market.risks.lend}
         </p>

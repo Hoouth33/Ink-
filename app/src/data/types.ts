@@ -117,6 +117,6 @@ export type Protocol = {
   wrongChain: boolean
   actions: ProtocolActions
   /** resolves when mined; throws a readable error when reverted */
-  wait(hash: Hash): Promise<void>
-  refresh(): void
+  wait(hash: Hash): Promise<Hash | void>
+  refresh(): void | Promise<unknown>
 }
