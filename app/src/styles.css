@@ -369,6 +369,9 @@ img {
   flex-wrap: wrap;
   gap: 4px 16px;
 }
+.footer-external + .footer-external {
+  margin-top: 8px;
+}
 .footer-external {
   display: flex;
   width: fit-content;
