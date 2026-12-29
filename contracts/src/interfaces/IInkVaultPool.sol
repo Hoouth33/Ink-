@@ -58,6 +58,8 @@ interface IInkVaultPool {
     function totalAssets() external view returns (uint256);
     /// @notice totalDebt / (cash + totalDebt), 1e18 = 100%.
     function utilization() external view returns (uint256);
+    /// @notice Scaled-debt index as of the last accrual (1e18 at launch, only grows).
+    function borrowIndex() external view returns (uint256);
     function borrowRatePerSecond() external view returns (uint256);
     function supplyRatePerSecond() external view returns (uint256);
 

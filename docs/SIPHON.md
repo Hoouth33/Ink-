@@ -116,7 +116,7 @@ liquidation. A partial liquidation tranche (below) uses a 35% floor.
 | Pool deposit cap | 1 ETH | 2 ETH | Limits what lenders can lose |
 | Max LTV to borrow | 25% | 35% | Both legs move double digits in a day |
 | Liquidation LTV | 40% | 50% | Room for a ~37% fall from max LTV before liquidation |
-| Liquidation reward | 8% of debt repaid | 5% | Two hops, anti-MEV retries |
+| Liquidation reward | 8% of debt, paid only from proceeds left after lenders are repaid in full | 5% | Two hops, anti-MEV retries |
 | Minimum sale result | 60% of TWAP value | 70% | Two hops of price impact |
 | Partial liquidation | 50% tranche, 35% floor, 30m cooldown | disabled on live vaults until enabled | Clears part of a position when a crash blocks the full sale; a tranche also stays well under the hook max swap |
 | Collateral cap per wallet | 50 SIPHON | none | Hook max swap is about 95 SIPHON and falling |

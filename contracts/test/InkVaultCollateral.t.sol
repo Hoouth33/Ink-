@@ -267,6 +267,33 @@ contract InkVaultCollateralTest is BaseTest {
         assertEq(vault.maxBorrow(carol), 0);
     }
 
+    /// Scaled debt rounds up in the pool, so once the borrow index is above 1 the
+    /// booked debt can land a wei over `debt + amount`. The caps must hold for the
+    /// booked debt, not just for the amount requested.
+    function test_borrow_capHoldsForBookedDebt() public {
+        depositAndBorrow(alice, 10e18, 0.1 ether);
+        vm.warp(block.timestamp + 180 days);
+        pool.accrue();
+        assertGt(pool.borrowIndex(), 1e18);
+        uint256 debt = pool.debtOf(alice);
+        uint256 amount = 0.1 ether;
+
+        vm.prank(owner);
+        vault.setWalletDebtCap(debt + amount);
+        vm.prank(alice);
+        vm.expectRevert(InkVaultCollateral.ExceedsWalletCap.selector);
+        vault.borrow(amount);
+        assertEq(pool.debtOf(alice), debt);
+
+        // With a couple of wei of headroom the same borrow fits under the cap.
+        vm.prank(owner);
+        vault.setWalletDebtCap(debt + amount + 2);
+        vm.prank(alice);
+        vault.borrow(amount);
+        assertLe(pool.debtOf(alice), debt + amount + 2);
+        assertGt(pool.debtOf(alice), debt + amount);
+    }
+
     function test_borrow_whitelist() public {
         address dave = makeAddr("dave");
         wired.mint(dave, 10e18);
@@ -434,7 +461,9 @@ contract InkVaultCollateralTest is BaseTest {
         assertEq(weth.balanceOf(address(vault)), 0);
     }
 
-    function test_liquidate_proceedsEqualDebt_smallBadDebt() public {
+    /// Proceeds exactly cover the debt: lenders are made whole and the keeper
+    /// earns nothing, instead of the reward being carved out of the repayment.
+    function test_liquidate_proceedsEqualDebt_lendersWhole() public {
         vm.prank(owner);
         vault.setMinSaleBps(0); // outcomes below the sale floor
         uint256 debt = _setupUnderwater();
@@ -442,10 +471,29 @@ contract InkVaultCollateralTest is BaseTest {
         uint256 assetsBefore = pool.totalAssets();
         vm.prank(keeper);
         vault.liquidate(alice, 0);
-        uint256 repaid = debt * 10_000 / 10_500;
-        assertApproxEqAbs(keeper.balance, debt - repaid, 1);
+        assertEq(keeper.balance, 0);
         assertEq(pool.debtOf(alice), 0);
-        assertApproxEqAbs(pool.totalAssets(), assetsBefore - (debt - repaid), 2);
+        assertGe(pool.totalAssets(), assetsBefore);
+    }
+
+    /// Proceeds cover the debt but not the full reward: lenders are made whole
+    /// and the keeper only gets what is left over.
+    function test_liquidate_proceedsBetweenDebtAndFullReward() public {
+        vm.prank(owner);
+        vault.setMinSaleBps(0); // outcomes below the sale floor
+        uint256 debt = _setupUnderwater();
+        uint256 fullReward = debt * 500 / 10_000;
+        uint256 proceeds = debt + fullReward / 2;
+        liquidator.setFixedOut(proceeds);
+        uint256 assetsBefore = pool.totalAssets();
+        uint256 aliceBefore = alice.balance;
+        vm.prank(keeper);
+        vault.liquidate(alice, 0);
+        assertEq(keeper.balance, proceeds - debt);
+        assertEq(alice.balance, aliceBefore);
+        assertEq(pool.debtOf(alice), 0);
+        assertGe(pool.totalAssets(), assetsBefore);
+        assertEq(weth.balanceOf(address(vault)), 0);
     }
 
     function test_liquidate_withBadDebt() public {
@@ -454,8 +502,9 @@ contract InkVaultCollateralTest is BaseTest {
         uint256 debt = _setupUnderwater();
         liquidator.setRate(0.3e18); // proceeds 0.6 ETH < debt
         uint256 proceeds = 0.6 ether;
-        uint256 repaid = proceeds * 10_000 / 10_500;
-        uint256 reward = proceeds - repaid;
+        // Shortfall: every wei of proceeds repays lenders, the reward is zero.
+        uint256 repaid = proceeds;
+        uint256 reward = 0;
         uint256 badDebt = debt - repaid;
         uint256 aliceBefore = alice.balance;
         uint256 assetsBefore = pool.totalAssets();
@@ -469,10 +518,8 @@ contract InkVaultCollateralTest is BaseTest {
         assertEq(pool.totalDebt(), 0);
         assertEq(keeper.balance, reward);
         assertEq(alice.balance, aliceBefore);
-        // Lenders absorb the bad debt.
+        // Lenders absorb the bad debt, and only the bad debt.
         assertEq(pool.totalAssets(), assetsBefore - badDebt);
-        // reward is 5% of the debt repaid
-        assertApproxEqAbs(reward, repaid * 500 / 10_000, 1);
     }
 
     function test_liquidate_worksWhenOracleUnsafe() public {
@@ -784,10 +831,15 @@ contract InkVaultCollateralTest is BaseTest {
 
         uint256 reward = keeper.balance;
         uint256 surplus = alice.balance - aliceBefore;
-        uint256 lossToLenders = assetsBefore - pool.totalAssets();
+        // Scaled-debt rounding (debt rounds up, burned scaled debt rounds down) can leave the
+        // written-off bad debt 1 wei above debt minus repaid, taken from reserves, so lenders
+        // can gain 1 wei instead of losing. Allow that dust; anything larger is a real break.
+        uint256 assetsAfter = pool.totalAssets();
+        assertLe(assetsAfter, assetsBefore + 1);
+        uint256 lossToLenders = assetsBefore > assetsAfter ? assetsBefore - assetsAfter : 0;
         uint256 lossToReserves = reservesBefore - pool.reserves();
-        // Every wei of proceeds is accounted for.
-        assertEq(reward + surplus + (debt - lossToLenders - lossToReserves), proceeds);
+        // Every wei of proceeds is accounted for, up to the same 1 wei of rounding dust.
+        assertApproxEqAbs(reward + surplus + (debt - lossToLenders - lossToReserves), proceeds, 1);
         // Lenders only lose once the protocol's earnings are gone.
         if (lossToLenders > 0) assertEq(pool.reserves(), 0);
         assertEq(pool.debtOf(alice), 0);
@@ -795,6 +847,21 @@ contract InkVaultCollateralTest is BaseTest {
         assertEq(weth.balanceOf(address(vault)), 0);
         assertEq(address(vault).balance, 0);
         if (surplus > 0) assertEq(lossToLenders, 0);
+        // The reward is subordinated: lenders never fund it. Once proceeds cover
+        // the debt nobody loses; below that the keeper earns nothing at all.
+        if (proceeds >= debt) {
+            assertEq(lossToLenders, 0);
+            assertEq(lossToReserves, 0);
+        } else {
+            assertEq(reward, 0);
+        }
+    }
+
+    /// @dev Regression for a fuzz counterexample: at this sale rate and loan age, scaled-debt
+    /// rounding moves 1 wei from reserves to lenders, which used to underflow the accounting
+    /// above. Pre-existing on main; unrelated to any single market.
+    function test_liquidation_accounting_roundingDust() public {
+        testFuzz_liquidation_accounting(375_235_319_392_510_550, 28_015_199);
     }
 }
 

@@ -146,10 +146,10 @@ contract PoolVaultForkTest is Test {
         vm.prank(keeper);
         vault.liquidate(HOLDER, 0);
 
-        uint256 repaid = uint256(0.5 ether) * 10_000 / 10_500;
-        assertEq(keeper.balance, 0.5 ether - repaid);
+        // Shortfall: all proceeds repay lenders, the keeper reward is zero.
+        assertEq(keeper.balance, 0);
         assertEq(pool.debtOf(HOLDER), 0);
         assertEq(pool.totalDebt(), 0);
-        assertApproxEqAbs(pool.totalAssets(), assetsBefore - (0.7 ether - repaid), 1);
+        assertApproxEqAbs(pool.totalAssets(), assetsBefore - (0.7 ether - 0.5 ether), 1);
     }
 }

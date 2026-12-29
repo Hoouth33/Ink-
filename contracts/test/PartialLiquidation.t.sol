@@ -37,8 +37,10 @@ contract PartialLiquidationTest is BaseTest {
         uint256 debt = _setupCrash();
         // Tranche: 1 WIRED, TWAP value 0.6 ETH, floor 40% = 0.24 ETH, spot pays 0.3 ETH.
         uint256 proceeds = 0.3 ether;
-        uint256 repaid = proceeds * 10_000 / 10_500;
-        uint256 reward = proceeds - repaid;
+        // Proceeds are below the debt, so lenders take all of it and the keeper earns
+        // nothing yet (N-1: the reward is subordinated to debt repayment).
+        uint256 repaid = proceeds;
+        uint256 reward = 0;
         uint256 keeperBefore = keeper.balance;
 
         vm.expectEmit(address(vault));
@@ -162,7 +164,7 @@ contract PartialLiquidationTest is BaseTest {
     /// the borrower cannot walk away with all the remaining collateral.
     function test_partial_solventDustDebtStaysOwed() public {
         _setupCrash();
-        liquidator.setFixedOut(0.73 ether); // repays ~0.695 ETH of the 0.7 ETH debt
+        liquidator.setFixedOut(0.695 ether); // repays 0.695 ETH of the 0.7 ETH debt, leaving dust
         vm.prank(keeper);
         vault.liquidatePartial(alice, 0);
         uint256 dust = pool.debtOf(alice);
@@ -183,7 +185,8 @@ contract PartialLiquidationTest is BaseTest {
         oracle.set(0.4e18, true); // value 0.016 ETH, LTV 187%
         liquidator.setRate(0.2e18); // selling all brings 0.008 ETH, above the 40% floor of 0.0064
         uint256 debt = pool.debtOf(alice);
-        uint256 repaid = uint256(0.008 ether) * 10_000 / 10_500;
+        // Proceeds are below the debt: all of it repays, keeper reward is zero (N-1).
+        uint256 repaid = 0.008 ether;
 
         vm.expectEmit(address(vault));
         emit IInkVaultCollateral.PartialLiquidated(
