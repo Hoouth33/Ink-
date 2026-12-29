@@ -1,4 +1,5 @@
 import { useConnectModal } from '@rainbow-me/rainbowkit'
+import { m } from 'framer-motion'
 import { useAccount, useReadContracts } from 'wagmi'
 import { pawnStakingAbi } from '../abi/pawnStaking'
 import { ink } from '../config/chain'
@@ -7,6 +8,7 @@ import { useMarkets } from '../data/ProtocolProvider'
 import type { Protocol } from '../data/types'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
 import { marketMetrics, pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
+import { fadeUp, revealViewport, stagger } from '../lib/motion'
 import { Sprite } from './Sprite'
 import { Alert, Row } from './Stat'
 import { SwitchNetworkButton } from './SwitchNetworkButton'
@@ -37,7 +39,12 @@ export function Dashboard() {
   return (
     <section className="dashboard" aria-labelledby="dashboard-title">
       <div className="wide">
-        <header className="dashboard-head">
+        <m.header
+          className="dashboard-head"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+        >
           <div>
             <h1 id="dashboard-title">Dashboard</h1>
             <p>Manage your ETH positions and PAWN stake on Ink.</p>
@@ -48,7 +55,7 @@ export function Dashboard() {
               {address && <span title={address} aria-label={`Wallet ${address}`}>{address.slice(0, 6)}…{address.slice(-4)}</span>}
             </p>
           )}
-        </header>
+        </m.header>
 
         {USE_MOCK && <Alert kind="info" title="Demo mode">Positions and transactions are simulated in your browser.</Alert>}
         {wrongChain && (
@@ -66,11 +73,26 @@ export function Dashboard() {
           <Alert kind="warn" title="Connection problem">The last refresh failed. Some figures may be out of date.</Alert>
         )}
 
-        <section className="position-card portfolio" aria-labelledby="portfolio-title">
+        <m.section
+          className="position-card portfolio"
+          aria-labelledby="portfolio-title"
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="show"
+          viewport={revealViewport}
+        >
           <header>
             <h2 id="portfolio-title">Portfolio overview</h2>
             {hasTotals && totals.health !== 'none' && (
-              <span className={`health health-${totals.health}`}>{HEALTH_WORDS[totals.health]}</span>
+              <m.span
+                key={totals.health}
+                className={`health health-${totals.health}`}
+                initial={{ opacity: 0, scale: 0.92 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.2 }}
+              >
+                {HEALTH_WORDS[totals.health]}
+              </m.span>
             )}
           </header>
 
@@ -104,18 +126,24 @@ export function Dashboard() {
               </div>
             ))}
           </dl>
-        </section>
+        </m.section>
 
         <section className="dashboard-markets" aria-labelledby="positions-title">
           <header>
             <h2 id="positions-title">{showPositions ? 'Market positions' : 'Markets'}</h2>
             <a href="#markets">View market details</a>
           </header>
-          <div className="position-grid">
+          <m.div
+            className="position-grid"
+            variants={stagger}
+            initial="hidden"
+            whileInView="show"
+            viewport={revealViewport}
+          >
             {markets.map((market) => (
               <DashboardMarket key={market.market.id} market={market} showPosition={showPositions} />
             ))}
-          </div>
+          </m.div>
         </section>
 
         <PawnPosition />
@@ -133,13 +161,23 @@ function DashboardMarket({ market, showPosition }: { market: Protocol; showPosit
   const hasPosition = user && (user.supplied > 0n || user.debt > 0n || user.collateral > 0n)
 
   return (
-    <article className="position-card market-position" aria-labelledby={`position-${id}`}>
+    <m.article className="position-card market-position" aria-labelledby={`position-${id}`} variants={fadeUp}>
       <header>
         <div className="position-identity">
           <Sprite market={id} />
           <h3 id={`position-${id}`}>{symbol}</h3>
         </div>
-        {health && <span className={`health health-${health.level}`}>{HEALTH_WORDS[health.level]}</span>}
+        {health && (
+          <m.span
+            key={health.level}
+            className={`health health-${health.level}`}
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.2 }}
+          >
+            {HEALTH_WORDS[health.level]}
+          </m.span>
+        )}
       </header>
 
       {user?.isLiquidatable && (
@@ -198,7 +236,7 @@ function DashboardMarket({ market, showPosition }: { market: Protocol; showPosit
           {user && user.supplied > 0n ? 'Manage supplied ETH' : 'Lend ETH'}
         </a>
       </div>
-    </article>
+    </m.article>
   )
 }
 
@@ -230,7 +268,14 @@ function PawnPosition() {
       : reads.isPending ? 'Loading your stake…' : undefined
 
   return (
-    <section className="position-card pawn-position" aria-labelledby="dashboard-staking">
+    <m.section
+      className="position-card pawn-position"
+      aria-labelledby="dashboard-staking"
+      variants={fadeUp}
+      initial="hidden"
+      whileInView="show"
+      viewport={revealViewport}
+    >
       <header>
         <div className="position-identity">
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="42" height="42" />
@@ -261,6 +306,6 @@ function PawnPosition() {
       <div className="go position-actions">
         <a href="#stake">{vault ? 'Manage stake' : 'View staking tiers'}</a>
       </div>
-    </section>
+    </m.section>
   )
 }

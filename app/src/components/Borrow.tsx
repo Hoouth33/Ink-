@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtAge, fmtBps, fmtEth, fmtWadPct, maxBig, minBig } from '../lib/format'
@@ -35,41 +36,43 @@ export function Borrow() {
 
   return (
     <>
-      {done && (
-        <Alert kind="ok" title={done.title} onClose={() => setDone(undefined)}>
-          {done.text}
-        </Alert>
-      )}
-      {user?.isLiquidatable && (
-        <Alert kind="err" title={`Act now: your ${symbol} can be sold`}>
+      <AnimatePresence initial={false}>
+        {done && (
+          <Alert key="done" kind="ok" title={done.title} onClose={() => setDone(undefined)}>
+            {done.text}
+          </Alert>
+        )}
+        {user?.isLiquidatable && (
+          <Alert key="liquidatable" kind="err" title={`Act now: your ${symbol} can be sold`}>
           Your loan is too big for what your {symbol} is worth. Repay ETH or add {symbol} now. Otherwise anyone can sell{' '}
-          <strong>all</strong> of your {symbol} to pay the loan, and keep a reward worth {fmtBps(vault.liquidationRewardBps, 0)} of
-          it.
-        </Alert>
-      )}
-      {oracle.tokenPaused && (
-        <Alert kind="err" title={`${symbol} is paused by its team`}>
-          Nobody can move {symbol} right now, so it cannot be added, taken back or sold. You can still repay your loan. Your{' '}
-          {symbol} stays in the contract and can be taken back when the pause ends.
-        </Alert>
-      )}
-      {!oracle.safe && !priceStale && !oracle.tokenPaused && (
-        <Alert kind="warn" title="New loans are paused for now">
-          The {symbol} price is moving too fast, or there is not enough price history yet. If you have a loan, you can repay
-          or add {symbol}, but not take {symbol} out. Your {symbol} can still be sold if your loan gets too big.
-        </Alert>
-      )}
-      {priceStale && !oracle.tokenPaused && (
-        <Alert kind="warn" title={`The ${symbol} price is out of date, so new loans are paused`}>
-          Last update: {fmtAge(oracle.lastObservation)}. Loans come back after 30 minutes of new prices. You can still repay or
-          add {symbol}. Anyone can send a price update for the network fee.
-          {user && (
-            <BusyButton className="btn btn-quiet" pending={!!pokeTx.progress} pendingLabel="Updating price…" disabled={pokeTx.busy || wrongChain} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
-              Update the price
-            </BusyButton>
-          )}
-        </Alert>
-      )}
+            <strong>all</strong> of your {symbol} to pay the loan, and keep a reward worth {fmtBps(vault.liquidationRewardBps, 0)} of
+            it.
+          </Alert>
+        )}
+        {oracle.tokenPaused && (
+          <Alert key="token-paused" kind="err" title={`${symbol} is paused by its team`}>
+            Nobody can move {symbol} right now, so it cannot be added, taken back or sold. You can still repay your loan. Your{' '}
+            {symbol} stays in the contract and can be taken back when the pause ends.
+          </Alert>
+        )}
+        {!oracle.safe && !priceStale && !oracle.tokenPaused && (
+          <Alert key="market-paused" kind="warn" title="New loans are paused for now">
+            The {symbol} price is moving too fast, or there is not enough price history yet. If you have a loan, you can repay
+            or add {symbol}, but not take {symbol} out. Your {symbol} can still be sold if your loan gets too big.
+          </Alert>
+        )}
+        {priceStale && !oracle.tokenPaused && (
+          <Alert key="price-stale" kind="warn" title={`The ${symbol} price is out of date, so new loans are paused`}>
+            Last update: {fmtAge(oracle.lastObservation)}. Loans come back after 30 minutes of new prices. You can still repay or
+            add {symbol}. Anyone can send a price update for the network fee.
+            {user && (
+              <BusyButton className="btn btn-quiet" pending={!!pokeTx.progress} pendingLabel="Updating price…" disabled={pokeTx.busy || wrongChain} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
+                Update the price
+              </BusyButton>
+            )}
+          </Alert>
+        )}
+      </AnimatePresence>
 
       <section className="panel">
           {showLoan ? (

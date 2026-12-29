@@ -1,4 +1,5 @@
 import { useConnectModal } from '@rainbow-me/rainbowkit'
+import { m } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useAccount, useReadContracts, useWriteContract } from 'wagmi'
 import { simulateContract } from 'wagmi/actions'
@@ -8,6 +9,7 @@ import { PAWN, PAWN_STAKING } from '../config/markets'
 import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/wagmi'
 import { fmt, fmtBps, fmtEth, parseAmount, toInput } from '../lib/format'
 import { PAWN_TIERS } from '../lib/metrics'
+import { fadeUp, revealViewport, stagger, tabTransition } from '../lib/motion'
 import { useTx } from '../lib/useTx'
 import { BusyButton } from './BusyButton'
 import { Row } from './Stat'
@@ -47,13 +49,19 @@ type StakeAction = 'stake' | 'unstake'
 export function Stake() {
   return (
     <section className="stake" id="stake" aria-labelledby="stake-title">
-      <div className="wide stake-layout">
-        <header className="stake-intro">
+      <m.div
+        className="wide stake-layout"
+        variants={stagger}
+        initial="hidden"
+        whileInView="show"
+        viewport={revealViewport}
+      >
+        <m.header className="stake-intro" variants={fadeUp}>
           <img className="stake-art" src={`${import.meta.env.BASE_URL}pawn-staking.webp`} alt="" width="1152" height="768" loading="lazy" />
           <h2 id="stake-title">Stake PAWN, pay less interest</h2>
           <p>Share in protocol fees paid in ETH and receive an interest rebate on loans in either market.</p>
-        </header>
-        <div className="stake-panel">
+        </m.header>
+        <m.div className="stake-panel" variants={fadeUp}>
           {PAWN_STAKING ? (
             <StakeForm />
           ) : (
@@ -62,8 +70,8 @@ export function Stake() {
               <p className="notice">This build has no staking vault configured. Use the official staking page to stake PAWN.</p>
             </>
           )}
-        </div>
-        <div className="stake-learning">
+        </m.div>
+        <m.div className="stake-learning" variants={fadeUp}>
           <section className="stake-tier-guide" aria-labelledby="stake-tiers-title">
             <h3 id="stake-tiers-title">Loan interest discount</h3>
             <dl className="stake-tiers">
@@ -88,8 +96,8 @@ export function Stake() {
             </p>
             <a href="#docs/staking">Read the staking docs</a>
           </details>
-        </div>
-      </div>
+        </m.div>
+      </m.div>
     </section>
   )
 }
@@ -219,6 +227,9 @@ function StakeForm() {
             disabled={busy}
             onClick={() => setAction(mode)}
           >
+            {action === mode && (
+              <m.span layoutId="stake-tab" className="tab-indicator" aria-hidden="true" transition={tabTransition} />
+            )}
             {mode === 'stake' ? 'Stake' : 'Unstake'}
           </button>
         ))}

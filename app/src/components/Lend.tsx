@@ -1,8 +1,10 @@
+import { m } from 'framer-motion'
 import { useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, parseAmount, toInput, WAD } from '../lib/format'
 import { ratesAfter } from '../lib/rates'
 import { maxDepositAmount, maxWithdrawal } from '../lib/risk'
+import { tabTransition } from '../lib/motion'
 import { useTx } from '../lib/useTx'
 import { SliderField } from './SliderField'
 import { Details, Row, Stat } from './Stat'
@@ -86,6 +88,9 @@ export function Lend() {
         <div className="tabs" role="tablist">
           {(['deposit', 'withdraw'] as Tab[]).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t)}>
+              {tab === t && (
+                <m.span layoutId={`lend-tab-${market.id}`} className="tab-indicator" aria-hidden="true" transition={tabTransition} />
+              )}
               {t === 'deposit' ? 'Lend more' : 'Take out'}
             </button>
           ))}

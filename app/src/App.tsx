@@ -1,7 +1,7 @@
 import { ConnectButton } from '@rainbow-me/rainbowkit'
 import { m } from 'framer-motion'
-import { ArrowUpRight } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Borrow, BorrowDetails } from './components/Borrow'
 import { Dashboard } from './components/Dashboard'
 import { DemoControls } from './components/DemoControls'
@@ -9,11 +9,13 @@ import { Docs } from './components/Docs'
 import { Home } from './components/Home'
 import { Lend, LendDetails } from './components/Lend'
 import { HeroMetrics } from './components/Metrics'
+import { Magnetic } from './components/Motion'
 import { Alert } from './components/Stat'
 import { TokenPicker } from './components/TokenPicker'
 import { CONFIG_PROBLEM, MARKETS, PAWN, PAWN_STAKING, USE_MOCK, type MarketId } from './config/markets'
 import { addressUrl } from './config/chain'
 import { MarketScope, useMarkets } from './data/ProtocolProvider'
+import { EASE_OUT, gsap, tabTransition, useGSAP } from './lib/motion'
 
 type Page = 'home' | 'borrow' | 'lend' | 'dashboard' | 'docs'
 const PAGES: Page[] = ['home', 'borrow', 'lend', 'dashboard', 'docs']
@@ -49,6 +51,7 @@ function PawnMark({ className }: { className: string }) {
 
 export default function App() {
   const markets = useMarkets()
+  const root = useRef<HTMLDivElement>(null)
   const [page, setPage] = useState<Page>(() => fromHash().page)
   const [part, setPart] = useState(() => fromHash().part)
   /** counts link clicks, so the same link works twice */
@@ -89,6 +92,50 @@ export default function App() {
     }
   }, [page, part, visits])
 
+  // One authored GSAP moment: the pawn shine draws and the hero settles into place.
+  // GSAP only runs when the visitor has not asked for reduced motion; the default CSS is fully visible.
+  useGSAP(() => {
+    const mm = gsap.matchMedia()
+    mm.add(
+      '(prefers-reduced-motion: no-preference)',
+      () => {
+        const scope = root.current
+        if (!scope) return
+        const shine = scope.querySelector<SVGPathElement>('.site-head .brand-mark .shine')
+        const timeline = gsap.timeline({
+          defaults: { ease: 'power3.out', duration: 0.55, clearProps: 'transform,opacity,visibility' },
+        })
+
+        timeline
+          .from('.site-head .brand', { y: -8, autoAlpha: 0, duration: 0.45 }, 0)
+          .from('.site-head nav a', { y: -5, autoAlpha: 0, duration: 0.3, stagger: 0.03 }, 0.08)
+
+        if (shine) {
+          gsap.set(shine, { strokeDasharray: 180, strokeDashoffset: 180 })
+          timeline.to(shine, { strokeDashoffset: 0, duration: 0.8, ease: 'power2.inOut' }, 0.15)
+        }
+
+        const hero = scope.querySelector<HTMLElement>('.top')
+        if (hero && !hero.hidden) {
+          timeline
+            .from('.top .ticket', { y: 26, autoAlpha: 0, duration: 0.75 }, 0.2)
+            .from('.top .hero-copy h1', { y: 24, autoAlpha: 0, duration: 0.7 }, 0.12)
+            .from('.top .hero-copy > p', { y: 14, autoAlpha: 0, duration: 0.5 }, 0.26)
+            .from('.top .hero-cta', { y: 12, autoAlpha: 0, duration: 0.5 }, 0.36)
+            .from('.top .hero-metrics dl > div', { y: 14, autoAlpha: 0, duration: 0.45, stagger: 0.07 }, 0.42)
+            .from('.top .hero-metrics .metrics-note', { autoAlpha: 0, duration: 0.4 }, 0.58)
+            .from(
+              '.top .hero-form > .fine, .top .hero-form > .details, .top .hero-form > .demo',
+              { y: 10, autoAlpha: 0, duration: 0.45, stagger: 0.05 },
+              0.52,
+            )
+        }
+      },
+      root.current ?? undefined,
+    )
+    return () => mm.revert()
+  }, { scope: root })
+
   const front = page === 'home' || page === 'borrow' || page === 'lend'
   const lending = page === 'lend'
   const { snapshot, loading, error, stale } = markets.find((m) => m.market.id === marketId)!
@@ -97,7 +144,7 @@ export default function App() {
   const currentLink = page === 'dashboard' || page === 'docs' ? page : part
 
   return (
-    <>
+    <div ref={root}>
       <a
         className="skip-link"
         href="#main"
@@ -117,6 +164,9 @@ export default function App() {
           <nav aria-label="Main">
             {LINKS.map((l) => (
               <a key={l.id} href={`#${l.id}`} aria-current={l.id === currentLink ? 'page' : undefined}>
+                {l.id === currentLink && (
+                  <m.span layoutId="nav-marker" className="nav-marker" aria-hidden="true" transition={tabTransition} />
+                )}
                 {l.label}
               </a>
             ))}
@@ -129,26 +179,43 @@ export default function App() {
         {/* The ticket stays mounted, so changing page or token never loses a pending transaction. */}
         <div className="top" hidden={!front}>
           <div className="wide hero">
-            <m.div className="hero-copy" initial={{ opacity: 0.86, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+            <div className="hero-copy">
               <h1>Borrow ETH against your NFTs. Lend ETH and earn.</h1>
               <p>
                 Get ETH for the tokens behind your WIRED and QUOTRON NFTs, without selling them. Or supply ETH to a
                 pool and earn the interest borrowers pay.
               </p>
               <div className="hero-cta">
-                <m.a className="btn" href={`#borrow/${marketId}`} whileTap={{ scale: 0.98 }}>Borrow ETH</m.a>
-                <m.a className="btn btn-quiet" href={`#lend/${marketId}`} whileTap={{ scale: 0.98 }}>Lend ETH</m.a>
+                <Magnetic>
+                  <m.a className="btn" href={`#borrow/${marketId}`} whileTap={{ scale: 0.98 }}>
+                    Borrow ETH <ArrowRight size={16} aria-hidden="true" />
+                  </m.a>
+                </Magnetic>
+                <Magnetic>
+                  <m.a className="btn btn-quiet" href={`#lend/${marketId}`} whileTap={{ scale: 0.98 }}>
+                    Lend ETH <ArrowRight size={16} aria-hidden="true" />
+                  </m.a>
+                </Magnetic>
               </div>
               <HeroMetrics />
-            </m.div>
+            </div>
             <div className="hero-form">
-              <m.section
+              <section
                 className="ticket" id="ticket" aria-label={lending ? 'Lend' : 'Borrow'} aria-describedby="hero-metrics-note"
-                initial={{ opacity: 0.9, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 }}
               >
                 <nav className="tabs ticket-tabs" aria-label="Borrow or lend">
-                  <a href={`#borrow/${marketId}`} aria-current={!lending ? 'page' : undefined}>{owes ? 'Your loan' : 'Borrow'}</a>
-                  <a href={`#lend/${marketId}`} aria-current={lending ? 'page' : undefined}>Lend</a>
+                  <a href={`#borrow/${marketId}`} aria-current={!lending ? 'page' : undefined}>
+                    {!lending && (
+                      <m.span layoutId="ticket-tab" className="tab-indicator" aria-hidden="true" transition={tabTransition} />
+                    )}
+                    {owes ? 'Your loan' : 'Borrow'}
+                  </a>
+                  <a href={`#lend/${marketId}`} aria-current={lending ? 'page' : undefined}>
+                    {lending && (
+                      <m.span layoutId="ticket-tab" className="tab-indicator" aria-hidden="true" transition={tabTransition} />
+                    )}
+                    Lend
+                  </a>
                 </nav>
                 {CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{CONFIG_PROBLEM}</Alert>}
                 <TokenPicker value={marketId} onChange={setMarketId} lending={lending} />
@@ -169,7 +236,7 @@ export default function App() {
                     </div>
                   </MarketScope>
                 ))}
-              </m.section>
+              </section>
               <MarketScope id={marketId}>
                 {lending ? <LendDetails /> : <BorrowDetails />}
                 {USE_MOCK && <DemoControls />}
@@ -181,11 +248,27 @@ export default function App() {
         {front ? (
           <Home />
         ) : page === 'dashboard' ? (
-          <Dashboard />
+          <m.div
+            key="dashboard"
+            className="page-enter"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: EASE_OUT }}
+          >
+            <Dashboard />
+          </m.div>
         ) : (
-          <div className="wide">
-            <Docs section={part === 'docs' ? undefined : part} />
-          </div>
+          <m.div
+            key="docs"
+            className="page-enter"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: EASE_OUT }}
+          >
+            <div className="wide">
+              <Docs section={part === 'docs' ? undefined : part} />
+            </div>
+          </m.div>
         )}
       </main>
 
@@ -237,6 +320,6 @@ export default function App() {
           </div>
         </div>
       </footer>
-    </>
+    </div>
   )
 }

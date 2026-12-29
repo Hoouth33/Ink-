@@ -1,3 +1,4 @@
+import { m } from 'framer-motion'
 import {
   ArrowDownToLine, ArrowUpFromLine, BookOpen, ChartLine, Coins, Compass, FileCode, Gauge, Layers, Percent, Shield, TriangleAlert,
   type LucideIcon,
@@ -8,6 +9,7 @@ import { addressUrl } from '../config/chain'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
 import { MIN_LOAN, smallestCollateral } from '../lib/loan'
+import { tabTransition } from '../lib/motion'
 
 /** What the protocol does, for people who want more than the home page. Keep in step with docs/DESIGN.md. */
 export function Docs({ section }: { section?: string }) {
@@ -379,6 +381,9 @@ export function Docs({ section }: { section?: string }) {
       <nav aria-label="On this page">
         {sections.map(({ id, title, icon: Icon }) => (
           <a key={id} href={`#docs/${id}`} aria-current={(section ?? 'overview') === id ? 'location' : undefined}>
+            {(section ?? 'overview') === id && (
+              <m.span layoutId="docs-tab" className="tab-indicator" aria-hidden="true" transition={tabTransition} />
+            )}
             <Icon size={18} aria-hidden="true" />
             {title}
           </a>

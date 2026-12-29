@@ -1,3 +1,4 @@
+import { m } from 'framer-motion'
 import { useState, type ReactNode } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
 import {
@@ -19,6 +20,7 @@ import {
   repayAllValue,
 } from '../lib/risk'
 import { MIN_LOAN, priceCushionBps } from '../lib/loan'
+import { tabTransition } from '../lib/motion'
 import { useTx } from '../lib/useTx'
 import { AmountInput } from './AmountInput'
 import { Cushion } from './Cushion'
@@ -218,6 +220,9 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
         <div className="tabs" role="tablist" aria-label="Loan steps">
           {tabs(symbol).map((t) => (
             <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t.id)}>
+              {tab === t.id && (
+                <m.span layoutId={`loan-tab-${market.id}`} className="tab-indicator" aria-hidden="true" transition={tabTransition} />
+              )}
               {t.label}
             </button>
           ))}

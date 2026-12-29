@@ -1,6 +1,8 @@
+import { m } from 'framer-motion'
 import { useEffect, useRef, useState } from 'react'
 import type { MarketId } from '../config/markets'
 import { useProtocol } from '../data/ProtocolProvider'
+import { EASE_OUT } from '../lib/motion'
 
 const KEY = 'inkvault:nft-warning-ack'
 
@@ -38,6 +40,11 @@ export function NftWarningModal({
   useEffect(() => dialog.current?.showModal(), [])
   return (
     <dialog ref={dialog} className="modal" aria-labelledby="nft-title" onCancel={onCancel}>
+      <m.div
+        initial={{ opacity: 0, y: 14, scale: 0.985 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.28, ease: EASE_OUT }}
+      >
         <h2 id="nft-title">Your NFTs will change</h2>
         <p>
           Each whole {symbol} in your wallet comes with an NFT, one of the {nft.many}. When you leave {symbol} here, the tokens move out of your wallet,
@@ -73,6 +80,7 @@ export function NftWarningModal({
             Continue
           </button>
         </div>
+      </m.div>
     </dialog>
   )
 }

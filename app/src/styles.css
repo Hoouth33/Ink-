@@ -1,8 +1,8 @@
 /* Inkpawn dark: the standard crypto-lending look, played straight. Near-black
    ground, slate panels with hairline borders, one blue accent and one soft
    glow behind the hero. Green, amber and red only ever describe risk or a
-   result. Motion lives in src/lib/motion.ts (GSAP); everything here is visible
-   by default, so the page works before, without, or with reduced motion. */
+   result. Motion lives in src/lib/motion.ts (Framer Motion and GSAP); everything
+   here is visible by default, so the page works before, without, or with reduced motion. */
 :root {
   --page: #0b0e14;
   --panel: #131824;
@@ -191,13 +191,13 @@ img {
 .bar nav a[aria-current] {
   color: var(--ink);
 }
-.bar nav a[aria-current]::after {
-  content: '';
+.nav-marker {
   position: absolute;
   inset: auto 14px 2px;
   height: 2px;
   border-radius: 2px;
   background: var(--accent);
+  pointer-events: none;
 }
 
 /* Hero: copy and totals on the left, the working form on the right */
@@ -266,6 +266,7 @@ img {
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel);
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
 .hero-metrics dt {
   font-size: 0.75rem;
@@ -390,6 +391,14 @@ img {
 }
 
 /* Buttons */
+.magnetic {
+  display: inline-flex;
+}
+.magnetic .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
 .btn {
   display: inline-block;
   padding: 11px 22px;
@@ -750,6 +759,7 @@ input[type='range']:disabled {
   height: 100%;
   border-radius: inherit;
   background: var(--mark);
+  transition: width 0.3s var(--ease-out);
 }
 .cushion-ends {
   display: flex;
@@ -851,6 +861,8 @@ input[type='range']:disabled {
 }
 .tabs a,
 .tabs button {
+  position: relative;
+  isolation: isolate;
   min-height: 40px;
   padding: 8px 20px;
   border: 0;
@@ -860,18 +872,29 @@ input[type='range']:disabled {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 .tabs a:hover,
 .tabs button:hover {
   color: var(--ink);
 }
+.tabs a:hover:not([aria-current]),
+.tabs button:hover:not(.on):not(:disabled) {
+  background: rgb(255 255 255 / 0.04);
+}
 .tabs a[aria-current],
 .tabs button.on {
-  background: var(--panel);
-  box-shadow: var(--shadow-sm);
   color: var(--ink);
   font-weight: 750;
+}
+.tab-indicator {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+  pointer-events: none;
 }
 .ticket-tabs {
   display: flex;
@@ -889,8 +912,12 @@ input[type='range']:disabled {
   font-size: 0.9375rem;
 }
 .ticket-tabs a[aria-current] {
-  background: var(--line);
   font-weight: 650;
+}
+.ticket-tabs .tab-indicator,
+.stake-tabs .tab-indicator {
+  background: var(--line);
+  box-shadow: none;
 }
 
 /* Typed amount, for changes to a loan */
@@ -1201,6 +1228,8 @@ input[type='range']:disabled {
   background: var(--panel);
 }
 .docs nav a {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1217,9 +1246,13 @@ input[type='range']:disabled {
   color: var(--ink);
 }
 .docs nav a[aria-current] {
-  background: var(--wash-accent);
   color: var(--accent-ink);
   font-weight: 700;
+}
+.docs nav a .tab-indicator {
+  border-radius: 9px;
+  background: var(--wash-accent);
+  box-shadow: none;
 }
 .docs .prose {
   min-width: 0;
@@ -1442,6 +1475,7 @@ input[type='range']:disabled {
   height: 100%;
   border-radius: inherit;
   background: var(--accent);
+  transition: width 0.35s var(--ease-out);
 }
 .market-card .row:first-child {
   border-top: 1px solid var(--line);
@@ -1513,6 +1547,9 @@ input[type='range']:disabled {
   overflow: hidden;
   border-radius: 999px;
   background: var(--line);
+}
+.tvl-bar span {
+  transition: width 0.4s var(--ease-out);
 }
 .tvl-bar span:first-child,
 .tvl-breakdown > div:first-child dt::before {
@@ -1891,19 +1928,25 @@ input[type='range']:disabled {
   overflow: hidden;
   background: #050a16;
 }
-.scene img {
+.scene-track {
   position: absolute;
-  top: 50%;
+  top: 0;
+  bottom: 0;
   left: 0;
   width: 300%;
   max-width: none;
-  height: auto;
-  transform: translateY(-50%);
+  height: max-content;
+  margin-block: auto;
 }
-.scenes > li:nth-child(2) img {
+.scene img {
+  width: 100%;
+  max-width: none;
+  height: auto;
+}
+.scenes > li:nth-child(2) .scene-track {
   left: -100%;
 }
-.scenes > li:nth-child(3) img {
+.scenes > li:nth-child(3) .scene-track {
   left: -200%;
 }
 .scene-copy {
@@ -2083,9 +2126,6 @@ input[type='range']:disabled {
 }
 .stake-tabs button {
   border-radius: 8px;
-}
-.stake-tabs button.on {
-  background: var(--line);
 }
 .stake-field {
   margin-top: 16px;
@@ -2606,23 +2646,120 @@ input[type='range']:disabled {
     font-size: 0.75rem;
   }
 }
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .brand-mark {
+    transition: transform 0.3s var(--ease-out);
+  }
+  .brand:hover .brand-mark {
+    transform: rotate(-4deg) scale(1.04);
+  }
   .btn:hover:not(:disabled):not(.btn-quiet) {
-    box-shadow: 0 4px 14px rgb(47 75 255 / 0.28);
+    box-shadow: 0 6px 18px rgb(47 75 255 / 0.3), inset 0 1px 0 rgb(255 255 255 / 0.12);
   }
+  .btn:hover:not(:disabled).btn-quiet {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+  .btn svg,
+  .no-nft a svg,
   .proofs a svg,
-  .security-head .btn svg {
-    transition: transform 0.18s var(--ease-out);
+  .security-head .btn svg,
+  .docs nav a svg,
+  .footer-external svg,
+  .token-links a svg,
+  .token-uses a svg,
+  .token-copy .btn svg {
+    transition: transform 0.22s var(--ease-out);
   }
+  .btn:hover svg,
+  .no-nft a:hover svg,
   .proofs a:hover svg,
-  .security-head .btn:hover svg {
+  .security-head .btn:hover svg,
+  .token-uses a:hover svg,
+  .token-copy .btn:hover svg {
     transform: translateX(3px);
   }
+  .footer-external:hover svg,
+  .token-links a:hover svg {
+    transform: translate(2px, -2px);
+  }
+  .docs nav a:hover svg {
+    transform: translateX(2px);
+  }
+  .hero-metrics dl > div:hover {
+    border-color: var(--line-strong);
+    background: var(--wash);
+  }
+  .sprites .sprite {
+    transition: transform 0.35s var(--ease-out);
+  }
+  .market-card:hover .sprites .sprite:nth-child(1) {
+    transform: translateY(-4px) rotate(-2deg);
+  }
+  .market-card:hover .sprites .sprite:nth-child(2) {
+    transform: translateY(-6px) rotate(1.5deg);
+    transition-delay: 0.04s;
+  }
+  .market-card:hover .sprites .sprite:nth-child(3) {
+    transform: translateY(-5px) rotate(-1deg);
+    transition-delay: 0.08s;
+  }
+  .market-card:hover .sprites .sprite:nth-child(4) {
+    transform: translateY(-7px) rotate(2deg);
+    transition-delay: 0.12s;
+  }
+  .scenes > li {
+    transition: background 0.2s ease;
+  }
+  .scenes > li:hover {
+    background: var(--wash);
+  }
+  .scene-step {
+    transition: transform 0.3s var(--ease-out), color 0.2s ease;
+  }
+  .scenes > li:hover .scene-step {
+    transform: translateX(3px);
+    color: var(--ink);
+  }
+  .proofs > article,
+  .proofs > article > svg,
+  .token-uses > article,
+  .token-uses > article > svg,
+  .token-use-stat,
+  .stake-tiers > div,
+  .stake-tiers dd,
+  .position-identity .sprite,
+  .position-identity img {
+    transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.3s var(--ease-out);
+  }
+  .proofs > article:hover {
+    border-color: var(--line-strong);
+    background: var(--wash);
+  }
+  .proofs > article:hover > svg,
+  .token-uses > article:hover > svg {
+    transform: translateY(-2px) scale(1.06);
+    color: #b8c4ff;
+  }
+  .token-uses > article:hover,
+  .stake-tiers > div:hover {
+    background: var(--wash);
+  }
+  .token-uses > article:hover .token-use-stat,
+  .stake-tiers > div:hover dd {
+    transform: translateY(-2px);
+  }
   .position-card {
-    transition: border-color 0.18s ease;
+    transition: border-color 0.18s ease, background 0.2s ease;
   }
   .position-card:hover {
     border-color: var(--line-strong);
+  }
+  .market-position:hover {
+    background: var(--wash);
+  }
+  .position-card:hover .position-identity .sprite,
+  .position-card:hover .position-identity img {
+    transform: translateY(-2px) rotate(-2deg);
   }
 }
 @keyframes ink-toast-still {

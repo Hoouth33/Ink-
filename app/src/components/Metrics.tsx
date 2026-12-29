@@ -3,6 +3,7 @@ import { USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmt, fmtBps, fmtEth, fmtWadPct, minBig } from '../lib/format'
 import { aggregateMetrics, marketMetrics, type AggregateMetrics } from '../lib/metrics'
+import { EASE_OUT, fadeUp, revealViewport, stagger } from '../lib/motion'
 import { Sprite } from './Sprite'
 import { Row } from './Stat'
 
@@ -59,21 +60,33 @@ export function MarketCards() {
   return (
     <section className="markets" id="markets" aria-label="Markets">
       <div className="wide">
-        <div className="section-head">
+        <motion.div
+          className="section-head"
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="show"
+          viewport={revealViewport}
+        >
           <h2>Markets</h2>
           <p>
             Each market is its own pool: a loss in one never reaches the people who lend to the other. These are the
             only markets Inkpawn supports.
           </p>
-        </div>
-        <div className="market-grid">
+        </motion.div>
+        <motion.div
+          className="market-grid"
+          variants={stagger}
+          initial="hidden"
+          whileInView="show"
+          viewport={revealViewport}
+        >
           {markets.map(({ market: m, snapshot: x, loading, error, stale }) => {
             const mm = x ? marketMetrics(x) : undefined
             const most =
               x && minBig((x.oracle.price * x.vault.maxLtvBps) / 10_000n, x.vault.walletDebtCap, x.vault.globalDebtCap)
             const dash = loading && !x ? 'Loading…' : '—'
             return (
-              <motion.article key={m.id} className="market-card" aria-label={`${m.symbol} market`} whileHover="hover">
+              <motion.article key={m.id} className="market-card" aria-label={`${m.symbol} market`} variants={fadeUp} whileHover="hover">
                 <header>
                   <motion.div className="sprites" aria-hidden variants={{ hover: { y: -4 } }}>
                     {[0, 1, 2, 3].map((n) => (
@@ -111,7 +124,13 @@ export function MarketCards() {
                     role="img"
                     aria-label={`Utilization ${fmtWadPct(mm.utilization, 1)}: ${fmtEth(mm.borrowed, 3)} borrowed of ${fmtEth(mm.supplied, 3)} supplied`}
                   >
-                    <div style={{ width: `${Math.min(100, Number(mm.utilization) / 1e16)}%` }} />
+                    <motion.div
+                      initial={{ scaleX: 0 }}
+                      whileInView={{ scaleX: 1 }}
+                      viewport={{ once: true, amount: 0.6 }}
+                      transition={{ duration: 0.7, ease: EASE_OUT, delay: 0.15 }}
+                      style={{ width: `${Math.min(100, Number(mm.utilization) / 1e16)}%`, originX: 0 }}
+                    />
                   </div>
                 )}
                 <div>
@@ -145,7 +164,7 @@ export function MarketCards() {
               </motion.article>
             )
           })}
-        </div>
+        </motion.div>
       </div>
     </section>
   )
@@ -161,11 +180,23 @@ export function MetricsSection() {
   return (
     <section className="metrics" id="metrics" aria-labelledby="metrics-title">
       <div className="wide">
-        <header className="feature-head">
+        <motion.header
+          className="feature-head"
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="show"
+          viewport={revealViewport}
+        >
           <h2 id="metrics-title">Protocol metrics</h2>
           <p role="status">{metricsNote(a)}</p>
-        </header>
-        <div className="metrics-overview">
+        </motion.header>
+        <motion.div
+          className="metrics-overview"
+          variants={fadeUp}
+          initial="hidden"
+          whileInView="show"
+          viewport={revealViewport}
+        >
           <div className="metrics-tvl">
             <dl>
               <dt>Total value locked</dt>
@@ -174,8 +205,20 @@ export function MetricsSection() {
             <div className="tvl-bar" aria-hidden="true">
               {a.tvl > 0n && (
                 <>
-                  <span style={{ width: `${suppliedShare}%` }} />
-                  <span style={{ width: `${100 - suppliedShare}%` }} />
+                  <motion.span
+                    initial={{ scaleX: 0 }}
+                    whileInView={{ scaleX: 1 }}
+                    viewport={{ once: true, amount: 0.5 }}
+                    transition={{ duration: 0.8, ease: EASE_OUT, delay: 0.2 }}
+                    style={{ width: `${suppliedShare}%`, originX: 0 }}
+                  />
+                  <motion.span
+                    initial={{ scaleX: 0 }}
+                    whileInView={{ scaleX: 1 }}
+                    viewport={{ once: true, amount: 0.5 }}
+                    transition={{ duration: 0.8, ease: EASE_OUT, delay: 0.3 }}
+                    style={{ width: `${100 - suppliedShare}%`, originX: 0 }}
+                  />
                 </>
               )}
             </div>
@@ -195,7 +238,7 @@ export function MetricsSection() {
             <div><dt>Free in the pools</dt><dd>{shown(a, a.cash)}</dd></div>
             <div><dt>Utilization</dt><dd>{hasTotals ? fmtWadPct(a.utilization, 1) : dash}</dd></div>
           </dl>
-        </div>
+        </motion.div>
         <h3 className="metrics-market-title" id="metrics-market-title">By market</h3>
         <div className="scroll" tabIndex={0} role="region" aria-labelledby="metrics-market-title">
           <table className="plain metrics-table">
