@@ -251,7 +251,7 @@ export function Docs({ section }: { section?: string }) {
             </tbody>
           </table>
           <ul>
-            <li>A stake counts toward the tier after 12 hours. Topping up restarts that wait for the new part only.</li>
+            <li>A stake counts toward the tier after 12 hours. Topping up restarts the wait for PAWN that is still activating.</li>
             <li>Requesting an unstake ends the discount and the rewards for that amount at once. The PAWN can be taken out after a 3 day cooldown.</li>
             <li>
               The discount is on the interest only, never the amount borrowed. You pay the full rate, and the discount

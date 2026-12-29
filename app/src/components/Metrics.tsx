@@ -1,3 +1,4 @@
+import { m as motion } from 'framer-motion'
 import { USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmt, fmtBps, fmtEth, fmtWadPct, minBig } from '../lib/format'
@@ -72,13 +73,13 @@ export function MarketCards() {
               x && minBig((x.oracle.price * x.vault.maxLtvBps) / 10_000n, x.vault.walletDebtCap, x.vault.globalDebtCap)
             const dash = loading && !x ? 'Loading…' : '—'
             return (
-              <article key={m.id} className="market-card" aria-label={`${m.symbol} market`}>
+              <motion.article key={m.id} className="market-card" aria-label={`${m.symbol} market`} whileHover="hover">
                 <header>
-                  <div className="sprites" aria-hidden>
+                  <motion.div className="sprites" aria-hidden variants={{ hover: { y: -4 } }}>
                     {[0, 1, 2, 3].map((n) => (
                       <Sprite key={n} market={m.id} n={n} look={n === 3 ? 4 : n} />
                     ))}
-                  </div>
+                  </motion.div>
                   <div>
                     <h3>{m.symbol}</h3>
                     <p className="market-sub">Borrow ETH against {m.symbol}, or lend ETH to this pool</p>
@@ -141,7 +142,7 @@ export function MarketCards() {
                     Lend to this pool
                   </a>
                 </p>
-              </article>
+              </motion.article>
             )
           })}
         </div>
@@ -155,36 +156,48 @@ export function MetricsSection() {
   const markets = useMarkets()
   const a = aggregateMetrics(markets)
   const dash = a.status === 'loading' ? 'Loading…' : '—'
+  const hasTotals = a.status === 'ready' || a.status === 'partial'
+  const suppliedShare = a.tvl > 0n ? Number((a.supplied * 10_000n) / a.tvl) / 100 : 0
   return (
-    <section className="metrics" id="metrics" aria-label="Protocol metrics">
+    <section className="metrics" id="metrics" aria-labelledby="metrics-title">
       <div className="wide">
-        <div className="section-head">
-          <h2>Protocol metrics</h2>
-          <p>{metricsNote(a)}</p>
-        </div>
-        <dl className="metric-grid">
-          {(
-            [
-              ['Total value locked', shown(a, a.tvl), 'Supplied ETH plus collateral value'],
-              ['Total supplied', shown(a, a.supplied), 'ETH lenders have in the pools, interest included'],
-              ['Total borrowed', shown(a, a.borrowed), 'ETH owed by borrowers, interest included'],
-              ['Free in the pools', shown(a, a.cash), 'ETH available to borrow or withdraw now'],
-              ['Collateral value', shown(a, a.collateralValue), 'At each oracle lending price'],
-              [
-                'Utilization',
-                a.status === 'ready' || a.status === 'partial' ? fmtWadPct(a.utilization, 1) : dash,
-                'Borrowed as a share of supplied',
-              ],
-            ] as [string, string, string][]
-          ).map(([label, value, sub]) => (
-            <div key={label} className="metric-card">
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-              <p>{sub}</p>
+        <header className="feature-head">
+          <h2 id="metrics-title">Protocol metrics</h2>
+          <p role="status">{metricsNote(a)}</p>
+        </header>
+        <div className="metrics-overview">
+          <div className="metrics-tvl">
+            <dl>
+              <dt>Total value locked</dt>
+              <dd>{hasTotals ? <>{fmt(a.tvl, 3)}<span className="unit"> ETH</span></> : '—'}</dd>
+            </dl>
+            <div className="tvl-bar" aria-hidden="true">
+              {a.tvl > 0n && (
+                <>
+                  <span style={{ width: `${suppliedShare}%` }} />
+                  <span style={{ width: `${100 - suppliedShare}%` }} />
+                </>
+              )}
             </div>
-          ))}
-        </dl>
-        <div className="scroll" tabIndex={0} aria-label="Per-market metrics table">
+            <dl className="tvl-breakdown">
+              <div>
+                <dt>Total supplied</dt>
+                <dd>{shown(a, a.supplied)}</dd>
+              </div>
+              <div>
+                <dt>Collateral value</dt>
+                <dd>{shown(a, a.collateralValue)}</dd>
+              </div>
+            </dl>
+          </div>
+          <dl className="metrics-balances">
+            <div><dt>Total borrowed</dt><dd>{shown(a, a.borrowed)}</dd></div>
+            <div><dt>Free in the pools</dt><dd>{shown(a, a.cash)}</dd></div>
+            <div><dt>Utilization</dt><dd>{hasTotals ? fmtWadPct(a.utilization, 1) : dash}</dd></div>
+          </dl>
+        </div>
+        <h3 className="metrics-market-title" id="metrics-market-title">By market</h3>
+        <div className="scroll" tabIndex={0} role="region" aria-labelledby="metrics-market-title">
           <table className="plain metrics-table">
             <thead>
               <tr>
@@ -204,7 +217,7 @@ export function MetricsSection() {
                 const cell = loading && !x ? 'Loading…' : '—'
                 return (
                   <tr key={m.id}>
-                    <th scope="row">{m.symbol}</th>
+                    <th scope="row"><span className="metrics-market"><Sprite market={m.id} />{m.symbol}</span></th>
                     <td>{mm ? fmtEth(mm.supplied, 3) : cell}</td>
                     <td>{mm ? fmtEth(mm.borrowed, 3) : cell}</td>
                     <td>{mm ? fmtWadPct(mm.utilization, 1) : cell}</td>
@@ -228,11 +241,14 @@ export function MetricsSection() {
             </tbody>
           </table>
         </div>
-        <p className="fine">
-          TVL counts supplied ETH (which includes the ETH currently borrowed) plus the value of the collateral in the
-          vaults at each oracle lending price, so borrowed ETH is not counted twice. Rates are yearly and move with
-          utilization. {USE_MOCK ? 'These are demo numbers.' : 'Nothing here is estimated off-chain.'}
-        </p>
+        <details className="details metrics-definition">
+          <summary>How these figures are calculated</summary>
+          <p>
+            Total value locked is supplied ETH plus collateral at each oracle lending price. Supplied ETH already
+            includes the ETH currently borrowed. Utilization is the borrowed share of supplied ETH. Rates are yearly and
+            change with utilization. Supplied balances and outstanding debt include accrued interest.
+          </p>
+        </details>
       </div>
     </section>
   )

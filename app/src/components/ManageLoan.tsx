@@ -24,7 +24,7 @@ import { AmountInput } from './AmountInput'
 import { Cushion } from './Cushion'
 import { hasAckedNftWarning, NftWarningModal } from './NftWarning'
 import { Alert, Row, Stat } from './Stat'
-import { TxStatus } from './TxStatus'
+import { WalletButton } from './WalletButton'
 
 type Tab = 'deposit' | 'borrow' | 'repay' | 'withdraw'
 const tabs = (symbol: string): { id: Tab; label: string }[] => [
@@ -49,13 +49,12 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
   const { pool, vault, oracle, user } = snapshot
   const amount = parseAmount(input)
   const notWhitelisted = vault.whitelistEnabled && !user.isWhitelisted
-  const borrowBlocked = vault.borrowPaused || !oracle.safe || notWhitelisted
+  const borrowBlocked = vault.borrowPaused || !oracle.safe || oracle.tokenPaused || notWhitelisted
 
   const switchTab = (t: Tab) => {
     setTab(t)
     setInput('')
     setRepayAll(false)
-    tx.reset()
   }
 
   return (
@@ -73,6 +72,7 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
       )}
       {showNftWarning && (
         <NftWarningModal
+          key={user.address}
           address={user.address}
           onCancel={() => setShowNftWarning(false)}
           onAccept={() => {
@@ -85,15 +85,13 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
   )
 
   async function depositFlow() {
-    if (!user || amount === undefined || amount === 0n) return
-    const twoSteps = user.wiredAllowance < amount
-    if (twoSteps) {
-      const ok = await tx.run(`Step 1 of 2, allow ${symbol}`, () => actions.approveWired(amount))
-      if (!ok) return
-    }
-    if (await tx.run(twoSteps ? `Step 2 of 2, add ${symbol}` : `Add ${symbol}`, () => actions.depositCollateral(amount))) {
-      setInput('')
-    }
+    if (tx.busy || !user || amount === undefined || amount === 0n || amount > user.wiredBalance ||
+      oracle.tokenPaused || (vault.collateralPaused && user.debt === 0n)) return
+    const deposit = { label: `Add ${symbol}`, send: () => actions.depositCollateral(amount) }
+    const steps = user.wiredAllowance < amount
+      ? [{ label: `Allow ${symbol}`, send: () => actions.approveWired(amount) }, deposit]
+      : [deposit]
+    if (await tx.runSteps(deposit.label, steps)) setInput('')
   }
 
   /** The position after the typed amount, for the preview. */
@@ -127,7 +125,7 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
         question = `How much ${symbol} do you want to leave as a guarantee?`
         balance = `Wallet: ${token(user.wiredBalance)}`
         button = `Add ${symbol}`
-        if (vault.collateralPaused && user.debt === 0n) problem = `Adding ${symbol} is not open right now.`
+        if (oracle.tokenPaused || (vault.collateralPaused && user.debt === 0n)) problem = `Adding ${symbol} is not open right now.`
         else if (user.wiredBalance === 0n) problem = `You have no ${symbol} in this wallet.`
         else if (amount !== undefined && amount > user.wiredBalance) problem = `You have ${token(user.wiredBalance)} in your wallet.`
         note = (
@@ -144,7 +142,7 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
         balance = `You can take: ${fmtEth(user.maxBorrow)}`
         button = 'Get ETH'
         if (vault.borrowPaused) problem = 'New loans are closed right now.'
-        else if (!oracle.safe) problem = 'New loans are paused for now.'
+        else if (!oracle.safe || oracle.tokenPaused) problem = 'New loans are paused for now.'
         else if (notWhitelisted) problem = 'This wallet cannot borrow yet.'
         else if (user.collateral === 0n) problem = `Add ${symbol} first.`
         else if (user.maxBorrow === 0n) problem = `You cannot take more ETH now. Add ${symbol}, repay a part, or wait for free ETH.`
@@ -172,7 +170,8 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
         question = `How much ${symbol} do you want back?`
         balance = `Here: ${token(user.collateral)}`
         button = `Get ${symbol} back`
-        if (user.collateral === 0n) problem = `You have no ${symbol} here.`
+        if (oracle.tokenPaused) problem = `${symbol} cannot be moved right now.`
+        else if (user.collateral === 0n) problem = `You have no ${symbol} here.`
         else if (!oracle.safe && user.debt > 0n) problem = `You have a loan, so ${symbol} cannot be taken out while loans are paused.`
         else if (amount !== undefined && amount > withdrawable)
           problem = user.debt > 0n ? `With your loan open, you can take back up to ${token(withdrawable)}. Repay more to get more.` : `You have ${token(user.collateral)} here.`
@@ -186,7 +185,7 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
     const disabled = tx.busy || amount === undefined || amount === 0n || !!problem
 
     const submit = async () => {
-      if (amount === undefined || amount === 0n) return
+      if (disabled || amount === undefined || amount === 0n) return
       let ok = false
       switch (tab) {
         case 'deposit':
@@ -249,10 +248,9 @@ export function ManageLoan({ startWith, onNewLoan, onEmptied }: { startWith: Tab
             {next.debt > 0n && <Row label={`${symbol} can fall`} value={fmtBps(priceCushionBps(next.debt, next.collateral, vault, oracle), 0)} />}
           </div>
         )}
-        <button className="btn btn-block" disabled={disabled} onClick={submit}>
+        <WalletButton pending={!!tx.progress} disabled={disabled} onClick={() => void submit()}>
           {button}
-        </button>
-        <TxStatus state={tx.state} onClose={tx.reset} />
+        </WalletButton>
       </>
     )
   }

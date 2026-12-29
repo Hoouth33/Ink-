@@ -6,7 +6,6 @@ import { maxDepositAmount, maxWithdrawal } from '../lib/risk'
 import { useTx } from '../lib/useTx'
 import { SliderField } from './SliderField'
 import { Details, Row, Stat } from './Stat'
-import { TxStatus } from './TxStatus'
 import { WalletButton } from './WalletButton'
 
 type Tab = 'deposit' | 'withdraw'
@@ -40,24 +39,26 @@ export function Lend() {
     setTab(t)
     setInput('')
     setAll(false)
-    tx.reset()
   }
 
   let problem: string | undefined
   if (input.trim() && amount === undefined) problem = 'Enter a valid number, for example 1.25.'
-  if (user && amount !== undefined && !closed) {
+  if (user && amount !== undefined) {
     if (tab === 'deposit') {
-      if (full) problem = undefined
-      else if (amount > user.ethBalance) problem = `You have ${fmtEth(user.ethBalance)} in your wallet.`
-      else if (amount + GAS_RESERVE / 10n > user.ethBalance) problem = 'Keep at least 0.0001 ETH in your wallet for network fees.'
-      else if (amount > depositRoom) problem = `The pool only has room for ${fmtEth(depositRoom)} more.`
+      if (!closed && !full) {
+        if (amount > user.ethBalance) problem = `You have ${fmtEth(user.ethBalance)} in your wallet.`
+        else if (amount + GAS_RESERVE / 10n > user.ethBalance) problem = 'Keep at least 0.0001 ETH in your wallet for network fees.'
+        else if (amount > depositRoom) problem = `The pool only has room for ${fmtEth(depositRoom)} more.`
+      }
     } else if (amount > user.supplied) problem = `You have ${fmtEth(user.supplied)} here.`
     else if (amount > pool.cash)
       problem = `Only ${fmtEth(pool.cash)} can be taken out right now, because the rest is lent out. Try less, or come back later.`
   }
 
+  const disabled = tx.busy || (tab === 'deposit' && (closed || full || unsafe)) || amount === undefined || amount === 0n || !!problem
+
   const submit = async () => {
-    if (amount === undefined || amount === 0n) return
+    if (disabled || !user || amount === undefined) return
     const ok =
       tab === 'deposit'
         ? await tx.run('Lend ETH', () => actions.deposit(amount))
@@ -124,10 +125,9 @@ export function Lend() {
       )}
       {tab === 'deposit' && !unsafe && full && <p className="notice">The pool is full right now. You can still see what you would earn.</p>}
       {tab === 'deposit' && closed && <p className="notice">Lending is not open yet. You can still see what you would earn.</p>}
-      <WalletButton disabled={tx.busy || (tab === 'deposit' && (closed || full || unsafe)) || amount === undefined || amount === 0n || !!problem} onClick={() => void submit()}>
+      <WalletButton pending={!!tx.progress} disabled={disabled} onClick={() => void submit()}>
         {tab === 'deposit' ? 'Lend' : 'Take out'} {amount && !problem ? fmtEth(amount) : 'ETH'}
       </WalletButton>
-      <TxStatus state={tx.state} onClose={tx.reset} />
     </section>
   )
 }

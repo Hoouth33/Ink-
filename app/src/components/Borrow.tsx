@@ -2,13 +2,13 @@ import { useEffect, useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtAge, fmtBps, fmtEth, fmtWadPct, maxBig, minBig } from '../lib/format'
 import { useTx } from '../lib/useTx'
+import { BusyButton } from './BusyButton'
 import { ManageLoan } from './ManageLoan'
 import { NewLoan } from './NewLoan'
 import { Alert, Details, Row } from './Stat'
-import { TxStatus } from './TxStatus'
 
 export function Borrow() {
-  const { snapshot, actions, market } = useProtocol()
+  const { snapshot, actions, market, wrongChain } = useProtocol()
   const { symbol } = market
   const pokeTx = useTx()
   const [done, setDone] = useState<{ title: string; text: string }>()
@@ -20,11 +20,6 @@ export function Borrow() {
     if (hasLoan) setManaging(true)
   }, [hasLoan])
 
-  // The good news is at the top of the ticket, the button that was pressed at the bottom.
-  useEffect(() => {
-    if (done) document.getElementById('ticket')?.scrollIntoView()
-  }, [done])
-
   if (!snapshot) return null
   const { vault, oracle, user } = snapshot
   const notWhitelisted = vault.whitelistEnabled && user !== undefined && !user.isWhitelisted
@@ -32,7 +27,7 @@ export function Borrow() {
   const showLoan = hasLoan || (managing && !!user && user.collateral > 0n)
   const blocked = vault.borrowPaused
     ? 'New loans are not open right now. You can still see how one would look.'
-    : !oracle.safe
+    : !oracle.safe || oracle.tokenPaused
       ? 'New loans are paused for now. You can still see how one would look.'
       : notWhitelisted
         ? 'This wallet cannot borrow yet.'
@@ -69,11 +64,10 @@ export function Borrow() {
           Last update: {fmtAge(oracle.lastObservation)}. Loans come back after 30 minutes of new prices. You can still repay or
           add {symbol}. Anyone can send a price update for the network fee.
           {user && (
-            <button className="btn btn-quiet" disabled={pokeTx.busy} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
+            <BusyButton className="btn btn-quiet" pending={!!pokeTx.progress} pendingLabel="Updating price…" disabled={pokeTx.busy || wrongChain} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
               Update the price
-            </button>
+            </BusyButton>
           )}
-          <TxStatus state={pokeTx.state} onClose={pokeTx.reset} />
         </Alert>
       )}
 

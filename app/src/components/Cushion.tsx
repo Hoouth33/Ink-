@@ -16,23 +16,31 @@ export function Cushion({ debt, collateral, vault, oracle, compact = false }: {
   // Round against the reader: the fall down, the price it is sold at up.
   const CENT = 10n ** 16n
   const soldAt = price === undefined ? undefined : ((price + CENT - 1n) / CENT) * CENT
+  const prices = (
+    <div className="cushion-ends">
+      <span>Sold at {soldAt === undefined ? '—' : `${fmt(soldAt, 2)} ETH`}</span>
+      <span>1 {symbol} counts as {fmt(minBig(oracle.price, oracle.liquidationPrice), 2)} ETH</span>
+    </div>
+  )
   return (
-    <div className={`cushion is-${level}${compact ? ' cushion-compact' : ''}`} aria-live="polite" aria-atomic="true">
-      <p className="cushion-title">
+    <div className={`cushion is-${level}${compact ? ' cushion-compact' : ''}`}>
+      <p className="cushion-title" aria-live="polite" aria-atomic="true">
         <strong>{title}.</strong>{' '}
         {bps === 0n
           ? `The price is already below the limit. Your ${symbol} can be sold as soon as the 30-minute average gets there.`
           : `${symbol} can fall ${bps < 100n ? 'less than 1%' : fmtBps((bps / 100n) * 100n, 0)} before your ${symbol} is sold.`}
       </p>
-      {!compact && (
+      {compact ? (
+        <details className="cushion-prices">
+          <summary>Liquidation prices</summary>
+          {prices}
+        </details>
+      ) : (
         <>
           <div className="cushion-scale" aria-hidden>
             <div style={{ width: `${left}%` }} />
           </div>
-          <div className="cushion-ends">
-            <span>Sold at {soldAt === undefined ? '—' : `${fmt(soldAt, 2)} ETH`}</span>
-            <span>1 {symbol} counts as {fmt(minBig(oracle.price, oracle.liquidationPrice), 2)} ETH</span>
-          </div>
+          {prices}
         </>
       )}
     </div>

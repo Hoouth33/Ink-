@@ -1,4 +1,5 @@
 import { ConnectButton } from '@rainbow-me/rainbowkit'
+import { m } from 'framer-motion'
 import { ArrowUpRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Borrow, BorrowDetails } from './components/Borrow'
@@ -128,20 +129,23 @@ export default function App() {
         {/* The ticket stays mounted, so changing page or token never loses a pending transaction. */}
         <div className="top" hidden={!front}>
           <div className="wide hero">
-            <div className="hero-copy">
+            <m.div className="hero-copy" initial={{ opacity: 0.86, y: 6 }} animate={{ opacity: 1, y: 0 }}>
               <h1>Borrow ETH against your NFTs. Lend ETH and earn.</h1>
               <p>
                 Get ETH for the tokens behind your WIRED and QUOTRON NFTs, without selling them. Or supply ETH to a
                 pool and earn the interest borrowers pay.
               </p>
               <div className="hero-cta">
-                <a className="btn" href={`#borrow/${marketId}`}>Borrow ETH</a>
-                <a className="btn btn-quiet" href={`#lend/${marketId}`}>Lend ETH</a>
+                <m.a className="btn" href={`#borrow/${marketId}`} whileTap={{ scale: 0.98 }}>Borrow ETH</m.a>
+                <m.a className="btn btn-quiet" href={`#lend/${marketId}`} whileTap={{ scale: 0.98 }}>Lend ETH</m.a>
               </div>
               <HeroMetrics />
-            </div>
+            </m.div>
             <div className="hero-form">
-              <section className="ticket" id="ticket" aria-label={lending ? 'Lend' : 'Borrow'} aria-describedby="hero-metrics-note">
+              <m.section
+                className="ticket" id="ticket" aria-label={lending ? 'Lend' : 'Borrow'} aria-describedby="hero-metrics-note"
+                initial={{ opacity: 0.9, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.04 }}
+              >
                 <nav className="tabs ticket-tabs" aria-label="Borrow or lend">
                   <a href={`#borrow/${marketId}`} aria-current={!lending ? 'page' : undefined}>{owes ? 'Your loan' : 'Borrow'}</a>
                   <a href={`#lend/${marketId}`} aria-current={lending ? 'page' : undefined}>Lend</a>
@@ -165,7 +169,7 @@ export default function App() {
                     </div>
                   </MarketScope>
                 ))}
-              </section>
+              </m.section>
               <MarketScope id={marketId}>
                 {lending ? <LendDetails /> : <BorrowDetails />}
                 {USE_MOCK && <DemoControls />}

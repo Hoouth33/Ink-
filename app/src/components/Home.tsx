@@ -1,10 +1,10 @@
+import { m } from 'framer-motion'
 import { ArrowRight, Clock3, Gauge, Shield, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmtBps, fmtEth } from '../lib/format'
 import { MarketCards, MetricsSection } from './Metrics'
-import { Sprite } from './Sprite'
 import { Stake } from './Stake'
 import { Token } from './Token'
 
@@ -19,31 +19,26 @@ export function Home() {
 
       <MetricsSection />
 
-      <section className="how" id="how">
+      <section className="how" id="how" aria-labelledby="how-title">
         <div className="wide">
-          <h2>Your tokens wait here while you use the ETH</h2>
-          <div className="scenes">
-            <Scene title="Leave your tokens" art={<div className="tilt"><Sprite market="wired" look={3} /></div>}>
+          <header className="feature-head how-head">
+            <h2 id="how-title">Your tokens wait here while you use the ETH</h2>
+            <a className="btn btn-quiet" href="#borrow">Borrow ETH <ArrowRight size={16} aria-hidden="true" /></a>
+          </header>
+          <ol className="scenes" role="list">
+            <Scene step={1} title="Leave your tokens">
               One ordinary NFT comes with one token, already in your wallet. A part of a token works too.
             </Scene>
-            <Scene
-              title="Get ETH at once"
-              art={
-                <svg className="coin" viewBox="104 14 92 148" aria-hidden>
-                  <path fill="#0a0d14" d="M150 18l44 70-44 26-44-26Z" />
-                  <path fill="#525b6e" d="M150 18v96l44-26Z" />
-                  <path fill="#0a0d14" d="M106 98l44 26 44-26-44 60Z" />
-                </svg>
-              }
-            >
+            <Scene step={2} title="Get ETH at once">
               Up to {maxLtv} of what your tokens are worth. The rest is room for the price to fall.
             </Scene>
-            <Scene title="Repay and take them back" art={<div className="tilt back"><Sprite market="wired" n={2} look={1} /></div>}>
+            <Scene step={3} title="Repay and take them back">
               There is no deadline. The NFT that comes back may have different art.
             </Scene>
-          </div>
+          </ol>
           <p className="no-nft">
-            <strong>No NFT?</strong> You can lend ETH, or borrow with a small part of a token. <a href="#docs/start">Start here</a>
+            <span><strong>No NFT?</strong> You can lend ETH, or borrow with part of a token.</span>
+            <a href="#docs/start">Start here <ArrowRight size={15} aria-hidden="true" /></a>
           </p>
         </div>
       </section>
@@ -105,17 +100,22 @@ export function Home() {
   )
 }
 
-function Scene({ title, art, children }: { title: string; art: ReactNode; children: ReactNode }) {
+function Scene({ step, title, children }: { step: number; title: string; children: ReactNode }) {
   return (
-    <article>
+    <m.li whileHover="hover">
       <div className="scene">
-        {art}
-        <svg className="sea" viewBox="0 0 300 70" preserveAspectRatio="none" aria-hidden>
-          <path fill="#1b3fd6" d="M0 12c40-14 72 10 118 0s66-16 104-4 52 6 78-2v64H0Z" />
-        </svg>
+        <m.img
+          src={`${import.meta.env.BASE_URL}loan-sequence.webp`} alt="" width="1800" height="600" loading="lazy"
+          style={{ y: '-50%' }} variants={{ hover: { scale: 1.02 } }}
+        />
       </div>
-      <h3>{title}</h3>
-      <p>{children}</p>
-    </article>
+      <div className="scene-copy">
+        <span className="scene-step" aria-hidden="true">0{step}</span>
+        <div>
+          <h3>{title}</h3>
+          <p>{children}</p>
+        </div>
+      </div>
+    </m.li>
   )
 }

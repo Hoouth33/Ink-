@@ -1,5 +1,5 @@
 import { useConnectModal } from '@rainbow-me/rainbowkit'
-import { useAccount, useReadContracts, useSwitchChain } from 'wagmi'
+import { useAccount, useReadContracts } from 'wagmi'
 import { pawnStakingAbi } from '../abi/pawnStaking'
 import { ink } from '../config/chain'
 import { PAWN_STAKING, USE_MOCK } from '../config/markets'
@@ -9,6 +9,8 @@ import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
 import { marketMetrics, pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
 import { Sprite } from './Sprite'
 import { Alert, Row } from './Stat'
+import { SwitchNetworkButton } from './SwitchNetworkButton'
+import { useWalletBusy } from '../lib/walletOperation'
 
 const HEALTH_WORDS: Record<HealthLevel, string> = {
   none: 'No loan',
@@ -22,7 +24,7 @@ export function Dashboard() {
   const markets = useMarkets()
   const { address, chainId, isConnected } = useAccount()
   const { openConnectModal } = useConnectModal()
-  const { switchChain, isPending: switching } = useSwitchChain()
+  const walletBusy = useWalletBusy()
   const wrongChain = isConnected && chainId !== ink.id
   const showPositions = USE_MOCK || isConnected
   const totals = positionTotals(markets)
@@ -52,9 +54,7 @@ export function Dashboard() {
         {wrongChain && (
           <Alert kind="warn" title="Wrong network">
             Switch to Ink to manage positions with this wallet.
-            <button type="button" className="btn btn-quiet" disabled={switching} onClick={() => switchChain({ chainId: ink.id })}>
-              {switching ? 'Switching…' : 'Switch to Ink'}
-            </button>
+            <SwitchNetworkButton className="btn btn-quiet" />
           </Alert>
         )}
         {anyError && (
@@ -82,7 +82,7 @@ export function Dashboard() {
             {!showPositions ? (
               <div className="portfolio-connect">
                 <p>Connect to see your positions.</p>
-                <button type="button" className="btn" onClick={openConnectModal}>Connect wallet</button>
+                <button type="button" className="btn" disabled={walletBusy} onClick={openConnectModal}>Connect wallet</button>
               </div>
             ) : (
               <p className="portfolio-caption" role="status">

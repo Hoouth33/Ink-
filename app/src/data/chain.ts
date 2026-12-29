@@ -8,7 +8,7 @@ import { vaultAbi } from '../abi/vault'
 import { chimeraTokenAbi } from '../abi/chimeraToken'
 import type { Market } from '../config/markets'
 import { ink } from '../config/chain'
-import { wagmiConfig } from '../config/wagmi'
+import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/wagmi'
 import type { AccountStatus, Protocol, ProtocolActions, Snapshot, UserState } from './types'
 
 /** The token interface has no `allowance`; this is the standard ERC20 view. */
@@ -34,8 +34,6 @@ const transfersOpenAbi = [
 ] as const
 
 const REFETCH_MS = 15_000
-
-const TX_TIMEOUT_MS = 120_000
 
 type Result = { status: 'success'; result: unknown } | { status: 'failure'; error: Error }
 type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[]; value?: bigint }
@@ -216,12 +214,10 @@ export function useChainProtocol(market: Market): Protocol {
   else if (!goodGlobal && globalFailed)
     error = 'Could not reach the Inkpawn contracts on Ink. Retrying every few seconds.'
 
-  const refresh = useCallback(() => {
-    void global.refetch()
-    void user.refetch()
-    void supplied.refetch()
-    void eth.refetch()
-  }, [global, user, supplied, eth])
+  const refresh = useCallback(
+    () => Promise.all([global.refetch(), user.refetch(), supplied.refetch(), eth.refetch()]),
+    [global, user, supplied, eth],
+  )
 
   const { writeContractAsync } = useWriteContract()
 
@@ -232,6 +228,7 @@ export function useChainProtocol(market: Market): Protocol {
      */
     const send = async (call: Call): Promise<Hash> => {
       if (!address) throw new Error('Connect a wallet first.')
+      requireInkWallet(address)
       // With another pool even a repayment could go to the wrong place.
       if (!poolMatches || (!oracleMatches && !NEEDS_NO_PRICE.includes(call.functionName)))
         throw new Error('This site is out of date with the contracts, so nothing was sent.')
@@ -239,6 +236,7 @@ export function useChainProtocol(market: Market): Protocol {
       await simulateContract(wagmiConfig, full)
       // Token transfers mint NFTs whose gas cost changes from block to block; unused gas is not charged.
       const gas = await getPublicClient(wagmiConfig, { chainId: ink.id }).estimateContractGas(full)
+      requireInkWallet(address)
       return writeContractAsync({ ...full, gas: (gas * 3n) / 2n })
     }
     const poolCall = { address: c.pool, abi: poolAbi as Abi }
@@ -286,18 +284,6 @@ export function useChainProtocol(market: Market): Protocol {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writeContractAsync, address, poolMatches, oracleMatches, c.pool, c.vault, c.oracle, c.token])
 
-  const wait = useCallback(async (hash: Hash) => {
-    let replaced = false
-    const receipt = await getPublicClient(wagmiConfig, { chainId: ink.id }).waitForTransactionReceipt({
-      hash,
-      timeout: TX_TIMEOUT_MS,
-      // "repriced" is the same transaction with a higher fee; anything else means ours never ran.
-      onReplaced: ({ reason }) => (replaced = reason !== 'repriced'),
-    })
-    if (replaced) throw new Error('The transaction was cancelled or replaced in your wallet.')
-    if (receipt.status !== 'success') throw new Error('The transaction was mined but reverted.')
-  }, [])
-
   return {
     market,
     mode: 'chain',
@@ -308,7 +294,7 @@ export function useChainProtocol(market: Market): Protocol {
     account,
     wrongChain,
     actions,
-    wait,
+    wait: waitForInkTransaction,
     refresh,
   }
 }

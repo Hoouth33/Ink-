@@ -1,16 +1,17 @@
 import { useConnectModal } from '@rainbow-me/rainbowkit'
-import { useState } from 'react'
-import type { Hash } from 'viem'
-import { useAccount, useReadContracts, useSwitchChain, useWriteContract } from 'wagmi'
-import { getPublicClient, simulateContract } from 'wagmi/actions'
+import { useEffect, useState } from 'react'
+import { useAccount, useReadContracts, useWriteContract } from 'wagmi'
+import { simulateContract } from 'wagmi/actions'
 import { pawnStakingAbi } from '../abi/pawnStaking'
-import { addressUrl, ink, txUrl } from '../config/chain'
+import { addressUrl, ink } from '../config/chain'
 import { PAWN, PAWN_STAKING } from '../config/markets'
-import { wagmiConfig } from '../config/wagmi'
-import { readableError } from '../lib/errors'
+import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/wagmi'
 import { fmt, fmtBps, fmtEth, parseAmount, toInput } from '../lib/format'
 import { PAWN_TIERS } from '../lib/metrics'
+import { useTx } from '../lib/useTx'
+import { BusyButton } from './BusyButton'
 import { Row } from './Stat'
+import { SwitchNetworkButton } from './SwitchNetworkButton'
 
 const erc20Abi = [
   { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'account', type: 'address' }], outputs: [{ name: '', type: 'uint256' }] },
@@ -36,11 +37,6 @@ const erc20Abi = [
   },
 ] as const
 
-type Tx =
-  | { status: 'idle' }
-  | { status: 'busy'; label: string }
-  | { status: 'success'; label: string; hash: Hash }
-  | { status: 'error'; label: string; message: string }
 type StakeAction = 'stake' | 'unstake'
 
 /**
@@ -103,11 +99,10 @@ function StakeForm() {
   const { address, chainId, isConnected } = useAccount()
   const wrongChain = isConnected && chainId !== ink.id
   const { openConnectModal } = useConnectModal()
-  const { switchChain, isPending: switching } = useSwitchChain()
   const { writeContractAsync } = useWriteContract()
   const [action, setAction] = useState<StakeAction>('stake')
   const [input, setInput] = useState('')
-  const [tx, setTx] = useState<Tx>({ status: 'idle' })
+  const [cooldownCompleted, setCooldownCompleted] = useState<bigint>()
 
   const who = address ?? '0x0000000000000000000000000000000000000000'
   const reads = useReadContracts({
@@ -122,6 +117,7 @@ function StakeForm() {
     ],
     query: { refetchInterval: 15_000 },
   })
+  const tx = useTx({ mode: 'chain', wait: waitForInkTransaction, refresh: reads.refetch })
 
   const result = <T,>(i: number): T | undefined => {
     const r = reads.data?.[i] as { status: string; result?: T } | undefined
@@ -142,8 +138,19 @@ function StakeForm() {
   const balance = result<bigint>(4)
   const allowance = result<bigint>(5)
   const amount = parseAmount(input)
-  const now = BigInt(Math.floor(Date.now() / 1000))
-  const busy = tx.status === 'busy'
+  const cooldownEnds = position?.cooldownEnds
+  const cooldownReady = cooldownEnds !== undefined && (
+    cooldownEnds === cooldownCompleted || cooldownEnds <= BigInt(Math.floor(Date.now() / 1000))
+  )
+
+  useEffect(() => {
+    if (cooldownEnds === undefined) return
+    const ms = Number(cooldownEnds) * 1000 - Date.now()
+    if (ms <= 0) return
+    const timer = setTimeout(() => setCooldownCompleted(cooldownEnds), ms)
+    return () => clearTimeout(timer)
+  }, [cooldownEnds])
+  const { busy, progress } = tx
   const staking = action === 'stake'
   const available = staking ? balance : position?.staked
   const tooMuch = amount !== undefined && available !== undefined && amount > available
@@ -157,23 +164,15 @@ function StakeForm() {
   const readsIncomplete = reads.isError || (reads.data && (totalStaked === undefined || paused === undefined || accountIncomplete))
 
   const send = async (label: string, call: Parameters<typeof simulateContract>[1]) => {
-    if (!address) return
-    setTx({ status: 'busy', label })
-    try {
+    if (!address || wrongChain) return
+    const ok = await tx.run(label, async () => {
+      requireInkWallet(address)
       const full = { ...call, account: address, chainId: ink.id }
       await simulateContract(wagmiConfig, full)
-      const hash = await writeContractAsync(full)
-      const receipt = await getPublicClient(wagmiConfig, { chainId: ink.id }).waitForTransactionReceipt({
-        hash,
-        timeout: 120_000,
-      })
-      if (receipt.status !== 'success') throw new Error('The transaction was mined but reverted.')
-      await reads.refetch()
-      setTx({ status: 'success', label, hash })
-      if (call.functionName !== 'approve') setInput('')
-    } catch (err) {
-      setTx({ status: 'error', label, message: readableError(err) })
-    }
+      requireInkWallet(address)
+      return writeContractAsync(full)
+    })
+    if (ok && (call.functionName === 'stake' || call.functionName === 'requestUnstake')) setInput('')
   }
 
   const vaultCall = (functionName: string, args?: readonly unknown[]) =>
@@ -249,36 +248,25 @@ function StakeForm() {
         <p id="stake-balance" className="hint">
           {staking ? 'Wallet balance' : 'Available to unstake'} · {isConnected && available !== undefined ? `${fmt(available)} PAWN` : '—'}
         </p>
+        {!staking && position && position.cooling > 0n && (
+          <p className="hint">A new unstake request restarts the cooldown for all PAWN already cooling.</p>
+        )}
         {problem && <p id="stake-amount-problem" className="problem">{problem}</p>}
       </div>
       {!isConnected ? (
-        <button type="button" className="btn btn-block" onClick={openConnectModal}>Connect wallet to stake</button>
+        <button type="button" className="btn btn-block" disabled={busy} onClick={openConnectModal}>Connect wallet to stake</button>
       ) : wrongChain ? (
-        <button type="button" className="btn btn-block" disabled={switching} onClick={() => switchChain({ chainId: ink.id })}>
-          {switching ? 'Switching…' : 'Switch to the Ink network'}
-        </button>
+        <SwitchNetworkButton className="btn btn-block" />
       ) : (
-        <button type="button" className="btn btn-block" disabled={!canSend} onClick={submit}>
+        <BusyButton
+          className="btn btn-block"
+          pending={!!progress && ['Stake PAWN', 'Request unstake', 'Allow PAWN'].includes(progress.label)}
+          pendingLabel="Transaction in progress…"
+          disabled={!canSend}
+          onClick={submit}
+        >
           {staking ? needsApproval ? 'Approve PAWN' : 'Stake PAWN' : 'Request unstake'}
-        </button>
-      )}
-      {tx.status === 'busy' && (
-        <div className="tx tx-info" role="status">
-          <span className="spinner" /> {tx.label}: confirm in your wallet…
-        </div>
-      )}
-      {tx.status === 'success' && (
-        <div className="tx tx-ok" role="status">
-          ✓ {tx.label}: done.{' '}
-          <a href={txUrl(tx.hash)} target="_blank" rel="noreferrer">
-            View on explorer ↗
-          </a>
-        </div>
-      )}
-      {tx.status === 'error' && (
-        <div className="tx tx-err" role="alert">
-          ✕ {tx.label} did not go through. {tx.message}
-        </div>
+        </BusyButton>
       )}
       {isConnected && position && (
         <section className="stake-position" aria-labelledby="stake-position-title">
@@ -292,31 +280,31 @@ function StakeForm() {
           {position.cooling > 0n && (
             <Row
               label="In cooldown"
-              value={`${fmt(position.cooling, 0)} PAWN, withdrawable ${position.cooldownEnds <= now ? 'now' : `from ${new Date(Number(position.cooldownEnds) * 1000).toLocaleString()}`}`}
+              value={`${fmt(position.cooling, 0)} PAWN, withdrawable ${cooldownReady ? 'now' : `from ${new Date(Number(position.cooldownEnds) * 1000).toLocaleString()}`}`}
             />
           )}
           <Row label="ETH rewards to claim" value={fmtEth(position.pendingRewards)} />
           <Row label="ETH rebate to claim" value={fmtEth(position.claimableRebate)} />
           {!wrongChain && (
             <div className="stake-claims">
-              {position.cooling > 0n && (position.cooldownEnds > now ? (
-                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void send('Cancel unstake', vaultCall('cancelUnstake'))}>
+              {position.cooling > 0n && (!cooldownReady ? (
+                <BusyButton className="btn btn-quiet" pending={progress?.label === 'Cancel unstake'} disabled={busy} onClick={() => void send('Cancel unstake', vaultCall('cancelUnstake'))}>
                   Cancel unstake
-                </button>
+                </BusyButton>
               ) : (
-                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void send('Withdraw PAWN', vaultCall('withdraw'))}>
+                <BusyButton className="btn btn-quiet" pending={progress?.label === 'Withdraw PAWN'} disabled={busy} onClick={() => void send('Withdraw PAWN', vaultCall('withdraw'))}>
                   Withdraw {fmt(position.cooling, 0)} PAWN
-                </button>
+                </BusyButton>
               ))}
               {position.pendingRewards > 0n && (
-                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void send('Claim rewards', vaultCall('claimRewards'))}>
+                <BusyButton className="btn btn-quiet" pending={progress?.label === 'Claim rewards'} disabled={busy} onClick={() => void send('Claim rewards', vaultCall('claimRewards'))}>
                   Claim {fmtEth(position.pendingRewards)} rewards
-                </button>
+                </BusyButton>
               )}
               {position.claimableRebate > 0n && (
-                <button type="button" className="btn btn-quiet" disabled={busy} onClick={() => void send('Claim rebate', vaultCall('claimRebate'))}>
+                <BusyButton className="btn btn-quiet" pending={progress?.label === 'Claim rebate'} disabled={busy} onClick={() => void send('Claim rebate', vaultCall('claimRebate'))}>
                   Claim {fmtEth(position.claimableRebate)} rebate
-                </button>
+                </BusyButton>
               )}
             </div>
           )}
