@@ -39,6 +39,12 @@ contract DeploySiphon is Script {
     uint256 public constant LAUNCH_LIQUIDATION_REWARD_BPS = 800;
     /// @notice Below WIRED's 70%: two hops of fees and impact must not block a legitimate liquidation.
     uint256 public constant LAUNCH_MIN_SALE_BPS = 6_000;
+    /// @notice Partial liquidation tranche: at most half the position, at a 35% floor (below the
+    /// 60% full-sale floor, above the contract's 25% hard minimum), one tranche per 30 minutes.
+    /// A tranche also stays far below the hook's max swap, which a whole position may not.
+    uint256 public constant LAUNCH_PARTIAL_CLOSE_BPS = 5_000;
+    uint256 public constant LAUNCH_PARTIAL_MIN_SALE_BPS = 3_500;
+    uint256 public constant LAUNCH_PARTIAL_COOLDOWN = 30 minutes;
     /// @notice Most SIPHON one wallet may post. The pool hook refuses swaps above 1% of supply
     /// (about 95 SIPHON today) and a liquidation sells the whole position at once.
     uint256 public constant LAUNCH_COLLATERAL_CAP = 50e18;
@@ -91,6 +97,7 @@ contract DeploySiphon is Script {
         d.vault.setLtvParams(LAUNCH_MAX_LTV_BPS, LAUNCH_LIQUIDATION_LTV_BPS);
         d.vault.setLiquidationReward(LAUNCH_LIQUIDATION_REWARD_BPS);
         d.vault.setMinSaleBps(LAUNCH_MIN_SALE_BPS);
+        d.vault.setPartialLiquidation(LAUNCH_PARTIAL_CLOSE_BPS, LAUNCH_PARTIAL_MIN_SALE_BPS, LAUNCH_PARTIAL_COOLDOWN);
         d.vault.setGlobalDebtCap(LAUNCH_DEBT_CAP);
         d.vault.setWalletDebtCap(LAUNCH_WALLET_CAP);
         d.vault.setCollateralCapPerWallet(LAUNCH_COLLATERAL_CAP);

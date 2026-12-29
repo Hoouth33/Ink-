@@ -18,6 +18,19 @@ interface IInkVaultCollateral {
         uint256 callerReward,
         uint256 badDebt
     );
+    /// @notice One tranche of a partial liquidation. `remainingCollateral` stays in the vault and
+    /// `remainingDebt` stays owed against it, unless the tranche closed the position out.
+    event PartialLiquidated(
+        address indexed borrower,
+        address indexed caller,
+        uint256 collateralSold,
+        uint256 wethReceived,
+        uint256 debtRepaid,
+        uint256 callerReward,
+        uint256 badDebt,
+        uint256 remainingCollateral,
+        uint256 remainingDebt
+    );
 
     // ---- Borrowers ----
 
@@ -43,6 +56,16 @@ interface IInkVaultCollateral {
     /// @param minWethOut the caller's own slippage protection; the stricter of the two limits applies.
     function liquidate(address borrower, uint256 minWethOut) external;
 
+    /// @notice Sell one bounded tranche of a liquidatable position at a lower sale floor, for a
+    /// crash where the spot sits far below the TWAP and a full sale cannot clear `minSaleBps`.
+    /// At most `partialCloseBps` of the collateral is sold (all of it if the remainder would be
+    /// dust), the proceeds repay debt and pay the caller exactly as in `liquidate`, and the rest
+    /// of the collateral and debt stay in place. One tranche per position per `partialCooldown`.
+    /// Reverts while partial liquidations are disabled (`partialCloseBps == 0`), which is the
+    /// starting state of a live vault that upgrades to an implementation with this function.
+    /// @param minWethOut the caller's own slippage protection; the stricter of the two limits applies.
+    function liquidatePartial(address borrower, uint256 minWethOut) external;
+
     // ---- Views ----
 
     function collateralOf(address borrower) external view returns (uint256);
@@ -60,6 +83,10 @@ interface IInkVaultCollateral {
     function liquidationLtvBps() external view returns (uint256); // default 5000
     function liquidationRewardBps() external view returns (uint256); // default 500, of debt repaid
     function minSaleBps() external view returns (uint256); // default 7000, of value at the liquidation price
+    function partialCloseBps() external view returns (uint16); // 0 = partial liquidations disabled
+    function partialMinSaleBps() external view returns (uint16); // tranche sale floor, of TWAP value
+    function partialCooldown() external view returns (uint32); // seconds between tranches of one position
+    function lastPartialLiquidationAt(address borrower) external view returns (uint256);
     function globalDebtCap() external view returns (uint256); // default 5 ether
     function walletDebtCap() external view returns (uint256); // default 0.7 ether
     function whitelistEnabled() external view returns (bool); // default true

@@ -29,12 +29,14 @@ const abi = new Interface([
   "function oracle() view returns (address)",
   "function debtOf(address) view returns (uint256)",
   "function liquidate(address,uint256)",
+  "function liquidatePartial(address,uint256)",
+  "function partialCloseBps() view returns (uint16)",
   "function quoteSell(uint256) view returns (uint256)",
 ]);
 const rpcError = (message) => Object.assign(new Error(message), { code: -32005 });
 
 /** `minesAt(sent)` decides whether the newest transaction is mined; `receiptFailures` breaks receipt reads. */
-async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, maxSent = Infinity, saleWorks = true, oracleOf, countLag = 0 } = {}) {
+async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, maxSent = Infinity, saleWorks = true, oracleOf, countLag = 0, fullSaleBlocked = false, partialCloseBps = 0 } = {}) {
   const sent = [];
   const mined = new Map();
   let requests = 0;
@@ -57,6 +59,10 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
       case "quoteSell":
         if (!saleWorks) throw rpcError("no market");
         return out(ETH);
+      case "liquidate":
+        if (fullSaleBlocked) throw rpcError("slippage");
+        return "0x";
+      case "partialCloseBps": return out(partialCloseBps);
       default: return "0x";
     }
   };
@@ -252,6 +258,15 @@ test("a liquidation that fails makes the round unhealthy", async (t) => {
   const { code, out } = await runOnce([rpc.url], { borrowers: [GOOD] });
   assert.equal(code, 1);
   assert.match(out, /could not be checked or liquidated/);
+});
+
+test("a full sale blocked by its floor falls back to a partial tranche", async (t) => {
+  const rpc = await fakeRpc({ fullSaleBlocked: true, partialCloseBps: 5000 });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { borrowers: [GOOD] });
+  assert.equal(code, 0, out);
+  assert.match(out, /trying a partial tranche/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke", "liquidatePartial"]);
 });
 
 test("a long scan keeps recording prices", async (t) => {
