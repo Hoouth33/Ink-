@@ -311,6 +311,9 @@ export default function App() {
             <a className="footer-external" href="https://x.com/INKpawnFi" target="_blank" rel="noreferrer">
               @INKpawnFi on X <ArrowUpRight size={14} aria-hidden="true" />
             </a>
+            <a className="footer-external" href="https://github.com/Hoouth33/Ink-" target="_blank" rel="noreferrer">
+              GitHub <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
           </div>
           <nav className="footer-nav" aria-label="Explore Inkpawn">
             <h2>Explore</h2>

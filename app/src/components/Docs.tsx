@@ -424,6 +424,10 @@ export function Docs({ section }: { section?: string }) {
       title: 'Contracts',
       body: MARKETS.some((m) => m.contracts) ? (
         <>
+        <p>
+          Inkpawn is open source. The contracts, frontend, tests and docs are public on{' '}
+          <a href="https://github.com/Hoouth33/Ink-" target="_blank" rel="noreferrer">GitHub</a>.
+        </p>
         <div className="scroll" tabIndex={0}>
           <table className="plain">
             <thead>
