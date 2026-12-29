@@ -31,7 +31,14 @@ interface IPawnStakingVault {
     event UnstakeRequested(address indexed account, uint256 amount, uint256 cooldownEnds);
     event UnstakeCancelled(address indexed account, uint256 amount);
     event Withdrawn(address indexed account, uint256 amount);
-    event RewardsFunded(address indexed funder, uint256 amount, uint256 totalStaked);
+    /// @notice `amount` of new ETH starts streaming until `periodFinish` at `rewardRate` wei per
+    /// second (the rate also covers any unstreamed remainder rolled over from the previous period).
+    event RewardsFunded(
+        address indexed funder, uint256 amount, uint256 totalStaked, uint256 periodFinish, uint256 rewardRate
+    );
+    event RewardDurationSet(uint256 rewardDuration);
+    /// @notice The stream was paused while nobody was staking, so the period end moved forward.
+    event RewardPeriodExtended(uint256 periodFinish);
     event RewardsClaimed(address indexed account, uint256 amount);
     event RebateFunded(address indexed funder, uint256 amount, uint256 rebateReserve);
     event RebateCredited(address indexed account, bytes32 indexed period, uint256 amount);
@@ -62,9 +69,17 @@ interface IPawnStakingVault {
     /// @notice Claim a credited ETH interest rebate.
     function claimRebate() external returns (uint256 amount);
 
-    /// @notice Fund ETH rewards, shared pro rata by the PAWN staked at this moment. Owner only, so
-    /// rewards are always protocol fee revenue deposited on purpose, never a promised rate.
+    /// @notice Fund ETH rewards. The deposit streams linearly over `rewardDuration` and is shared
+    /// pro rata by the PAWN staked over time, not by a snapshot at deposit time. Funding again
+    /// mid-period rolls the unstreamed remainder into a fresh period. If nobody is staking the
+    /// stream pauses (the period end shifts forward) instead of burning rewards into an empty
+    /// vault. Owner only, so rewards are always protocol fee revenue deposited on purpose, never a
+    /// promised rate.
     function fundRewards() external payable;
+
+    /// @notice Settle the reward stream up to now. Permissionless and harmless: it only materialises
+    /// accrual, including shifting the period end forward after idle time with no stakers.
+    function syncRewardPeriod() external;
 
     /// @notice Fund the ETH rebate reserve. Owner only. Rebates are credited from this reserve and
     /// can never exceed it, so a rebate can never be paid from lender funds or the pool reserve.
@@ -95,6 +110,19 @@ interface IPawnStakingVault {
 
     /// @notice Mature PAWN of the account right now, including a maturing part whose delay has passed.
     function matureStakeOf(address account) external view returns (uint256);
+
+    /// @notice Length of one reward stream in seconds (7 days by default).
+    function rewardDuration() external view returns (uint256);
+    /// @notice Stored end of the current stream; shifts forward after idle time with no stakers.
+    function periodFinish() external view returns (uint256);
+    /// @notice When the reward index was last settled.
+    function lastUpdateTime() external view returns (uint256);
+    /// @notice Current stream rate in ETH wei per second (0 before any funding and after a period ends).
+    function rewardRate() external view returns (uint256);
+    /// @notice ETH still to stream in the current period, including a remainder paused while idle.
+    function remainingRewards() external view returns (uint256);
+    /// @notice Live period end: while nobody is staking, the full remaining stream is still ahead.
+    function effectivePeriodFinish() external view returns (uint256);
 
     function pendingRewardsOf(address account) external view returns (uint256);
     function claimableRebateOf(address account) external view returns (uint256);

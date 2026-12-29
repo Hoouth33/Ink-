@@ -23,8 +23,13 @@ import {IPawnStakingVault} from "./interfaces/IPawnStakingVault.sol";
 /// Timing: a stake counts toward the discount tier only after ACTIVATION_DELAY, so buying PAWN,
 /// borrowing at a discount and selling in one go does not work. Requesting an unstake ends the
 /// discount and the rewards for that amount at once, and the PAWN can be withdrawn after
-/// UNSTAKE_COOLDOWN. Rewards are shared pro rata by the PAWN staked at the moment the owner funds
-/// them; there is no promised rate, only fee revenue actually deposited.
+/// UNSTAKE_COOLDOWN. Rewards are not paid on a snapshot: each `fundRewards` deposit streams
+/// linearly over `rewardDuration` (7 days by default) and is shared pro rata by the PAWN staked
+/// over time, Synthetix-style, so staking one block before a deposit and leaving right after earns
+/// only a few seconds of the stream. Funding again mid-period rolls the unstreamed remainder into
+/// a fresh period. If nobody is staking, the stream pauses instead of burning rewards into an
+/// empty vault: the period end shifts forward by the idle time, so the full remainder is still
+/// there for whoever stakes next. There is no promised rate, only fee revenue actually deposited.
 ///
 /// This contract is not upgradeable. The owner (the partners' Safe) can pause new stakes, adjust
 /// the tiers within the hard bounds below, set the rebate operator and fund rewards and rebates.
@@ -44,6 +49,12 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
     /// @notice Absolute ceiling on one rebate credit, whatever the owner sets.
     uint256 public constant MAX_REBATE_PER_CREDIT_CAP = 1 ether;
     uint256 public constant TIER_COUNT = 4;
+    /// @notice Default length of a reward stream: one week, matching the weekly fee/rebate cadence.
+    uint256 public constant DEFAULT_REWARD_DURATION = 7 days;
+    /// @notice Bounds on `rewardDuration`. The floor keeps a deposit from becoming a near-snapshot
+    /// payout again; the ceiling keeps fee revenue from being locked in a stream for too long.
+    uint256 public constant MIN_REWARD_DURATION = 1 days;
+    uint256 public constant MAX_REWARD_DURATION = 30 days;
 
     uint256 private constant ACC_SCALE = 1e18;
 
@@ -87,6 +98,16 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
     uint256 private _totalRewardsFunded;
     uint256 private _totalRewardsClaimed;
 
+    /// @notice Length of one reward stream. Only changeable between periods.
+    uint256 public override rewardDuration;
+    /// @notice When the current stream ends. While nobody is staking the stream is paused and this
+    /// end shifts forward by the idle time (see `effectivePeriodFinish` for the live value).
+    uint256 public override periodFinish;
+    /// @notice Last time the reward index was settled into `_accRewardPerShare`.
+    uint256 public override lastUpdateTime;
+    /// @dev ETH wei streamed per second, scaled by ACC_SCALE so small deposits keep precision.
+    uint256 private _rewardRateScaled;
+
     // ---- Errors ----
 
     error ZeroAmount();
@@ -95,8 +116,8 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
     error InsufficientStake();
     error NothingCooling();
     error CooldownNotOver(uint256 cooldownEnds);
-    error NoStakers();
     error NothingToClaim();
+    error RewardPeriodActive();
     error NotRebateOperator();
     error RebateAlreadyCredited();
     error RebateExceedsReserve();
@@ -116,6 +137,7 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
         _tiers[3] = Tier(20_000_000 ether, 1_500); // 15%
 
         maxRebatePerCredit = 0.05 ether;
+        rewardDuration = DEFAULT_REWARD_DURATION;
     }
 
     /// @dev ETH only enters through fundRewards and fundRebates, where it is accounted for.
@@ -194,6 +216,7 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
 
     /// @inheritdoc IPawnStakingVault
     function withdraw() external nonReentrant {
+        _updateRewardIndex();
         Account storage a = _accounts[msg.sender];
         uint256 amount = a.cooling;
         if (amount == 0) revert NothingCooling();
@@ -211,10 +234,25 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
     /// @inheritdoc IPawnStakingVault
     function fundRewards() external payable onlyOwner {
         if (msg.value == 0) revert ZeroAmount();
-        if (totalStaked == 0) revert NoStakers();
-        _accRewardPerShare += msg.value * ACC_SCALE / totalStaked;
+        _updateRewardIndex();
+
+        // Rollover: whatever has not streamed yet joins the new deposit and the combined amount
+        // streams over a fresh period. Nothing is paid twice and nothing is dropped.
+        uint256 remaining;
+        if (block.timestamp < periodFinish) {
+            remaining = (periodFinish - block.timestamp) * _rewardRateScaled / ACC_SCALE;
+        }
+        uint256 total = msg.value + remaining;
+        _rewardRateScaled = total * ACC_SCALE / rewardDuration;
+        lastUpdateTime = block.timestamp;
+        periodFinish = block.timestamp + rewardDuration;
         _totalRewardsFunded += msg.value;
-        emit RewardsFunded(msg.sender, msg.value, totalStaked);
+        emit RewardsFunded(msg.sender, msg.value, totalStaked, periodFinish, rewardRate());
+    }
+
+    /// @inheritdoc IPawnStakingVault
+    function syncRewardPeriod() external {
+        _updateRewardIndex();
     }
 
     /// @inheritdoc IPawnStakingVault
@@ -332,8 +370,44 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
         return _rebateCredited[account][period];
     }
 
+    /// @inheritdoc IPawnStakingVault
+    function rewardRate() public view override returns (uint256) {
+        // After the period ends with stakers present the stream is over. While idle-paused the
+        // stored rate is still the rate that will resume, so it stays reported.
+        if (periodFinish != 0 && totalStaked > 0 && block.timestamp >= periodFinish) return 0;
+        return _rewardRateScaled / ACC_SCALE;
+    }
+
+    /// @inheritdoc IPawnStakingVault
+    function remainingRewards() public view override returns (uint256) {
+        if (_rewardRateScaled == 0 || periodFinish <= lastUpdateTime) return 0;
+        uint256 remainingTime;
+        if (totalStaked == 0) {
+            // Paused while idle: the whole unstreamed remainder is still to come.
+            remainingTime = periodFinish - lastUpdateTime;
+        } else if (block.timestamp >= periodFinish) {
+            return 0;
+        } else {
+            uint256 from = block.timestamp > lastUpdateTime ? block.timestamp : lastUpdateTime;
+            remainingTime = periodFinish - from;
+        }
+        return remainingTime * _rewardRateScaled / ACC_SCALE;
+    }
+
+    /// @inheritdoc IPawnStakingVault
+    function effectivePeriodFinish() public view override returns (uint256) {
+        if (periodFinish == 0) return 0;
+        if (totalStaked == 0 && periodFinish > lastUpdateTime) {
+            // Idle time does not consume the stream, so the end is always the full remaining
+            // stream length away from now until somebody stakes again.
+            return block.timestamp + (periodFinish - lastUpdateTime);
+        }
+        return periodFinish;
+    }
+
     /// @notice ETH held above every accounted liability (rewards, rebate reserve and credited
-    /// rebates). Only this surplus can ever be withdrawn by the owner.
+    /// rebates). Only this surplus can ever be withdrawn by the owner. Unstreamed rewards are a
+    /// liability like earned ones, so the owner cannot pull a stream back mid-period.
     function surplusEth() public view returns (uint256) {
         uint256 liabilities = (_totalRewardsFunded - _totalRewardsClaimed) + rebateReserve + _totalRebateClaimable;
         uint256 balance = address(this).balance;
@@ -358,6 +432,17 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
         }
         _tiers[index] = Tier(threshold, discountBps_);
         emit TierSet(index, threshold, discountBps_);
+    }
+
+    /// @notice Change the length of future reward streams, within the hard bounds. Only between
+    /// periods: an active (or idle-paused) stream keeps the rate it was funded at, so the owner
+    /// cannot shorten a stream after stakers have relied on it.
+    function setRewardDuration(uint256 duration) external onlyOwner {
+        if (duration < MIN_REWARD_DURATION || duration > MAX_REWARD_DURATION) revert InvalidParameter();
+        _updateRewardIndex();
+        if (block.timestamp < periodFinish) revert RewardPeriodActive();
+        rewardDuration = duration;
+        emit RewardDurationSet(duration);
     }
 
     /// @notice Pause new stakes only. Unstaking, withdrawing and claiming always stay open.
@@ -412,12 +497,44 @@ contract PawnStakingVault is IPawnStakingVault, Ownable2Step, ReentrancyGuard {
         }
     }
 
+    /// @dev Settle the stream up to now into the accumulator. Called before every change to
+    /// `totalStaked`, so each second of the stream is split by the stake that was actually there.
+    /// While nobody is staking the stream pauses: the period end shifts forward by the idle time
+    /// instead of the rewards for that time being burned into an empty vault and trapped.
+    function _updateRewardIndex() internal {
+        if (_rewardRateScaled == 0 || periodFinish == 0) {
+            lastUpdateTime = block.timestamp;
+            return;
+        }
+        if (block.timestamp <= lastUpdateTime) return;
+        if (totalStaked == 0) {
+            if (lastUpdateTime >= periodFinish) return; // stream already finished; nothing to pause
+            periodFinish = block.timestamp + (periodFinish - lastUpdateTime);
+            lastUpdateTime = block.timestamp;
+            emit RewardPeriodExtended(periodFinish);
+            return;
+        }
+        uint256 applicable = block.timestamp < periodFinish ? block.timestamp : periodFinish;
+        if (applicable <= lastUpdateTime) return;
+        _accRewardPerShare += (applicable - lastUpdateTime) * _rewardRateScaled / totalStaked;
+        lastUpdateTime = applicable;
+    }
+
+    /// @dev The accumulator as it would be if settled now. No accrual while nobody is staking.
+    function _currentAccRewardPerShare() internal view returns (uint256) {
+        if (totalStaked == 0 || _rewardRateScaled == 0 || periodFinish == 0) return _accRewardPerShare;
+        uint256 applicable = block.timestamp < periodFinish ? block.timestamp : periodFinish;
+        if (applicable <= lastUpdateTime) return _accRewardPerShare;
+        return _accRewardPerShare + (applicable - lastUpdateTime) * _rewardRateScaled / totalStaked;
+    }
+
     function _pendingRewards(Account storage a) internal view returns (uint256) {
-        return a.pendingRewards + a.staked * _accRewardPerShare / ACC_SCALE - a.rewardDebt;
+        return a.pendingRewards + a.staked * _currentAccRewardPerShare() / ACC_SCALE - a.rewardDebt;
     }
 
     /// @dev Settle earned rewards into pendingRewards before the staked amount changes.
     function _updateRewards(Account storage a) internal {
+        _updateRewardIndex();
         a.pendingRewards = _pendingRewards(a);
         _resetRewardDebt(a);
     }

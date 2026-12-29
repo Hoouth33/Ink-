@@ -35,6 +35,19 @@ export const pawnStakingAbi = [
   },
   {
     "type": "function",
+    "name": "DEFAULT_REWARD_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_DISCOUNT_BPS",
     "inputs": [],
     "outputs": [
@@ -49,6 +62,32 @@ export const pawnStakingAbi = [
   {
     "type": "function",
     "name": "MAX_REBATE_PER_CREDIT_CAP",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MAX_REWARD_DURATION",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "MIN_REWARD_DURATION",
     "inputs": [],
     "outputs": [
       {
@@ -188,6 +227,19 @@ export const pawnStakingAbi = [
   },
   {
     "type": "function",
+    "name": "effectivePeriodFinish",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "fundRebates",
     "inputs": [],
     "outputs": [],
@@ -199,6 +251,19 @@ export const pawnStakingAbi = [
     "inputs": [],
     "outputs": [],
     "stateMutability": "payable"
+  },
+  {
+    "type": "function",
+    "name": "lastUpdateTime",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -294,6 +359,19 @@ export const pawnStakingAbi = [
         "internalType": "address"
       }
     ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "periodFinish",
+    "inputs": [],
     "outputs": [
       {
         "name": "",
@@ -416,6 +494,19 @@ export const pawnStakingAbi = [
   },
   {
     "type": "function",
+    "name": "remainingRewards",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "renounceOwnership",
     "inputs": [],
     "outputs": [],
@@ -433,6 +524,32 @@ export const pawnStakingAbi = [
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "rewardDuration",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "rewardRate",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -455,6 +572,19 @@ export const pawnStakingAbi = [
         "name": "operator",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setRewardDuration",
+    "inputs": [
+      {
+        "name": "duration",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "outputs": [],
@@ -534,6 +664,13 @@ export const pawnStakingAbi = [
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "syncRewardPeriod",
+    "inputs": [],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -758,6 +895,32 @@ export const pawnStakingAbi = [
   },
   {
     "type": "event",
+    "name": "RewardDurationSet",
+    "inputs": [
+      {
+        "name": "rewardDuration",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "RewardPeriodExtended",
+    "inputs": [
+      {
+        "name": "periodFinish",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "RewardsClaimed",
     "inputs": [
       {
@@ -793,6 +956,18 @@ export const pawnStakingAbi = [
       },
       {
         "name": "totalStaked",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "periodFinish",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
+      },
+      {
+        "name": "rewardRate",
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
@@ -978,11 +1153,6 @@ export const pawnStakingAbi = [
   },
   {
     "type": "error",
-    "name": "NoStakers",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "NotRebateOperator",
     "inputs": []
   },
@@ -1036,6 +1206,11 @@ export const pawnStakingAbi = [
   {
     "type": "error",
     "name": "ReentrancyGuardReentrantCall",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "RewardPeriodActive",
     "inputs": []
   },
   {

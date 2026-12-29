@@ -92,7 +92,7 @@ export function Stake() {
             <p>
               Interest discounts are paid back as ETH rebates from protocol fees. Lenders still earn their full share.
               After funding rebates, the Safe splits fee revenue by policy. Stakers receive 50%, buybacks and burns get
-              25%, and reserve and liquidity get 25%. Rewards depend on what is deposited.
+              25%, and reserve and liquidity get 25%. Deposited rewards stream to stakers over 7 days, in proportion to stake and time staked, so rewards depend on what is deposited and how long you stay staked.
             </p>
             <a href="#docs/staking">Read the staking docs</a>
           </details>

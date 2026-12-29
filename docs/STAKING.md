@@ -9,18 +9,46 @@ protocol earns and pay less to borrow.
 site reads it through `VITE_PAWN_STAKING`. Stake only through the site; never send PAWN to the
 token address or to any other address claiming to be the staking vault.
 
+> **Reward streaming is in this code but not live yet.** The vault above is not upgradeable and
+> pays each reward deposit on a snapshot of the stake at deposit time, which lets a large stake
+> arrive one block before a deposit and leave with most of it. The contract in this repository
+> streams deposits over time instead (see "How rewards stream" below). It takes effect only when
+> a new vault is deployed, the Safe owns it, and `VITE_PAWN_STAKING` is switched to it; until
+> that migration is announced, the live vault still behaves as originally launched.
+
 ## What PAWN is for
 
 1. **Earn from protocol fees.** Half of protocol fee revenue goes to stakers. The owner deposits
-   ETH fee revenue with `fundRewards()`; it is shared pro rata by the PAWN staked at that moment
-   and claimed with `claimRewards()`. There is no promised rate: stakers earn only what is
-   actually deposited.
+   ETH fee revenue with `fundRewards()`; it streams linearly over 7 days and is shared pro rata
+   by the PAWN staked over time, then claimed with `claimRewards()`. There is no promised rate:
+   stakers earn only what is actually deposited, for as long as they stay staked.
 2. **Pay less interest.** Staking cuts the interest on a loan in both markets (WIRED and
    QUOTRON), from 3% off at 250,000 PAWN staked to 15% off at 20,000,000 PAWN, paid as a rebate.
    See "How the rebate is paid" below.
 3. **Buyback and burn.** A quarter of protocol fee revenue goes to buying PAWN back and burning
    it, executed by the Safe. The remaining quarter goes to reserve and liquidity. See "Fee
    revenue split" below.
+
+## How rewards stream
+
+- Each `fundRewards()` deposit streams linearly over `rewardDuration`, **7 days by default**.
+  Every second of the stream is split pro rata by the PAWN staked in that second
+  (a Synthetix-style reward-per-token accumulator), so rewards follow stake *and* time: staking
+  a dominating amount one block before a deposit and leaving 12 seconds later earns roughly
+  12 seconds of the stream — for a 0.9 ETH deposit, about 0.0000178 ETH, not about 0.89 ETH.
+- Funding again mid-period **rolls over**: the unstreamed remainder joins the new deposit and
+  the combined amount streams over a fresh period. Nothing is paid twice and nothing is dropped.
+- If **nobody is staking**, the stream pauses instead of burning rewards into an empty vault:
+  the period end shifts forward by the idle time (`syncRewardPeriod()` materialises this, and
+  every stake, unstake, claim and funding does it too). The full remainder is still there for
+  whoever stakes next, and funding before the first staker arrives works the same way.
+  `remainingRewards()` and `effectivePeriodFinish()` report the live remainder and end.
+- The owner can change `rewardDuration` only **between periods**, within hard bounds of
+  **1 to 30 days**, so a stream stakers are relying on cannot be shortened after the fact and a
+  deposit cannot be turned back into a near-snapshot payout.
+- Unstreamed rewards are an accounted liability like earned ones: the owner cannot withdraw
+  them as surplus, pause claims, or take staked PAWN. Claims stay open at all times, including
+  mid-stream and while new stakes are paused; claiming does not stop further accrual.
 
 ## Possible future uses
 
@@ -49,8 +77,9 @@ announced before it took effect.
 - The owner (the partners' Safe) can adjust the tiers, but thresholds and discounts must stay in
   increasing order and no discount can pass the hard ceiling of **20%** in the contract.
 - The contract is **not upgradeable**. The owner can pause new stakes, but unstaking, withdrawing
-  and claiming are never paused, and the owner cannot take staked PAWN, earned rewards or
-  credited rebates. Only ETH above every accounted liability can be withdrawn as surplus.
+  and claiming are never paused, and the owner cannot take staked PAWN, earned or unstreamed
+  rewards, or credited rebates. Only ETH above every accounted liability can be withdrawn as
+  surplus. Changing the code means deploying a new vault and migrating (see below).
 
 ## How the rebate is paid, and who funds it
 
@@ -111,6 +140,40 @@ Protocol fee revenue (for example PAWN trading fees) is split by policy, execute
 Rebate funding comes out of the same fee revenue before the split, sized to the rebates owed for
 the period. The split is policy, not code: the contract only guarantees that rewards and rebates
 are paid from ETH actually deposited for them.
+
+## Migrating to the streaming vault (planned, not executed)
+
+The live vault cannot be upgraded in place, so streaming needs a new deployment. Nothing below
+has been executed yet; it is the checklist for whoever runs the migration.
+
+1. **Announce first.** Tell stakers a new vault is coming, that the old vault
+   (`0x45fa4BF960724f06D9b9A08C6494c204b26b4C54`) keeps working for exits and claims, and that
+   they will need to unstake there (3 day cooldown), withdraw, and stake again in the new vault.
+   Give enough notice for the cooldown, and say plainly that rewards stop in the old vault once
+   the last deposit there has been claimed — no new `fundRewards` or `fundRebates` goes to it
+   after the switch date.
+2. **Deploy the new vault** from this code with `contracts/script/DeployPawnStaking.s.sol`
+   (staking starts paused), verify the PAWN address, tiers and 7 day `rewardDuration` on-chain,
+   and hand ownership to the Safe (`0xc09cC45EdF3Cb96f187bBCE38ca3BF0fED3c6D14`), which calls
+   `acceptOwnership()`. Do not unpause yet.
+3. **Fund the new vault's rebate reserve** from the Safe with fee revenue, and set the rebate
+   operator if a keeper settles rebates. The old vault's rebate reserve and credited rebates
+   stay in the old vault: credited rebates remain claimable there forever, and any reserve left
+   after the final rebate period is accounted liability, not surplus, so it cannot be pulled
+   out — size the last old-vault funding to the final period and do not overfund it.
+4. **Switch the site**: set `VITE_PAWN_STAKING` to the new vault, rebuild, check the stake page
+   reads the new contract (tiers, position, pending rewards), then the Safe unpauses staking.
+   Coordinate the merge/deploy of any frontend copy that describes streaming with this switch,
+   not before it.
+5. **Stakers move themselves.** Stake in the old vault is never moved by the owner — it cannot
+   be. Each staker requests an unstake in the old vault, waits the 3 day cooldown, withdraws,
+   claims any rewards and rebates there, and stakes in the new vault (12 hour activation applies
+   again, so the discount pauses during the move; say so in the announcement). Earned rewards
+   and credited rebates in the old vault remain claimable indefinitely; nothing expires.
+6. **Close out the old vault**: after the final rebate period is credited and claimed, pause new
+   stakes there so nobody stakes into the retired vault by mistake. Exits and claims stay open
+   forever. Any true surplus (ETH forced in outside the accounted flows) can be withdrawn by
+   the Safe; staked PAWN, rewards and rebates cannot.
 
 ## Launch checklist (done 2026-12-28)
 

@@ -34,6 +34,7 @@ contract DeployPawnStaking is Script {
         console2.log("PAWN token            ", A.PAWN);
         console2.log("Pending owner (Safe)  ", safe);
         console2.log("Staking paused        ", staking.stakingPaused());
+        console2.log("Reward duration (days)", staking.rewardDuration() / 1 days);
         console2.log("Next: the Safe calls acceptOwnership(), then setStakingPaused(false).");
         console2.log("Then set VITE_PAWN_STAKING to the vault address and rebuild the app.");
     }
