@@ -35,6 +35,21 @@ contract InkVaultCollateral is
     uint256 public constant MAX_LIQUIDATION_REWARD_BPS = 2_000;
     /// @notice Upper bound for the sale floor, so it always leaves room for fees and price impact.
     uint256 public constant MAX_MIN_SALE_BPS = 9_000;
+    /// @notice Hard bounds for partial liquidations (see `liquidatePartial`). At most half of a
+    /// position may be sold per tranche, the tranche floor can never be set into dump territory,
+    /// and tranches of one position are always spaced out, so a caller who pushes the spot down
+    /// can only ever extract a bounded slice before the price, the borrower or another liquidator
+    /// can react. These bounds hold even against a fat-fingered owner call.
+    uint256 public constant MAX_PARTIAL_CLOSE_BPS = 5_000;
+    uint256 public constant MIN_PARTIAL_MIN_SALE_BPS = 2_500;
+    uint256 public constant MIN_PARTIAL_COOLDOWN = 10 minutes;
+    uint256 public constant MAX_PARTIAL_COOLDOWN = 7 days;
+    /// @notice Partial-liquidation parameters a fresh deployment starts with. A live proxy that
+    /// upgrades to this implementation keeps its zeroed storage instead, so partial liquidations
+    /// stay disabled there until the owner (the timelock) sets them explicitly.
+    uint256 public constant DEFAULT_PARTIAL_CLOSE_BPS = 5_000;
+    uint256 public constant DEFAULT_PARTIAL_MIN_SALE_BPS = 4_000;
+    uint256 public constant DEFAULT_PARTIAL_COOLDOWN = 30 minutes;
     /// @notice Gas forwarded when paying a liquidation surplus to the borrower in native ETH.
     /// If that call fails, the surplus is paid in WETH instead, so a borrower cannot block its own
     /// liquidation by rejecting ETH.
@@ -72,6 +87,16 @@ contract InkVaultCollateral is
     /// emergency never waits for the 48h timelock that owns this contract. It has no other power:
     /// it cannot change parameters, oracle, liquidator, itself, or upgrade. Zero disables it.
     address public guardian;
+    /// @notice Partial-liquidation parameters, appended after `guardian`. The three values pack
+    /// into the free bytes of slot 13 (offsets 21, 23 and 25), so no pre-existing variable moves
+    /// and the guardian keeps its slot and offset. `partialCloseBps == 0` disables partial
+    /// liquidations; that is the state of every live proxy after upgrading, until the owner sets
+    /// the parameters. The timestamp mapping below is the only new slot (14).
+    uint16 public partialCloseBps;
+    uint16 public partialMinSaleBps;
+    uint32 public partialCooldown;
+    /// @notice When each borrower's last partial liquidation ran, for the cooldown between tranches.
+    mapping(address => uint256) public lastPartialLiquidationAt;
 
     // ---- Events (admin) ----
 
@@ -88,6 +113,7 @@ contract InkVaultCollateral is
     event BorrowPausedSet(bool paused);
     event CollateralPausedSet(bool paused);
     event GuardianSet(address indexed guardian);
+    event PartialLiquidationSet(uint256 partialCloseBps, uint256 partialMinSaleBps, uint256 partialCooldown);
     event SurplusPaid(address indexed borrower, uint256 amount, bool asWeth);
 
     // ---- Errors ----
@@ -113,6 +139,8 @@ contract InkVaultCollateral is
     error LiquidatorShortfall();
     error WrongToken();
     error NotGuardianOrOwner();
+    error PartialLiquidationDisabled();
+    error PartialLiquidationCooldown();
 
     /// @custom:oz-upgrades-unsafe-allow constructor
     constructor(address wired, address weth) {
@@ -154,6 +182,12 @@ contract InkVaultCollateral is
         emit WalletDebtCapSet(0.7 ether);
         whitelistEnabled = true;
         emit WhitelistEnabledSet(true);
+        // Fresh deployments only: an upgraded live proxy never re-runs this, so its partial
+        // liquidations stay disabled (zeroed storage) until the owner enables them.
+        partialCloseBps = uint16(DEFAULT_PARTIAL_CLOSE_BPS);
+        partialMinSaleBps = uint16(DEFAULT_PARTIAL_MIN_SALE_BPS);
+        partialCooldown = uint32(DEFAULT_PARTIAL_COOLDOWN);
+        emit PartialLiquidationSet(DEFAULT_PARTIAL_CLOSE_BPS, DEFAULT_PARTIAL_MIN_SALE_BPS, DEFAULT_PARTIAL_COOLDOWN);
     }
 
     /// @dev Native ETH only arrives from WETH when unwrapping liquidation proceeds.
@@ -248,22 +282,111 @@ contract InkVaultCollateral is
         totalCollateral -= coll;
 
         uint256 proceeds = _sell(coll, Math.max(minWethOut, value * minSaleBps / BPS));
-        (uint256 toRepay, uint256 reward, uint256 surplus) = _split(proceeds, debt);
-
-        uint256 repaid;
-        if (toRepay > 0) {
-            WETH.approve(address(pool), toRepay);
-            repaid = pool.repayWithWETH(borrower, toRepay);
-            // repaid <= toRepay; anything not taken by the pool goes to the borrower.
-            surplus += toRepay - repaid;
-        }
+        (uint256 repaid, uint256 reward, uint256 surplus) = _repayFromProceeds(borrower, proceeds, debt);
 
         uint256 badDebt = pool.debtOf(borrower);
         if (badDebt > 0) pool.writeOff(borrower, badDebt);
 
         emit Liquidated(borrower, msg.sender, coll, proceeds, repaid, reward, badDebt);
+        _payOut(borrower, reward, surplus);
+    }
 
-        // Interactions: pay out last.
+    /// @inheritdoc IInkVaultCollateral
+    /// @dev Crash escape hatch for the full-sale floor. In a fast crash the spot can sit far below
+    /// the TWAP for a while, so selling the whole position cannot clear `minSaleBps` of its TWAP
+    /// value and `liquidate` reverts until the TWAP catches down, while the debt keeps growing.
+    /// Selling one bounded tranche at a lower floor instead lets lenders recover part of the debt
+    /// at once and leaves the rest of the collateral in place: if the price recovers, the borrower
+    /// keeps it; if it does not, later tranches (or a full liquidation, once the TWAP has caught
+    /// up) finish the job.
+    ///
+    /// The lower floor is the risk, so it is fenced in: at most `partialCloseBps` (hard-capped at
+    /// half) of the collateral per call, a floor of at least `MIN_PARTIAL_MIN_SALE_BPS` of the
+    /// tranche's TWAP value, and a cooldown between tranches of one position. A caller who dumps
+    /// the spot to sandwich the sale can therefore only take a bounded slice, at a bounded
+    /// discount, and must hold the price down (paying the hook fee both ways) across the cooldown
+    /// to take another, while the borrower can top up or repay and other liquidators compete for
+    /// the reward. The position must still be liquidatable at the TWAP, exactly as for `liquidate`,
+    /// so pushing the spot down inside one transaction still liquidates nobody.
+    ///
+    /// Disabled while `partialCloseBps == 0`, which is how every live proxy starts after upgrading
+    /// to this implementation: enabling it is an explicit owner (timelock) decision.
+    function liquidatePartial(address borrower, uint256 minWethOut) external nonReentrant {
+        (uint256 sellAmount, uint256 remainingColl, uint256 debt, uint256 floor) = _preparePartial(borrower);
+        uint256 proceeds = _sell(sellAmount, Math.max(minWethOut, floor));
+        (uint256 repaid, uint256 reward, uint256 surplus) = _repayFromProceeds(borrower, proceeds, debt);
+
+        // The rest of the debt stays open against the remaining collateral, even if it is now
+        // below the smallest loan: it is still backed, and the borrower has to repay it before
+        // withdrawing what is left. It is written off only when the tranche closed the position
+        // out and nothing backs it any more, exactly as in a full liquidation. Insolvent dust
+        // cannot be stranded either way, because a remainder worth less than the smallest loan
+        // is sold in full above instead of being left behind.
+        debt = pool.debtOf(borrower); // now the remaining debt
+        if (debt > 0 && remainingColl == 0) {
+            pool.writeOff(borrower, debt);
+            emit PartialLiquidated(borrower, msg.sender, sellAmount, proceeds, repaid, reward, debt, 0, 0);
+        } else {
+            emit PartialLiquidated(borrower, msg.sender, sellAmount, proceeds, repaid, reward, 0, remainingColl, debt);
+        }
+        _payOut(borrower, reward, surplus);
+    }
+
+    /// @dev Checks and effects for one partial tranche: the position must be liquidatable at the
+    /// TWAP and outside its cooldown, then the tranche is taken out of the borrower's collateral
+    /// and the cooldown starts. A reverting sale rolls all of this back, cooldown included.
+    /// Returns the tranche, what stays behind, the debt, and the tranche's sale floor in WETH.
+    function _preparePartial(address borrower)
+        internal
+        returns (uint256 sellAmount, uint256 remainingColl, uint256 debt, uint256 floor)
+    {
+        if (partialCloseBps == 0) revert PartialLiquidationDisabled();
+        uint256 coll = _collateral[borrower];
+        if (coll == 0) revert NoCollateral();
+
+        uint256 px = _freshLiquidationPrice();
+        pool.accrue();
+        debt = pool.debtOf(borrower);
+        if (debt == 0 || debt * BPS <= _value(coll, px) * liquidationLtvBps) revert NotLiquidatable();
+
+        uint256 last = lastPartialLiquidationAt[borrower];
+        if (last != 0 && block.timestamp < last + partialCooldown) revert PartialLiquidationCooldown();
+
+        // One tranche, unless what would be left is dust: a remainder worth less than the smallest
+        // loan is not worth a second sale, so the position closes out instead of stranding it.
+        sellAmount = coll * partialCloseBps / BPS;
+        remainingColl = coll - sellAmount;
+        if (sellAmount == 0 || _value(remainingColl, px) < MIN_DEBT) {
+            sellAmount = coll;
+            remainingColl = 0;
+        }
+
+        _collateral[borrower] = remainingColl;
+        totalCollateral -= sellAmount;
+        lastPartialLiquidationAt[borrower] = block.timestamp;
+
+        // The tranche floor never exceeds the full-sale floor: if the owner has already lowered
+        // `minSaleBps` in an emergency, a partial sale is not held to a stricter standard.
+        floor = _value(sellAmount, px) * Math.min(partialMinSaleBps, minSaleBps) / BPS;
+    }
+
+    /// @dev Split sale proceeds (see `_split`) and repay what the pool will take. Anything the pool
+    /// does not take goes back to the borrower as surplus.
+    function _repayFromProceeds(address borrower, uint256 proceeds, uint256 debt)
+        internal
+        returns (uint256 repaid, uint256 reward, uint256 surplus)
+    {
+        uint256 toRepay;
+        (toRepay, reward, surplus) = _split(proceeds, debt);
+        if (toRepay > 0) {
+            WETH.approve(address(pool), toRepay);
+            repaid = pool.repayWithWETH(borrower, toRepay);
+            surplus += toRepay - repaid;
+        }
+    }
+
+    /// @dev Interactions last: the caller's reward, then any borrower surplus.
+    function _payOut(address borrower, uint256 reward, uint256 surplus) internal {
         if (reward > 0) {
             WETH.withdraw(reward);
             (bool ok,) = payable(msg.sender).call{value: reward}("");
@@ -390,6 +513,25 @@ contract InkVaultCollateral is
         if (bps > MAX_MIN_SALE_BPS) revert InvalidParameter();
         minSaleBps = bps;
         emit MinSaleSet(bps);
+    }
+
+    /// @notice Configure partial liquidations, or disable them with (0, 0, 0). Owner only, so on a
+    /// live vault this is a timelock-delayed decision, and the guardian cannot enable or retune it.
+    /// The hard bounds in the constants above always apply; on top of them the tranche floor must
+    /// sit below the current full-sale floor, or a partial sale would protect nothing the full
+    /// sale does not already protect better.
+    function setPartialLiquidation(uint256 closeBps, uint256 minSaleBps_, uint256 cooldown) external onlyOwner {
+        if (closeBps == 0) {
+            if (minSaleBps_ != 0 || cooldown != 0) revert InvalidParameter();
+        } else {
+            if (closeBps > MAX_PARTIAL_CLOSE_BPS) revert InvalidParameter();
+            if (minSaleBps_ < MIN_PARTIAL_MIN_SALE_BPS || minSaleBps_ >= minSaleBps) revert InvalidParameter();
+            if (cooldown < MIN_PARTIAL_COOLDOWN || cooldown > MAX_PARTIAL_COOLDOWN) revert InvalidParameter();
+        }
+        partialCloseBps = uint16(closeBps);
+        partialMinSaleBps = uint16(minSaleBps_);
+        partialCooldown = uint32(cooldown);
+        emit PartialLiquidationSet(closeBps, minSaleBps_, cooldown);
     }
 
     function setGlobalDebtCap(uint256 cap) external onlyOwner {

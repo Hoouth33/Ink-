@@ -107,6 +107,21 @@ contract Handler is Test {
         } catch {}
     }
 
+    function liquidatePartial(uint256 seed, uint256 saleBps) external {
+        address u = _user(seed);
+        if (!vault.isLiquidatable(u)) return;
+        (uint256 px,) = oracle.liquidationPrice();
+        liquidator.setRate(px * bound(saleBps, 4_001, 10_000) / 10_000 + 1);
+        uint256 collBefore = vault.collateralOf(u);
+        uint256 debtBefore = pool.debtOf(u);
+        vm.prank(address(0xBEEF));
+        try vault.liquidatePartial(u, 0) {
+            assertLt(vault.collateralOf(u), collBefore, "partial sold nothing");
+            assertLe(pool.debtOf(u), debtBefore, "partial raised the debt");
+            done["liquidatePartial"]++;
+        } catch {}
+    }
+
     function movePrice(uint256 px) external {
         oracle.set(bound(px, 0.3e18, 5e18), true);
     }
@@ -164,9 +179,18 @@ contract InvariantTest is BaseTest {
         handler.leave(1, 1e18);
         handler.removeCollateral(0, 1);
         handler.movePrice(0.3e18);
+        handler.liquidatePartial(0, 9_000);
         handler.liquidate(0, 9_000);
-        bytes32[7] memory names =
-            [bytes32("addCollateral"), "borrow", "repay", "lend", "leave", "removeCollateral", "liquidate"];
+        bytes32[8] memory names = [
+            bytes32("addCollateral"),
+            "borrow",
+            "repay",
+            "lend",
+            "leave",
+            "removeCollateral",
+            "liquidate",
+            "liquidatePartial"
+        ];
         for (uint256 i; i < names.length; i++) {
             assertEq(handler.done(names[i]), 1, string(abi.encodePacked(names[i])));
         }

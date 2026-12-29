@@ -113,6 +113,9 @@ contract SiphonMarketTest is SiphonBase {
         assertEq(d.vault.liquidationLtvBps(), 4_000);
         assertEq(d.vault.liquidationRewardBps(), 800);
         assertEq(d.vault.minSaleBps(), 6_000);
+        assertEq(d.vault.partialCloseBps(), 5_000);
+        assertEq(d.vault.partialMinSaleBps(), 3_500);
+        assertEq(d.vault.partialCooldown(), 30 minutes);
         assertEq(d.vault.collateralCapPerWallet(), 50e18);
         assertEq(d.oracle.twapWindow(), 1 hours);
         assertEq(d.oracle.maxDeviationBps(), 1_000);

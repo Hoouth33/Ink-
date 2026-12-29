@@ -105,7 +105,7 @@ Two hook rules shape liquidations:
 
 The sale floor is 60% of value at the liquidation price (WIRED: 70%): two hops of fees are already
 netted in the price, but two hops of price impact are not, and they must not block a legitimate
-liquidation. There are still no partial liquidations.
+liquidation. A partial liquidation tranche (below) uses a 35% floor.
 
 ## Proposed launch parameters (Safe to approve)
 
@@ -118,6 +118,7 @@ liquidation. There are still no partial liquidations.
 | Liquidation LTV | 40% | 50% | Room for a ~37% fall from max LTV before liquidation |
 | Liquidation reward | 8% of debt repaid | 5% | Two hops, anti-MEV retries |
 | Minimum sale result | 60% of TWAP value | 70% | Two hops of price impact |
+| Partial liquidation | 50% tranche, 35% floor, 30m cooldown | disabled on live vaults until enabled | Clears part of a position when a crash blocks the full sale; a tranche also stays well under the hook max swap |
 | Collateral cap per wallet | 50 SIPHON | none | Hook max swap is about 95 SIPHON and falling |
 | TWAP window / deviation | 1h / 10% | 30m / 15% | Two pools to push, thinner books |
 | Liquidity floor | 75% of deployment depth | 50% (WIRED) | A sale needs both hops alive |
@@ -144,9 +145,11 @@ caps, not the LTV, are the real protection, as with WIRED.
 - **Keeper.** The oracle needs a poke at least every 10 minutes or lending and liquidations stop
   until a full hour of fresh observations exists. One keeper process can serve all markets, but it
   must know about this oracle.
-- **No partial liquidations.** A position is sold whole. The collateral cap keeps that sellable,
-  but a borrower who posts 50 SIPHON against 0.1 ETH of debt loses all of it to a liquidation
-  even though the debt is small; the surplus comes back in ETH after the sale.
+- **Partial liquidations.** The deploy script enables one 50% tranche per position per
+  30 minutes at a 35% floor, so a crash that blocks the full sale still clears part of a
+  position, and each tranche stays well under the hook max swap. A full liquidation still
+  sells the whole position: a borrower who posts 50 SIPHON against 0.1 ETH of debt loses
+  all of it if that runs first, with the surplus back in ETH after the sale.
 - Open: should the deposit cap and debt cap rise only after a hold-attack run like
   `HoldAttack.t.sol` / `QuotronAttacks.t.sol` at the new caps? Recommended before any increase.
 

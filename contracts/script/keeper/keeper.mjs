@@ -32,6 +32,8 @@ const VAULT_ABI = [
   "function pool() view returns (address)",
   "function oracle() view returns (address)",
   "function liquidate(address borrower, uint256 minWethOut)",
+  "function liquidatePartial(address borrower, uint256 minWethOut)",
+  "function partialCloseBps() view returns (uint16)",
   "event Borrowed(address indexed borrower, uint256 amount)",
   "error NotLiquidatable()",
   "error OracleUnsafe()",
@@ -351,8 +353,23 @@ async function liquidate({ vault, name }, borrower) {
   const quote = await liquidator.quoteSell(collateral);
   const minOut = (quote * (10_000n - SLIPPAGE_BPS)) / 10_000n;
   log(`${name}LIQUIDATABLE ${borrower} collateral=${fmt(collateral)} quote=${fmt(quote)} ETH`);
-  if (dryRun) log(`DRY_RUN: would liquidate ${borrower}`);
-  else await send(`${name}liquidation of ${borrower}`, vault, "liquidate", [borrower, minOut]);
+  if (dryRun) return log(`DRY_RUN: would liquidate ${borrower}`);
+  try {
+    await send(`${name}liquidation of ${borrower}`, vault, "liquidate", [borrower, minOut]);
+  } catch (err) {
+    // A full sale that cannot clear its floor (a crash: spot far below the TWAP) must not leave
+    // the position stuck until the average catches down. Sell one partial tranche instead, if
+    // the vault has them enabled. The contract enforces the tranche size, floor and cooldown;
+    // this only sizes the quote for the keeper's own slippage limit. A vault deployed before
+    // partial liquidations has no such getter, and that read failing keeps the original error.
+    const closeBps = await vault.partialCloseBps().catch(() => 0n);
+    if (!closeBps) throw err;
+    logError(`${name}full liquidation of ${borrower} failed, trying a partial tranche:`, err);
+    const tranche = (collateral * BigInt(closeBps)) / 10_000n;
+    const trancheQuote = await liquidator.quoteSell(tranche);
+    const trancheMinOut = (trancheQuote * (10_000n - SLIPPAGE_BPS)) / 10_000n;
+    await send(`${name}partial liquidation of ${borrower}`, vault, "liquidatePartial", [borrower, trancheMinOut]);
+  }
 }
 
 /** Runs `read` for every item in small batches. Failed reads are logged and left out. */
