@@ -8,6 +8,8 @@ import {
     ReentrancyGuardTransientUpgradeable
 } from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardTransientUpgradeable.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
 import {IInkVaultCollateral} from "./interfaces/IInkVaultCollateral.sol";
 import {IInkVaultPool} from "./interfaces/IInkVaultPool.sol";
@@ -28,6 +30,7 @@ contract InkVaultCollateral is
     ReentrancyGuardTransientUpgradeable
 {
     using Math for uint256;
+    using SafeERC20 for IERC20;
 
     uint256 internal constant BPS = 10_000;
     uint256 internal constant WAD = 1e18;
@@ -220,6 +223,14 @@ contract InkVaultCollateral is
 
         emit Borrowed(msg.sender, amount);
         pool.borrowFor(msg.sender, amount, payable(msg.sender));
+
+        // The pool rounds scaled debt up, so the debt actually booked can exceed
+        // `debt + amount` by a wei or so and slip past the checks above. Re-check
+        // the booked debt exactly; a breach reverts the whole borrow, ETH included.
+        uint256 bookedDebt = pool.debtOf(msg.sender);
+        if (bookedDebt * BPS > _value(_collateral[msg.sender], px) * maxLtvBps) revert ExceedsMaxLtv();
+        if (bookedDebt > walletDebtCap) revert ExceedsWalletCap();
+        if (pool.totalDebt() > globalDebtCap) revert ExceedsGlobalCap();
     }
 
     // =====================================================================
@@ -227,10 +238,12 @@ contract InkVaultCollateral is
     // =====================================================================
 
     /// @inheritdoc IInkVaultCollateral
-    /// @dev Proceeds are split so that the caller's reward is `liquidationRewardBps` of the debt
-    /// actually repaid:
+    /// @dev Proceeds are split with the caller's reward subordinated to the lenders:
     ///   - proceeds >= debt * (1 + r): repay all, reward = debt * r, surplus to the borrower.
-    ///   - otherwise: repaid = proceeds / (1 + r), reward = proceeds - repaid, the rest is written off.
+    ///   - otherwise: repaid = min(debt, proceeds), reward = proceeds - repaid, and any debt
+    ///     left over is written off. So whenever the sale covers the debt, lenders are made
+    ///     whole before the caller earns anything, and in a deeper shortfall every wei of
+    ///     proceeds goes to the lenders instead of part of it funding the reward.
     /// Uses the oracle's liquidation price, the twap, so a spot pushed in the same transaction neither
     /// liquidates a healthy position nor protects an unsafe one. The sale floor stops a caller from dumping the pool around the
     /// sale and pocketing the difference. Runs while the circuit breaker is tripped.
@@ -252,7 +265,7 @@ contract InkVaultCollateral is
 
         uint256 repaid;
         if (toRepay > 0) {
-            WETH.approve(address(pool), toRepay);
+            IERC20(address(WETH)).forceApprove(address(pool), toRepay);
             repaid = pool.repayWithWETH(borrower, toRepay);
             // repaid <= toRepay; anything not taken by the pool goes to the borrower.
             surplus += toRepay - repaid;
@@ -295,7 +308,9 @@ contract InkVaultCollateral is
             reward = fullCost - debt;
             surplus = proceeds - fullCost;
         } else {
-            toRepay = proceeds.mulDiv(BPS, BPS + r);
+            // Shortfall: lenders first. The reward is only what is left after the
+            // debt is covered, so it shrinks to zero before lenders lose a wei.
+            toRepay = Math.min(debt, proceeds);
             reward = proceeds - toRepay;
         }
     }
@@ -355,6 +370,16 @@ contract InkVaultCollateral is
 
         uint256 cash_ = pool.cash();
         if (cash_ < room) room = cash_;
+
+        // Once the borrow index is above 1, scaled-debt rounding books a wei or
+        // so more debt than requested, so quoting the exact room would quote an
+        // amount that then reverts at the cap. Quote a few wei less instead.
+        uint256 index = pool.borrowIndex();
+        if (index > WAD) {
+            uint256 buffer = index / WAD + 2;
+            if (room <= buffer) return 0;
+            room -= buffer;
+        }
         return debt + room < MIN_DEBT ? 0 : room;
     }
 

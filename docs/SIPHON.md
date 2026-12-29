@@ -116,7 +116,7 @@ liquidation. There are still no partial liquidations.
 | Pool deposit cap | 1 ETH | 2 ETH | Limits what lenders can lose |
 | Max LTV to borrow | 25% | 35% | Both legs move double digits in a day |
 | Liquidation LTV | 40% | 50% | Room for a ~37% fall from max LTV before liquidation |
-| Liquidation reward | 8% of debt repaid | 5% | Two hops, anti-MEV retries |
+| Liquidation reward | 8% of debt, paid only from proceeds left after lenders are repaid in full | 5% | Two hops, anti-MEV retries |
 | Minimum sale result | 60% of TWAP value | 70% | Two hops of price impact |
 | Collateral cap per wallet | 50 SIPHON | none | Hook max swap is about 95 SIPHON and falling |
 | TWAP window / deviation | 1h / 10% | 30m / 15% | Two pools to push, thinner books |
