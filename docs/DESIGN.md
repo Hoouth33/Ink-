@@ -82,7 +82,7 @@ The same cap limits the opposite attack, holding a pump for 45 minutes and borro
 | --- | --- | --- |
 | Max LTV to borrow | 35% | WIRED moved +34% in 24h and −8% in 1h |
 | Liquidation LTV | 50% | Room for a ~30% drop before liquidation |
-| Liquidation reward | 5% of debt repaid | Pays the caller's gas and risk |
+| Liquidation reward | 5% of debt, paid only from proceeds left after lenders are repaid in full | Pays the caller's gas and risk without lenders funding it in a shortfall |
 | Minimum sale result | 70% of value at the liquidation price | Stops a caller from sandwiching the sale |
 | Pool deposit cap | 2 ETH at launch (contract default 10) | Limits what lenders can lose |
 | Who pays for a bad loan | The protocol's reserves first, then the lenders | Its 15% of the interest is the first loss |
