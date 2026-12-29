@@ -1,6 +1,6 @@
 import { m } from 'framer-motion'
 import {
-  ArrowDownToLine, ArrowUpFromLine, BookOpen, ChartLine, Coins, Compass, FileCode, Gauge, Layers, Percent, Shield, TriangleAlert,
+  ArrowDownToLine, ArrowUpFromLine, BookOpen, ChartLine, Coins, Compass, FileCode, FileSearch, Gauge, Layers, Percent, Shield, TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
@@ -323,6 +323,35 @@ export function Docs({ section }: { section?: string }) {
             A wallet that needs all three of its owners to approve can change limits, pause new loans and upgrade the
             contracts, without a waiting period. Repaying a loan is never paused, and lenders can always take out ETH that is
             not lent out.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: 'audit',
+      icon: FileSearch,
+      title: 'Security audit',
+      body: (
+        <>
+          <p>
+            Inkpawn's contracts went through an independent external security audit by TeslaDreams, completed on
+            December 29, 2026.
+            The review covered the lending pools, collateral vaults, price oracles, liquidators and the PAWN staking
+            vault, and checked the findings against live state on Ink.
+          </p>
+          <p>
+            The audit found no critical, high or medium severity issue reachable by an unprivileged attacker. The full
+            report, including the low and informational findings and their recommended fixes, is public:
+          </p>
+          <p>
+            <a href="/inkpawn-security-audit.pdf" target="_blank" rel="noreferrer">
+              Read the Inkpawn security audit report (PDF)
+            </a>
+          </p>
+          <p>
+            An audit reduces risk; it does not remove it. The report states its own scope and limits, so read it
+            alongside the <a href="#docs/limits">limits</a> and <a href="#docs/control">who is in control</a> sections
+            before lending or borrowing.
           </p>
         </>
       ),
