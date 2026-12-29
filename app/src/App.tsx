@@ -1,6 +1,16 @@
 import { ConnectButton } from '@rainbow-me/rainbowkit'
 import { m } from 'framer-motion'
-import { ArrowRight, ArrowUpRight } from 'lucide-react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  CircleDollarSign,
+  Coins,
+  LayoutDashboard,
+  ShieldCheck,
+  Store,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Borrow, BorrowDetails } from './components/Borrow'
 import { Dashboard } from './components/Dashboard'
@@ -19,14 +29,14 @@ import { EASE_OUT, gsap, tabTransition, useGSAP } from './lib/motion'
 
 type Page = 'home' | 'borrow' | 'lend' | 'dashboard' | 'docs'
 const PAGES: Page[] = ['home', 'borrow', 'lend', 'dashboard', 'docs']
-/** Header navigation. Markets/Token/Stake/Security are sections of the front page; Dashboard and Docs are pages. */
-const LINKS = [
-  { id: 'markets', label: 'Markets' },
-  { id: 'dashboard', label: 'Dashboard' },
-  { id: 'stake', label: 'Stake' },
-  { id: 'token', label: 'Token' },
-  { id: 'security', label: 'Security' },
-  { id: 'docs', label: 'Docs' },
+/** Header and bottom navigation. Markets/Token/Stake/Security are sections of the front page; Dashboard and Docs are pages. */
+const LINKS: { id: string; label: string; icon: LucideIcon }[] = [
+  { id: 'markets', label: 'Markets', icon: Store },
+  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'stake', label: 'Stake', icon: Coins },
+  { id: 'token', label: 'Token', icon: CircleDollarSign },
+  { id: 'security', label: 'Security', icon: ShieldCheck },
+  { id: 'docs', label: 'Docs', icon: BookOpen },
 ]
 /** Front-page sections a hash can point at. */
 const SECTIONS = ['markets', 'metrics', 'how', 'token', 'stake', 'security']
@@ -51,7 +61,10 @@ function PawnMark({ className }: { className: string }) {
 
 export default function App() {
   const markets = useMarkets()
+  const marketsLoading = markets.some((m) => m.loading && !m.snapshot)
   const root = useRef<HTMLDivElement>(null)
+  /** A front-page section waiting for first market data, so the layout stops changing before the jump. */
+  const pendingSection = useRef<string | null>(null)
   const [page, setPage] = useState<Page>(() => fromHash().page)
   const [part, setPart] = useState(() => fromHash().part)
   /** counts link clicks, so the same link works twice */
@@ -72,6 +85,7 @@ export default function App() {
 
   // After the page is drawn: links can point at a place on the other page.
   useEffect(() => {
+    pendingSection.current = null
     if (page === 'docs') {
       // A docs section scrolls to itself.
       if (part === 'docs') window.scrollTo(0, 0)
@@ -84,13 +98,25 @@ export default function App() {
     const ticket = document.getElementById('ticket')
     if (page === 'home') {
       const place = part && SECTIONS.includes(part) ? document.getElementById(part) : null
-      if (place) place.scrollIntoView()
-      else window.scrollTo(0, 0)
+      if (!place) window.scrollTo(0, 0)
+      else {
+        // The borrow form and market cards grow when the first market data arrives.
+        // Start the scroll now, then align again when that data is in.
+        if (marketsLoading) pendingSection.current = part ?? null
+        place.scrollIntoView()
+      }
     } else if (ticket) {
       const { top } = ticket.getBoundingClientRect()
       if (top < 0 || top > window.innerHeight * 0.7) ticket.scrollIntoView()
     }
   }, [page, part, visits])
+
+  useEffect(() => {
+    const target = pendingSection.current
+    if (marketsLoading || !target) return
+    pendingSection.current = null
+    document.getElementById(target)?.scrollIntoView()
+  }, [marketsLoading])
 
   // One authored GSAP moment: the pawn shine draws and the hero settles into place.
   // GSAP only runs when the visitor has not asked for reduced motion; the default CSS is fully visible.
@@ -142,6 +168,8 @@ export default function App() {
 
   const owes = !!snapshot?.user && snapshot.user.debt > 0n
   const currentLink = page === 'dashboard' || page === 'docs' ? page : part
+  // All front-page views (hero, borrow, lend) belong to Markets until a section is chosen.
+  const navActive = LINKS.some((l) => l.id === currentLink) ? currentLink : front ? 'markets' : currentLink
 
   return (
     <div ref={root}>
@@ -161,10 +189,10 @@ export default function App() {
             <PawnMark className="brand-mark" />
             <span>Inkpawn</span>
           </a>
-          <nav aria-label="Main">
+          <nav className="head-nav" aria-label="Main">
             {LINKS.map((l) => (
-              <a key={l.id} href={`#${l.id}`} aria-current={l.id === currentLink ? 'page' : undefined}>
-                {l.id === currentLink && (
+              <a key={l.id} href={`#${l.id}`} aria-current={l.id === navActive ? 'page' : undefined}>
+                {l.id === navActive && (
                   <m.span layoutId="nav-marker" className="nav-marker" aria-hidden="true" transition={tabTransition} />
                 )}
                 {l.label}
@@ -320,6 +348,39 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Phones and tablets: the main links move to a floating bottom dock. */}
+      <m.nav
+        className="bottom-nav"
+        aria-label="Main"
+        initial={{ opacity: 0, y: 18 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: EASE_OUT, delay: 0.15 }}
+      >
+        {LINKS.map(({ id, label, icon: Icon }) => {
+          const active = id === navActive
+          return (
+            <m.a
+              key={id}
+              href={`#${id}`}
+              className="bottom-nav-link"
+              aria-current={active ? 'page' : undefined}
+              whileTap={{ scale: 0.94 }}
+            >
+              {active && (
+                <m.span
+                  layoutId="bottom-nav-active"
+                  className="bottom-nav-indicator"
+                  aria-hidden="true"
+                  transition={tabTransition}
+                />
+              )}
+              <Icon size={19} aria-hidden="true" />
+              <span>{label}</span>
+            </m.a>
+          )
+        })}
+      </m.nav>
     </div>
   )
 }
