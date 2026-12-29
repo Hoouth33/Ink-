@@ -74,63 +74,71 @@ export function Lend() {
   const yearly = (total * rateAfter) / WAD
 
   return (
-    <>
-        <section className="panel">
-          {user && user.supplied > 0n && (
-            <div className="figures">
-              <Stat label="Your ETH here, with interest" value={fmtEth(user.supplied)} />
-              <Stat label="Earning today" value={`${fmtWadPct(lendRate)} a year`} />
-            </div>
-          )}
-          {user && user.supplied > 0n && (
-            <div className="tabs" role="tablist">
-              {(['deposit', 'withdraw'] as Tab[]).map((t) => (
-                <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t)}>
-                  {t === 'deposit' ? 'Lend more' : 'Take out'}
-                </button>
-              ))}
-            </div>
-          )}
-          <SliderField
-            id={`${market.id}-lend`}
-            label={tab === 'deposit' ? 'I lend' : 'I take out'}
-            unit="ETH"
-            value={input}
-            onChange={(v) => {
-              setInput(v)
-              setAll(tab === 'withdraw' && user !== undefined && v === toInput(user.supplied))
-            }}
-            max={tab === 'deposit' ? maxDeposit : withdrawMax}
-            decimals={3}
-            disabled={tx.busy}
-            problem={problem}
-          />
-          <div className="terms">
-            {tab === 'deposit' ? (
-              <>
-                <Row label="You would earn" value={`about ${fmtEth(yearly)} a year`} />
-                <Row label="Yearly rate with this ETH, then it varies" value={fmtWadPct(rateAfter)} />
-              </>
-            ) : (
-              <Row label="Left here" value={fmtEth(all ? 0n : maxBig(0n, (user?.supplied ?? 0n) - (amount ?? 0n)))} />
-            )}
-          </div>
-          {tab === 'deposit' && !closed && unsafe && (
-            <p className="notice">
-              {oracle.tokenPaused
-                ? `${symbol} is paused by its team, so loans cannot be secured or sold. Lending is closed until that ends.`
-                : `The ${symbol} market is not safe to lend on right now. Lending is closed until it is.`}{' '}
-              You can take your ETH out as usual.
-            </p>
-          )}
-          {tab === 'deposit' && !unsafe && full && <p className="notice">The pool is full right now. You can still see what you would earn.</p>}
-          {tab === 'deposit' && closed && <p className="notice">Lending is not open yet. You can still see what you would earn.</p>}
-          <WalletButton disabled={tx.busy || (tab === 'deposit' && (closed || full || unsafe)) || amount === undefined || amount === 0n || !!problem} onClick={() => void submit()}>
-            {tab === 'deposit' ? 'Lend' : 'Take out'} {amount && !problem ? fmtEth(amount) : 'ETH'}
-          </WalletButton>
-          <TxStatus state={tx.state} onClose={tx.reset} />
-        </section>
+    <section className="panel">
+      {user && user.supplied > 0n && (
+        <div className="figures">
+          <Stat label="Your ETH here, with interest" value={fmtEth(user.supplied)} />
+          <Stat label="Earning today" value={`${fmtWadPct(lendRate)} a year`} />
+        </div>
+      )}
+      {user && user.supplied > 0n && (
+        <div className="tabs" role="tablist">
+          {(['deposit', 'withdraw'] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} disabled={tx.busy} onClick={() => switchTab(t)}>
+              {t === 'deposit' ? 'Lend more' : 'Take out'}
+            </button>
+          ))}
+        </div>
+      )}
+      <SliderField
+        id={`${market.id}-lend`}
+        label={tab === 'deposit' ? 'I lend' : 'I take out'}
+        unit="ETH"
+        value={input}
+        onChange={(v) => {
+          setInput(v)
+          setAll(tab === 'withdraw' && user !== undefined && v === toInput(user.supplied))
+        }}
+        max={tab === 'deposit' ? maxDeposit : withdrawMax}
+        decimals={3}
+        disabled={tx.busy}
+        problem={problem}
+      />
+      <div className="terms">
+        {tab === 'deposit' ? (
+          <>
+            <Row label="You would earn" value={`about ${fmtEth(yearly)} a year`} />
+            <Row label="Yearly rate with this ETH, then it varies" value={fmtWadPct(rateAfter)} />
+          </>
+        ) : (
+          <Row label="Left here" value={fmtEth(all ? 0n : maxBig(0n, (user?.supplied ?? 0n) - (amount ?? 0n)))} />
+        )}
+      </div>
+      {tab === 'deposit' && !closed && unsafe && (
+        <p className="notice">
+          {oracle.tokenPaused
+            ? `${symbol} is paused by its team, so loans cannot be secured or sold. Lending is closed until that ends.`
+            : `The ${symbol} market is not safe to lend on right now. Lending is closed until it is.`}{' '}
+          You can take your ETH out as usual.
+        </p>
+      )}
+      {tab === 'deposit' && !unsafe && full && <p className="notice">The pool is full right now. You can still see what you would earn.</p>}
+      {tab === 'deposit' && closed && <p className="notice">Lending is not open yet. You can still see what you would earn.</p>}
+      <WalletButton disabled={tx.busy || (tab === 'deposit' && (closed || full || unsafe)) || amount === undefined || amount === 0n || !!problem} onClick={() => void submit()}>
+        {tab === 'deposit' ? 'Lend' : 'Take out'} {amount && !problem ? fmtEth(amount) : 'ETH'}
+      </WalletButton>
+      <TxStatus state={tx.state} onClose={tx.reset} />
+    </section>
+  )
+}
 
+export function LendDetails() {
+  const { snapshot, market } = useProtocol()
+  if (!snapshot) return null
+  const { symbol } = market
+  const { pool, user } = snapshot
+  return (
+    <>
         <p className="fine">
           <strong>You can lose money.</strong> {market.risks.lend}
         </p>

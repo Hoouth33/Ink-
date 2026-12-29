@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { fmt, maxBig, parseAmount, toInput } from '../lib/format'
 
 type Props = {
@@ -12,12 +13,13 @@ type Props = {
   decimals: number
   disabled?: boolean
   problem?: string
+  children?: ReactNode
 }
 
 const STEPS = 1000n
 
 /** An amount you can drag or type. */
-export function SliderField({ id, label, unit, value, onChange, min = 0n, max, decimals, disabled, problem }: Props) {
+export function SliderField({ id, label, unit, value, onChange, min = 0n, max, decimals, disabled, problem, children }: Props) {
   const range = maxBig(0n, max - min)
   const amount = parseAmount(value) ?? min
   const position = range === 0n ? 0 : Number((maxBig(0n, amount - min) * STEPS) / range)
@@ -63,6 +65,7 @@ export function SliderField({ id, label, unit, value, onChange, min = 0n, max, d
         <button type="button" disabled={disabled || range === 0n} onClick={() => onChange(toInput(max))}>
           Max {fmt(max, decimals)}
         </button>
+        {children}
       </div>
       {problem && (
         <p className="problem" id={`${id}-problem`}>

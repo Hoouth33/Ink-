@@ -26,9 +26,7 @@ export function Borrow() {
   }, [done])
 
   if (!snapshot) return null
-  const { pool, vault, oracle, user } = snapshot
-  const rate = fmtWadPct(aprFromRate(pool.borrowRatePerSecond))
-  const left = minBig(maxBig(0n, vault.globalDebtCap - pool.totalDebt), pool.cash)
+  const { vault, oracle, user } = snapshot
   const notWhitelisted = vault.whitelistEnabled && user !== undefined && !user.isWhitelisted
   const priceStale = !oracle.safe && BigInt(Math.floor(Date.now() / 1000)) - oracle.lastObservation > oracle.maxStaleness
   const showLoan = hasLoan || (managing && !!user && user.collateral > 0n)
@@ -103,7 +101,20 @@ export function Borrow() {
             />
           )}
       </section>
+    </>
+  )
+}
 
+export function BorrowDetails() {
+  const { snapshot, market } = useProtocol()
+  if (!snapshot) return null
+  const { symbol } = market
+  const { pool, vault, oracle } = snapshot
+  const rate = fmtWadPct(aprFromRate(pool.borrowRatePerSecond))
+  const left = minBig(maxBig(0n, vault.globalDebtCap - pool.totalDebt), pool.cash)
+
+  return (
+    <>
       <p className="fine">{market.risks.borrow}</p>
       <Details title="Before you borrow">
         <div className="facts">
@@ -121,6 +132,7 @@ export function Borrow() {
       </Details>
           <Details title="Prices and limits">
             <Row label="Yearly rate" value={rate} />
+            <Row label="The rate can go up to" value={`${fmtWadPct(pool.rateModel.max, 0)} a year`} />
             <Row label={`1 ${symbol} counts as`} value={fmtEth(oracle.price)} />
             <Row label="Price now" value={fmtEth(oracle.spot)} />
             <Row label="30-minute average" value={fmtEth(oracle.twap)} />

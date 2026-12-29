@@ -9,13 +9,12 @@ export function TokenPicker({ value, onChange, lending }: { value: MarketId; onC
   if (markets.length < 2) return null
   const label = lending ? 'Lend to people who leave' : 'Borrow against'
   return (
-    <div className="pick">
-      <Sprite market={value} />
     <fieldset className="picker">
       <legend>{label}</legend>
       {markets.map(({ market, snapshot }) => (
         <label key={market.id}>
           <input type="radio" name={label} checked={value === market.id} onChange={() => onChange(market.id)} />
+          <Sprite market={market.id} />
           <strong>{market.symbol}</strong>
           <span>
             {!snapshot
@@ -31,6 +30,5 @@ export function TokenPicker({ value, onChange, lending }: { value: MarketId; onC
         </label>
       ))}
     </fieldset>
-    </div>
   )
 }

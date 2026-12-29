@@ -10,7 +10,8 @@ export function NftPicker({ value, onPick, disabled }: { value: bigint | undefin
   const inVault = user?.collateral ?? 0n
   const choices = nftChoices(user?.wiredBalance ?? 0n)
   return (
-    <div className="nfts">
+    <details className="nfts">
+      <summary>Use NFTs</summary>
       <p>
         <strong>Have a {nft.one}?</strong> Each one that is {nft.plain} comes with 1 {symbol}, already in your wallet. You
         leave the token, and its NFT goes with it.
@@ -27,6 +28,6 @@ export function NftPicker({ value, onPick, disabled }: { value: bigint | undefin
           })}
         </div>
       )}
-    </div>
+    </details>
   )
 }

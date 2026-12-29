@@ -1,15 +1,16 @@
 import { ConnectButton } from '@rainbow-me/rainbowkit'
+import { ArrowUpRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Borrow } from './components/Borrow'
+import { Borrow, BorrowDetails } from './components/Borrow'
 import { Dashboard } from './components/Dashboard'
 import { DemoControls } from './components/DemoControls'
 import { Docs } from './components/Docs'
 import { Home } from './components/Home'
-import { Lend } from './components/Lend'
+import { Lend, LendDetails } from './components/Lend'
 import { HeroMetrics } from './components/Metrics'
 import { Alert } from './components/Stat'
 import { TokenPicker } from './components/TokenPicker'
-import { CONFIG_PROBLEM, MARKETS, PAWN, USE_MOCK, type MarketId } from './config/markets'
+import { CONFIG_PROBLEM, MARKETS, PAWN, PAWN_STAKING, USE_MOCK, type MarketId } from './config/markets'
 import { addressUrl } from './config/chain'
 import { MarketScope, useMarkets } from './data/ProtocolProvider'
 
@@ -33,7 +34,7 @@ function fromHash(): { page: Page; part?: string; market?: MarketId } {
   return { page: PAGES.find((p) => p === page) ?? 'home', part: part ?? page, market: MARKETS.find((m) => m.id === part)?.id }
 }
 
-/** The Inkpawn pawn, drawn once and reused as the logo mark and the hero backdrop. */
+/** The Inkpawn pawn used in the site header. */
 function PawnMark({ className }: { className: string }) {
   return (
     <svg className={className} viewBox="90 30 332 450" aria-hidden focusable="false">
@@ -96,11 +97,17 @@ export default function App() {
 
   return (
     <>
-      <a className="skip-link" href="#main">
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+      >
         Skip to content
       </a>
-      <header className={front ? 'top' : 'top top-small'}>
-        {front && <PawnMark className="pawn" />}
+      <header className="site-head">
         <div className="wide bar">
           <a className="brand" href="#home" aria-label="Inkpawn home">
             <PawnMark className="brand-mark" />
@@ -116,51 +123,57 @@ export default function App() {
           {/* The chain part only shows on a wrong network, where it is the only way to switch or disconnect. */}
           <ConnectButton chainStatus="full" showBalance={false} accountStatus="address" />
         </div>
-        {/* The ticket stays mounted, so changing page or token never loses a pending transaction. */}
-        <div className="wide hero" hidden={!front}>
-          <div className="hero-copy">
-            <h1>Borrow ETH against your NFTs. Lend ETH and earn.</h1>
-            <p>
-              Get ETH for the tokens behind your WIRED and QUOTRON NFTs, without selling them. Or supply ETH to a
-              pool and earn the interest borrowers pay.
-            </p>
-            <HeroMetrics />
-          </div>
-          <section className="ticket" id="ticket" aria-label={lending ? 'Lend' : 'Borrow'}>
-            <nav className="tabs ticket-tabs" aria-label="Borrow or lend">
-              <a href={`#borrow/${marketId}`} aria-current={!lending ? 'page' : undefined}>{owes ? 'Your loan' : 'Borrow'}</a>
-              <a href={`#lend/${marketId}`} aria-current={lending ? 'page' : undefined}>Lend</a>
-            </nav>
-            {CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{CONFIG_PROBLEM}</Alert>}
-            {USE_MOCK && (
-              <p className="strip">
-                <strong>Demo.</strong> Inkpawn is not live yet. The numbers are made up and no real money moves.
-              </p>
-            )}
-            <TokenPicker value={marketId} onChange={setMarketId} lending={lending} />
-            {error && <Alert kind="err" title="Something is wrong">{error}</Alert>}
-            {stale && (
-              <Alert kind="warn" title="Connection problem">
-                The numbers below may be out of date. Retrying every few seconds.
-              </Alert>
-            )}
-            {loading && !snapshot && <div className="loading">Loading…</div>}
-            {MARKETS.map((m) => (
-              <MarketScope key={m.id} id={m.id}>
-                <div hidden={lending || marketId !== m.id}>
-                  <Borrow />
-                </div>
-                <div hidden={!lending || marketId !== m.id}>
-                  <Lend />
-                </div>
-                {USE_MOCK && marketId === m.id && <DemoControls />}
-              </MarketScope>
-            ))}
-          </section>
-        </div>
       </header>
+      <main id="main" tabIndex={-1}>
+        {/* The ticket stays mounted, so changing page or token never loses a pending transaction. */}
+        <div className="top" hidden={!front}>
+          <div className="wide hero">
+            <div className="hero-copy">
+              <h1>Borrow ETH against your NFTs. Lend ETH and earn.</h1>
+              <p>
+                Get ETH for the tokens behind your WIRED and QUOTRON NFTs, without selling them. Or supply ETH to a
+                pool and earn the interest borrowers pay.
+              </p>
+              <div className="hero-cta">
+                <a className="btn" href={`#borrow/${marketId}`}>Borrow ETH</a>
+                <a className="btn btn-quiet" href={`#lend/${marketId}`}>Lend ETH</a>
+              </div>
+              <HeroMetrics />
+            </div>
+            <div className="hero-form">
+              <section className="ticket" id="ticket" aria-label={lending ? 'Lend' : 'Borrow'} aria-describedby="hero-metrics-note">
+                <nav className="tabs ticket-tabs" aria-label="Borrow or lend">
+                  <a href={`#borrow/${marketId}`} aria-current={!lending ? 'page' : undefined}>{owes ? 'Your loan' : 'Borrow'}</a>
+                  <a href={`#lend/${marketId}`} aria-current={lending ? 'page' : undefined}>Lend</a>
+                </nav>
+                {CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{CONFIG_PROBLEM}</Alert>}
+                <TokenPicker value={marketId} onChange={setMarketId} lending={lending} />
+                {error && <Alert kind="err" title="Something is wrong">{error}</Alert>}
+                {stale && (
+                  <Alert kind="warn" title="Connection problem">
+                    The numbers below may be out of date. Retrying every few seconds.
+                  </Alert>
+                )}
+                {loading && !snapshot && <div className="loading">Loading…</div>}
+                {MARKETS.map((m) => (
+                  <MarketScope key={m.id} id={m.id}>
+                    <div hidden={lending || marketId !== m.id}>
+                      <Borrow />
+                    </div>
+                    <div hidden={!lending || marketId !== m.id}>
+                      <Lend />
+                    </div>
+                  </MarketScope>
+                ))}
+              </section>
+              <MarketScope id={marketId}>
+                {lending ? <LendDetails /> : <BorrowDetails />}
+                {USE_MOCK && <DemoControls />}
+              </MarketScope>
+            </div>
+          </div>
+        </div>
 
-      <main id="main">
         {front ? (
           <Home />
         ) : page === 'dashboard' ? (
@@ -174,27 +187,50 @@ export default function App() {
 
       <footer className="footer">
         <div className="wide">
-          <span>Inkpawn runs on the Ink network</span>
-          <nav className="footer-links" aria-label="Footer">
-            <a href="#markets">Markets</a>
-            <a href="#dashboard">Dashboard</a>
-            <a href="#docs">Docs</a>
-            <a href="https://x.com/INKpawnFi" target="_blank" rel="noreferrer">X: @INKpawnFi</a>
-            <a href={addressUrl(PAWN)} target="_blank" rel="noreferrer">PAWN token</a>
-            {MARKETS.map((m) => (
-              <span key={m.id}>
-                <a href={addressUrl(m.token)} target="_blank" rel="noreferrer">{m.symbol}</a>
-                {m.contracts && (
-                  <>
-                    {': '}
-                    <a href={addressUrl(m.contracts.pool)} target="_blank" rel="noreferrer">pool</a>,{' '}
-                    <a href={addressUrl(m.contracts.vault)} target="_blank" rel="noreferrer">vault</a>,{' '}
-                    <a href={addressUrl(m.contracts.oracle)} target="_blank" rel="noreferrer">prices</a>
-                  </>
-                )}
-              </span>
-            ))}
+          <div className="footer-brand">
+            <a className="brand" href="#home">
+              <PawnMark className="brand-mark" />
+              <span>Inkpawn</span>
+            </a>
+            <p>NFT-backed borrowing and ETH lending on Ink.</p>
+            <a className="footer-external" href="https://x.com/INKpawnFi" target="_blank" rel="noreferrer">
+              @INKpawnFi on X <ArrowUpRight size={14} aria-hidden="true" />
+            </a>
+          </div>
+          <nav className="footer-nav" aria-label="Explore Inkpawn">
+            <h2>Explore</h2>
+            <ul>
+              {LINKS.map(({ id, label }) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}
+            </ul>
           </nav>
+          <div className="footer-contracts">
+            <h2>On Ink</h2>
+            <dl>
+              <div>
+                <dt>PAWN</dt>
+                <dd>
+                  <a href={addressUrl(PAWN)} target="_blank" rel="noreferrer" aria-label="PAWN token">Token</a>
+                  {PAWN_STAKING && <a href={addressUrl(PAWN_STAKING)} target="_blank" rel="noreferrer">Staking vault</a>}
+                </dd>
+              </div>
+              {MARKETS.map(({ id, symbol, token, contracts }) => (
+                <div key={id}>
+                  <dt>{symbol}</dt>
+                  <dd>
+                    <a href={addressUrl(token)} target="_blank" rel="noreferrer" aria-label={`${symbol} token`}>Token</a>
+                    {contracts && (
+                      <>
+                        <a href={addressUrl(contracts.pool)} target="_blank" rel="noreferrer" aria-label={`${symbol} pool`}>Pool</a>
+                        <a href={addressUrl(contracts.vault)} target="_blank" rel="noreferrer" aria-label={`${symbol} vault`}>Vault</a>
+                        <a href={addressUrl(contracts.oracle)} target="_blank" rel="noreferrer" aria-label={`${symbol} prices`}>Prices</a>
+                      </>
+                    )}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <a href="#docs/contracts">Contract addresses</a>
+          </div>
         </div>
       </footer>
     </>

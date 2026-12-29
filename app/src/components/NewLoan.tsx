@@ -104,8 +104,9 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
         decimals={2}
         disabled={busy}
         problem={wiredProblem}
-      />
-      <NftPicker value={wired} onPick={setWired} disabled={busy} />
+      >
+        <NftPicker value={wired} onPick={setWired} disabled={busy} />
+      </SliderField>
       <SliderField
         id={`${market.id}-eth`}
         label="I get now"
@@ -121,7 +122,7 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
 
       {!wiredProblem && !ethProblem && wired !== undefined && eth !== undefined && (
         <>
-          <Cushion debt={eth} collateral={wired} vault={vault} oracle={oracle} />
+          <Cushion debt={eth} collateral={wired} vault={vault} oracle={oracle} compact />
           <div className="terms">
             {/* A loan the pool cannot make has no rate: it would only show the maximum. */}
             {eth <= pool.cash && (
@@ -130,10 +131,9 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
                 <Row label="Yearly rate with this loan, then it varies" value={fmtWadPct(rate)} />
               </>
             )}
-            <Row label="The rate can go up to" value={`${fmtWadPct(pool.rateModel.max, 0)} a year`} />
             <Row label="Repay" value="Whenever you want" />
-            {lost > 0n && <Row label="NFTs that disappear from your wallet" value={`up to ${lost}`} />}
           </div>
+          {lost > 0n && <p className="nft-loss">Up to {lost.toString()} {lost === 1n ? 'NFT disappears' : 'NFTs disappear'} from your wallet.</p>}
         </>
       )}
 

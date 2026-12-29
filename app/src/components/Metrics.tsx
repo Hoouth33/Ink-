@@ -31,22 +31,23 @@ const shown = (a: AggregateMetrics, v: bigint) =>
 export function HeroMetrics() {
   const markets = useMarkets()
   const a = aggregateMetrics(markets)
-  const stats: [string, string][] = [
-    ['Total value locked', shown(a, a.tvl)],
-    ['Total supplied', shown(a, a.supplied)],
-    ['Total borrowed', shown(a, a.borrowed)],
+  const stats: [string, bigint][] = [
+    ['Total value locked', a.tvl],
+    ['Total supplied', a.supplied],
+    ['Total borrowed', a.borrowed],
   ]
+  const hasTotals = a.status === 'ready' || a.status === 'partial'
   return (
     <div className="hero-metrics">
       <dl>
         {stats.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd aria-live="polite">{value}</dd>
+            <dd aria-live="polite">{hasTotals ? <>{fmt(value, 3)}<span className="unit"> ETH</span></> : '—'}</dd>
           </div>
         ))}
       </dl>
-      <p className="metrics-note">{metricsNote(a)}</p>
+      <p className="metrics-note" id="hero-metrics-note">{metricsNote(a)}</p>
     </div>
   )
 }

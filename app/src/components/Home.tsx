@@ -1,4 +1,6 @@
+import { ArrowRight, Clock3, Gauge, Shield, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmtBps, fmtEth } from '../lib/format'
 import { MarketCards, MetricsSection } from './Metrics'
@@ -50,29 +52,52 @@ export function Home() {
 
       <Stake />
 
-      <section className="security" id="security">
+      <section className="security" id="security" aria-labelledby="security-title">
         <div className="wide">
-          <h2>Check it for yourself</h2>
+          <header className="security-head">
+            <div>
+              <h2 id="security-title">Security and risk</h2>
+              <p>Check who controls Inkpawn, what limits each market, and when collateral can be sold.</p>
+            </div>
+            <a className="btn btn-quiet" href="#docs/contracts">Verify contracts <ArrowRight size={16} aria-hidden="true" /></a>
+          </header>
           <div className="proofs">
-            <div>
-              <h3>3 of 3</h3>
-              <p>All three owners must sign any change to the contracts. There is no waiting period.</p>
-              <a href="#docs/control">Who is in control</a>
-            </div>
-            <div>
-              <h3>{s ? fmtEth(s.vault.globalDebtCap, 2) : '…'}</h3>
-              <p>The most each market lends in total. It is low on purpose, so known attacks do not pay.</p>
-              <a href="#docs/limits">All limits</a>
-            </div>
-            <div>
-              <h3>30 minutes</h3>
-              <p>Loans are closed on the average price of the last half hour, not on a sudden dip.</p>
-              <a href="#docs/liquidations">How liquidations work</a>
-            </div>
+            <article>
+              <Shield size={22} aria-hidden="true" />
+              <h3>Contract control</h3>
+              <p>All three owners must sign to change the contracts. Changes can take effect immediately.</p>
+              <a href="#docs/control">Who is in control <ArrowRight size={14} aria-hidden="true" /></a>
+            </article>
+            <article>
+              <Gauge size={22} aria-hidden="true" />
+              <h3>{USE_MOCK ? 'Demo debt caps' : 'Market debt caps'}</h3>
+              <dl>
+                {markets.map(({ market, snapshot, stale }) => (
+                  <div key={market.id}>
+                    <dt>{market.symbol}</dt>
+                    <dd>{snapshot ? fmtEth(snapshot.vault.globalDebtCap, 2) : '—'}{stale && ' (stale)'}</dd>
+                  </div>
+                ))}
+              </dl>
+              <a href="#docs/limits">All limits <ArrowRight size={14} aria-hidden="true" /></a>
+            </article>
+            <article>
+              <Clock3 size={22} aria-hidden="true" />
+              <h3>Liquidation pricing</h3>
+              <p>Liquidations use the average price over the previous 30 minutes.</p>
+              <a href="#docs/liquidations">How liquidations work <ArrowRight size={14} aria-hidden="true" /></a>
+            </article>
           </div>
           <div className="know">
-            <p><strong>If you borrow:</strong> when the price falls too much, everything you left is sold to pay your loan. What is left over comes back to you in ETH.</p>
-            <p><strong>If you lend:</strong> when the price falls very fast, the sale may not cover the loans, and you can lose part or all of your ETH.</p>
+            <h3><TriangleAlert size={20} aria-hidden="true" /> What you can lose</h3>
+            <div>
+              <h4>Borrowers</h4>
+              <p>When the price falls too far, all your collateral can be sold to repay your loan. Any surplus comes back to you in ETH.</p>
+            </div>
+            <div>
+              <h4>Lenders</h4>
+              <p>When the price falls fast, the sale may fall short of the debt. You can lose part or all of your ETH.</p>
+            </div>
           </div>
         </div>
       </section>

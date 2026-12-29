@@ -1,3 +1,7 @@
+import {
+  ArrowDownToLine, ArrowUpFromLine, BookOpen, ChartLine, Coins, Compass, FileCode, Gauge, Layers, Percent, Shield, TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { MARKETS, PAWN, PAWN_STAKING } from '../config/markets'
 import { addressUrl } from '../config/chain'
@@ -17,9 +21,10 @@ export function Docs({ section }: { section?: string }) {
   const pct = (v: bigint | undefined, fallback: string) => (v === undefined ? fallback : fmtWadPct(v, 0))
   const names = MARKETS.map((m) => m.symbol).join(' and ')
 
-  const sections: { id: string; title: string; body: ReactNode }[] = [
+  const sections: { id: string; title: string; icon: LucideIcon; body: ReactNode }[] = [
     {
       id: 'overview',
+      icon: BookOpen,
       title: 'Overview',
       body: (
         <>
@@ -40,6 +45,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'start',
+      icon: Compass,
       title: 'No NFT? Start here',
       body: (
         <>
@@ -89,6 +95,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'nfts',
+      icon: Layers,
       title: 'NFTs and tokens',
       body: (
         <>
@@ -110,6 +117,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'borrow',
+      icon: ArrowUpFromLine,
       title: 'Borrow',
       body: (
         <>
@@ -126,6 +134,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'lend',
+      icon: ArrowDownToLine,
       title: 'Lend',
       body: (
         <>
@@ -142,6 +151,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'rates',
+      icon: Percent,
       title: 'Interest rates',
       body: (
         <>
@@ -165,6 +175,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'liquidations',
+      icon: TriangleAlert,
       title: 'Liquidations',
       body: (
         <>
@@ -183,6 +194,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'prices',
+      icon: ChartLine,
       title: 'Prices',
       body: (
         <>
@@ -199,6 +211,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'staking',
+      icon: Coins,
       title: 'PAWN and staking',
       body: (
         <>
@@ -273,6 +286,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'limits',
+      icon: Gauge,
       title: 'Limits',
       body: (
         <>
@@ -299,6 +313,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'control',
+      icon: Shield,
       title: 'Who is in control',
       body: (
         <>
@@ -312,6 +327,7 @@ export function Docs({ section }: { section?: string }) {
     },
     {
       id: 'contracts',
+      icon: FileCode,
       title: 'Contracts',
       body: MARKETS.some((m) => m.contracts) ? (
         <div className="scroll" tabIndex={0}>
@@ -357,22 +373,25 @@ export function Docs({ section }: { section?: string }) {
 
   return (
     <div className="docs">
-      <nav aria-label="Docs">
-        {sections.map((x) => (
-          <a key={x.id} href={`#docs/${x.id}`} aria-current={section === x.id ? 'true' : undefined}>
-            {x.title}
+      <header className="docs-head">
+        <h1>Inkpawn docs</h1>
+      </header>
+      <nav aria-label="On this page">
+        {sections.map(({ id, title, icon: Icon }) => (
+          <a key={id} href={`#docs/${id}`} aria-current={(section ?? 'overview') === id ? 'location' : undefined}>
+            <Icon size={18} aria-hidden="true" />
+            {title}
           </a>
         ))}
       </nav>
-      <div className="prose">
-        <h1>Docs</h1>
-        {sections.map((x) => (
-          <section key={x.id} id={`docs-${x.id}`}>
-            <h2>{x.title}</h2>
-            {x.body}
+      <article className="prose">
+        {sections.map(({ id, title, body, icon: Icon }) => (
+          <section key={id} id={`docs-${id}`} aria-labelledby={`docs-title-${id}`}>
+            <h2 id={`docs-title-${id}`}><Icon size={22} aria-hidden="true" /> {title}</h2>
+            {body}
           </section>
         ))}
-      </div>
+      </article>
     </div>
   )
 }
