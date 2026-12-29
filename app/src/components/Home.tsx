@@ -3,7 +3,7 @@ import { ArrowRight, Clock3, Gauge, Shield, TriangleAlert } from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
-import { fmtBps, fmtEth } from '../lib/format'
+import { fmtEth } from '../lib/format'
 import { fadeUp, gsap, revealViewport, stagger, useGSAP } from '../lib/motion'
 import { MarketCards, MetricsSection } from './Metrics'
 import { Stake } from './Stake'
@@ -13,8 +13,6 @@ import { Token } from './Token'
 export function Home() {
   const markets = useMarkets()
   const root = useRef<HTMLDivElement>(null)
-  const s = markets.find((m) => m.snapshot)?.snapshot
-  const maxLtv = s ? fmtBps(s.vault.maxLtvBps, 0) : 'a part'
 
   // Scroll-linked parallax on the story strip and staking art. Off for reduced motion.
   useGSAP(() => {
@@ -87,13 +85,14 @@ export function Home() {
             viewport={revealViewport}
           >
             <Scene step={1} title="Leave your tokens">
-              One ordinary NFT comes with one token, already in your wallet. A part of a token works too.
+              For WIRED and QUOTRON, one ordinary NFT comes with one token, already in your wallet. SIPHON is the
+              fungible coin itself; its creature NFT stays with you. A part of a token works too.
             </Scene>
             <Scene step={2} title="Get ETH at once">
-              Up to {maxLtv} of what your tokens are worth. The rest is room for the price to fall.
+              Up to each market's limit of what your tokens are worth. The rest is room for the price to fall.
             </Scene>
             <Scene step={3} title="Repay and take them back">
-              There is no deadline. The NFT that comes back may have different art.
+              There is no deadline. For WIRED and QUOTRON, the NFT that comes back may have different art.
             </Scene>
           </m.ol>
           <m.p
@@ -157,7 +156,10 @@ export function Home() {
             <m.article variants={fadeUp}>
               <Clock3 size={22} aria-hidden="true" />
               <h3>Liquidation pricing</h3>
-              <p>Liquidations use the average price over the previous 30 minutes.</p>
+              <p>
+                Liquidations use the average price over the previous 30 minutes, or 1 hour for SIPHON, whose price
+                crosses two pools.
+              </p>
               <a href="#docs/liquidations">How liquidations work <ArrowRight size={14} aria-hidden="true" /></a>
             </m.article>
           </m.div>

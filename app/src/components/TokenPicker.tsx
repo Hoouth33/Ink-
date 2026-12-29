@@ -2,6 +2,7 @@ import { useMarkets } from '../data/ProtocolProvider'
 import type { MarketId } from '../config/markets'
 import { Sprite } from './Sprite'
 import { aprFromRate, fmt, fmtWadPct } from '../lib/format'
+import { marketStatus } from '../lib/metrics'
 
 /** Which token to borrow against, or which pool to lend to. Hidden while there is only one. */
 export function TokenPicker({ value, onChange, lending }: { value: MarketId; onChange: (id: MarketId) => void; lending: boolean }) {
@@ -19,7 +20,9 @@ export function TokenPicker({ value, onChange, lending }: { value: MarketId; onC
           <span>
             {!snapshot
               ? '…'
-              : lending
+              : marketStatus(snapshot).closed && !(snapshot.user && (snapshot.user.supplied > 0n || snapshot.user.debt > 0n))
+                ? 'Not open yet'
+                : lending
                 ? snapshot.user && snapshot.user.supplied > 0n
                   ? `You have ${fmt(snapshot.user.supplied, 3)} ETH`
                   : `Earn ${fmtWadPct(aprFromRate(snapshot.pool.supplyRatePerSecond))}`

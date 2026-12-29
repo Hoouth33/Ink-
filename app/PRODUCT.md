@@ -8,7 +8,7 @@ web
 
 ## Users
 
-- **Borrowers:** people holding WIRED or QUOTRON tokens on Ink who want ETH now without selling. They leave tokens as collateral and take ETH.
+- **Borrowers:** people holding WIRED, QUOTRON or SIPHON tokens on Ink who want ETH now without selling. They leave tokens as collateral and take ETH. The SIPHON market is deployed closed/paused and opens gradually; only the fungible SIPHON coin is collateral, never the creature ERC-721.
 - **Lenders:** people with ETH on Ink who supply a pool and earn the interest borrowers pay.
 - Borrowers and lenders carry equal weight (confirmed by the owner, 2026-12-29).
 - **Secondary:** PAWN holders who stake for an interest discount and a share of protocol fee revenue.
@@ -30,7 +30,7 @@ The collateral is the token side of a 404-style collection (1 token = 1 NFT), ne
 
 ## Capabilities and Constraints
 
-- Markets: WIRED (cap 999) and QUOTRON (QUOTRONS terminals, max ID 4444). "Activated" WIRED and "hardwired" QUOTRON NFTs cannot be used.
+- Markets: WIRED (cap 999), QUOTRON (QUOTRONS terminals, max ID 4444) and SIPHON (fungible coin only; creature ERC-721 cannot be used, converting back burns 5%). "Activated" WIRED and "hardwired" QUOTRON NFTs cannot be used.
 - When a whole token leaves the wallet its NFT dissolves; a new one, possibly with different art, mints on return.
 - Max LTV 35%, liquidation LTV 50%. Liquidation sells all collateral, the caller earns 5% of the debt repaid, surplus returns as ETH. Liquidation price is a 30-minute average.
 - Interest: 2% base, 20% at 80% utilization, 100% at 100%. No deadline. 15% of interest is held as a first-loss reserve.

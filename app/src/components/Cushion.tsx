@@ -8,7 +8,7 @@ import { liquidationPrice } from '../lib/risk'
 export function Cushion({ debt, collateral, vault, oracle, compact = false }: {
   debt: bigint; collateral: bigint; vault: VaultState; oracle: OracleState; compact?: boolean
 }) {
-  const { symbol } = useProtocol().market
+  const { symbol, priceWindow } = useProtocol().market
   const bps = priceCushionBps(debt, collateral, vault, oracle)
   const { level, title } = describeCushion(bps)
   const price = liquidationPrice({ debt, collateral }, vault)
@@ -27,7 +27,7 @@ export function Cushion({ debt, collateral, vault, oracle, compact = false }: {
       <p className="cushion-title" aria-live="polite" aria-atomic="true">
         <strong>{title}.</strong>{' '}
         {bps === 0n
-          ? `The price is already below the limit. Your ${symbol} can be sold as soon as the 30-minute average gets there.`
+          ? `The price is already below the limit. Your ${symbol} can be sold as soon as the ${priceWindow} average gets there.`
           : `${symbol} can fall ${bps < 100n ? 'less than 1%' : fmtBps((bps / 100n) * 100n, 0)} before your ${symbol} is sold.`}
       </p>
       {compact ? (

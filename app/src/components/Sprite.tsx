@@ -7,7 +7,7 @@ const LOOKS: { back: string; front: string; spot: string }[] = [
   { back: '#0a0d14', front: '#fff', spot: '#5c7bff' },
   { back: '#dfe6ff', front: '#0a0d14', spot: '#fff' },
 ]
-const SEED: Record<MarketId, number> = { wired: 4, quotron: 21 }
+const SEED: Record<MarketId, number> = { wired: 4, quotron: 21, siphon: 47 }
 
 function hash(x: number, y: number, seed: number) {
   const n = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453

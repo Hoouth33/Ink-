@@ -3,13 +3,23 @@ import { getAddress, isAddress, type Address } from 'viem'
 /** Inkpawn's own token, name Inkpawn, symbol PAWN. */
 export const PAWN: Address = '0xf5a34B640d5Ec57B96bf947Fd638899A1256e798'
 
-export type MarketId = 'wired' | 'quotron'
+export type MarketId = 'wired' | 'quotron' | 'siphon'
 export type MarketContracts = { pool: Address; vault: Address; oracle: Address }
 
-/** A token people can borrow against. Each market is a separate pool: a loss in one never reaches the other. */
+/** A token people can borrow against. Each market is a separate pool: a loss in one never reaches the others. */
 export type Market = {
   id: MarketId
   symbol: string
+  /** liquidation contract, when it is worth listing beside the pool/vault/oracle */
+  liquidator?: Address
+  /**
+   * True when one whole token in a wallet is paired with an NFT that disappears and returns with the
+   * token (WIRED, QUOTRON). SIPHON is a plain fungible coin: its creature ERC-721 is a separate
+   * asset that is never collateral and never moves with the coin.
+   */
+  nftLinked: boolean
+  /** how long the oracle average behind new loans and liquidations runs, in words */
+  priceWindow: string
   token: Address
   contracts?: MarketContracts
   /** names used by the collection */
@@ -54,6 +64,8 @@ const ALL: Market[] = [
   {
     id: 'wired',
     symbol: 'WIRED',
+    nftLinked: true,
+    priceWindow: '30 minutes',
     token: '0xC7d264d906B488ef6660005af5450c979F58006c',
     contracts: readContracts('VITE_', [env.VITE_POOL, env.VITE_VAULT, env.VITE_ORACLE]),
     nft: { one: 'WIRED NFT', many: 'WIRED NFTs', plain: 'not activated', active: 'Activated NFTs (the ones that earn)' },
@@ -66,6 +78,8 @@ const ALL: Market[] = [
   {
     id: 'quotron',
     symbol: 'QUOTRON',
+    nftLinked: true,
+    priceWindow: '30 minutes',
     token: '0xfe858a0Dd13DB45Cc11E89902B44e139865e2012',
     contracts: readContracts('VITE_QUOTRON_', [env.VITE_QUOTRON_POOL, env.VITE_QUOTRON_VAULT, env.VITE_QUOTRON_ORACLE]),
     nft: { one: 'QUOTRONS terminal', many: 'QUOTRONS terminals', plain: 'not hardwired', active: 'Hardwired terminals' },
@@ -74,6 +88,23 @@ const ALL: Market[] = [
       borrow: 'The team behind QUOTRON can pause the token at any time. While it is paused, you cannot get your QUOTRON back.',
     },
     demoPrice: 2.06,
+  },
+  {
+    id: 'siphon',
+    symbol: 'SIPHON',
+    token: '0xECFEF29306BFC7b8d4cE714A289a54f251e06338',
+    liquidator: '0x1816f278a68c6f32Ea18D5df71170CeC6cDe2713',
+    contracts: readContracts('VITE_SIPHON_', [env.VITE_SIPHON_POOL, env.VITE_SIPHON_VAULT, env.VITE_SIPHON_ORACLE]),
+    nftLinked: false,
+    priceWindow: '1 hour',
+    nft: { one: 'SIPHON creature', many: 'SIPHON creatures', plain: 'not converted', active: 'Creature NFTs (ERC-721)' },
+    risks: {
+      lend:
+        'Only the fungible SIPHON coin is collateral here; the creature ERC-721 is not, and converting a creature back burns 5%. SIPHON is priced through two Hookit/Uniswap v4 pools (SIPHON to HKT to ETH) with about 3.97% in combined hook fees, so a fall in either pool, or HKT itself, can leave a sale short and lenders can lose ETH. The caps are deliberately conservative: 0.35 ETH of loans in total, 0.1 ETH per wallet, at most 50 SIPHON of collateral per wallet.',
+      borrow:
+        'Only the fungible SIPHON coin can be left here; the creature ERC-721 cannot, and converting a creature back to SIPHON burns 5%, so you get 0.95 SIPHON per creature. SIPHON is priced through two Hookit/Uniswap v4 pools (SIPHON to HKT to ETH) with about 3.97% in combined hook fees, and you can borrow at most 25% of its value, up to 0.1 ETH per wallet and 50 SIPHON of collateral per wallet. If the loan reaches 40% of the value, all of it can be sold.',
+    },
+    demoPrice: 0.06,
   },
 ]
 

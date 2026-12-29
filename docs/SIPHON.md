@@ -1,9 +1,33 @@
-# SIPHON market (proposal, not deployed)
+# SIPHON market (deployed, closed, opening gradually)
 
 A third, separate lending pool for SIPHON, sharing nothing with the WIRED or QUOTRON pools but the
-code. This document records what was verified on-chain, how the market is designed, and what the
-Safe must decide before anything opens. Nothing here is deployed, and no parameter below is a
-launched value: they are proposals for owner/Safe review.
+code. This document records what was verified on-chain, how the market is designed, and how it
+opens. The contracts are deployed on Ink mainnet (chain id 57073) and owned by the Safe, and the
+market is closed: the pool deposit cap is 0 and borrowing and collateral are paused
+(`borrowPaused` and `collateralPaused` are both true). Nothing can be lent, posted or borrowed
+until the Safe opens it gradually, in steps, by raising the deposit cap and unpausing collateral
+and borrowing. The frontend reads those pauses and caps on-chain and shows the market as not open
+yet until each step actually happens.
+
+## Deployed contracts (Ink, 57073)
+
+| Contract | Address |
+| --- | --- |
+| SIPHON token | `0xECFEF29306BFC7b8d4cE714A289a54f251e06338` |
+| Pool (`InkVaultPool`) | `0xD331d6942E05d87564E351f51aD68a8522670207` |
+| Vault (`SiphonCollateral`) | `0xDBa9633FfBaae15f775d728014AfCec832A47a88` |
+| Oracle (`SiphonOracle`) | `0x436b559C09D62E663879d1Fcf526e195261d4A44` |
+| Liquidator (`SiphonLiquidator`) | `0x1816f278a68c6f32Ea18D5df71170CeC6cDe2713` |
+
+The Safe owns all four Inkpawn contracts and is also set as the vault's pause guardian, so it can
+pause or unpause borrowing and collateral instantly without waiting on ownership mechanics. The
+deployed parameters are the conservative launch values in the table below: 0.35 ETH global debt
+cap, 0.1 ETH per-wallet debt cap, 25% max LTV, 40% liquidation LTV, and a collateral cap of
+50 SIPHON per wallet, already set at deployment. The one deliberate exception is the pool deposit
+cap, which is 0 while the market is closed; the 1 ETH figure below is the proposed first opening
+step for the Safe to set, not a live value. The deployed code already includes the audit fixes
+N-1 (the liquidation keeper reward is subordinated to lenders in a shortfall, so it is paid only
+from proceeds left after lenders are repaid in full) and L-2.
 
 ## What SIPHON is
 
@@ -59,7 +83,7 @@ for these two pools. Treat both tokens and both hooks as trusted third parties u
 | `SiphonOracle` | Own TWAP of the combined spot, circuit breaker, liquidity floor (inherits `InkVaultOracle`) |
 | `SiphonCollateral` | Collateral vault (inherits `InkVaultCollateral`) plus a per-wallet collateral cap |
 | `SiphonLiquidator` | Sells SIPHON -> HKT -> ETH in one PoolManager unlock, pays the vault in WETH |
-| `DeploySiphon.s.sol` | Deploys a separate pool/vault/oracle/liquidator, closed, ownership pending with the Safe |
+| `DeploySiphon.s.sol` | Deployed the separate pool/vault/oracle/liquidator above, closed, now owned by the Safe |
 
 Two small base-contract changes support this market and change nothing for WIRED/QUOTRON: the
 oracle's liquidation-fee cap is overridable (SIPHON must net both fees, 3.97%, not WIRED's 3%),
@@ -97,8 +121,9 @@ Two hook rules shape liquidations:
 - **Max swap.** A liquidation sells a position's whole collateral in one swap, and the SIPHON hook
   refuses swaps above 1% of supply (about 95 SIPHON today, falling as supply burns). A position
   larger than that could never be liquidated, so `SiphonCollateral` caps collateral per wallet
-  (proposed 50 SIPHON, hard ceiling 90 in the setter). The cap starts at zero: deposits fail
-  closed until the owner sets it. The owner must lower it if supply falls toward it.
+  (50 SIPHON as deployed, hard ceiling 90 in the setter). The cap was set to 50 SIPHON per wallet
+  at deployment, so it is already in force for the day collateral unpauses; deposits still fail
+  closed while collateral is paused. The owner must lower it if supply falls toward it.
 - **Anti-MEV.** The HKT pool allows one swap per block. A liquidation landing in a block where
   that pool already swapped reverts; the caller retries in the next block. The 8% liquidation
   reward (WIRED: 5%) pays for the extra hop and the retry risk.
@@ -107,18 +132,18 @@ The sale floor is 60% of value at the liquidation price (WIRED: 70%): two hops o
 netted in the price, but two hops of price impact are not, and they must not block a legitimate
 liquidation. A partial liquidation tranche (below) uses a 35% floor.
 
-## Proposed launch parameters (Safe to approve)
+## Launch parameters (deployed values, market still closed)
 
-| Parameter | SIPHON proposal | WIRED/QUOTRON launch | Why |
+| Parameter | SIPHON deployed | WIRED/QUOTRON launch | Why |
 | --- | --- | --- | --- |
 | Global debt cap | 0.35 ETH | 0.7 ETH | Days-old token, two thin pools, volatile quote token |
 | Per-wallet debt cap | 0.1 ETH | 0.7 ETH | Spread the small book across borrowers |
-| Pool deposit cap | 1 ETH | 2 ETH | Limits what lenders can lose |
+| Pool deposit cap | 0 ETH while closed; 1 ETH proposed as the first opening step | 2 ETH | Limits what lenders can lose |
 | Max LTV to borrow | 25% | 35% | Both legs move double digits in a day |
 | Liquidation LTV | 40% | 50% | Room for a ~37% fall from max LTV before liquidation |
 | Liquidation reward | 8% of debt, paid only from proceeds left after lenders are repaid in full | 5% | Two hops, anti-MEV retries |
 | Minimum sale result | 60% of TWAP value | 70% | Two hops of price impact |
-| Partial liquidation | 50% tranche, 35% floor, 30m cooldown | disabled on live vaults until enabled | Clears part of a position when a crash blocks the full sale; a tranche also stays well under the hook max swap |
+| Partial liquidation | 50% tranche, 35% floor, 30m cooldown, enabled at deployment | disabled on live vaults until enabled | Clears part of a position when a crash blocks the full sale; a tranche also stays well under the hook max swap |
 | Collateral cap per wallet | 50 SIPHON | none | Hook max swap is about 95 SIPHON and falling |
 | TWAP window / deviation | 1h / 10% | 30m / 15% | Two pools to push, thinner books |
 | Liquidity floor | 75% of deployment depth | 50% (WIRED) | A sale needs both hops alive |
@@ -145,7 +170,7 @@ caps, not the LTV, are the real protection, as with WIRED.
 - **Keeper.** The oracle needs a poke at least every 10 minutes or lending and liquidations stop
   until a full hour of fresh observations exists. One keeper process can serve all markets, but it
   must know about this oracle.
-- **Partial liquidations.** The deploy script enables one 50% tranche per position per
+- **Partial liquidations.** The deployed vault allows one 50% tranche per position per
   30 minutes at a 35% floor, so a crash that blocks the full sale still clears part of a
   position, and each tranche stays well under the hook max swap. A full liquidation still
   sells the whole position: a borrower who posts 50 SIPHON against 0.1 ETH of debt loses
@@ -153,17 +178,21 @@ caps, not the LTV, are the real protection, as with WIRED.
 - Open: should the deposit cap and debt cap rise only after a hold-attack run like
   `HoldAttack.t.sol` / `QuotronAttacks.t.sol` at the new caps? Recommended before any increase.
 
-## Launch checklist (Safe)
+## Opening checklist (Safe)
 
-1. Re-verify the table above at the deployment block: pool keys, fees by router quote, depths,
-   supply and max swap. Update constants if anything moved.
-2. Decide the parameters in the table; adjust `DeploySiphon` constants if they differ.
-3. Deploy with `DeploySiphon.s.sol` (everything closed, ownership pending with the Safe).
-4. Add the oracle to the keeper and let it record a full TWAP window before opening.
-5. Safe accepts ownership of pool, vault, oracle and liquidator.
-6. Safe sets the pool deposit cap, then unpauses collateral and borrowing.
-7. Watch the first loans and the first liquidation closely; keep the caps where they are until
-   the market has depth and history.
+Done: the contracts are deployed closed at the addresses above, the Safe owns the pool, vault,
+oracle and liquidator, the Safe is set as the vault's pause guardian, and the launch parameters
+(including the 50 SIPHON per-wallet collateral cap) are set. What remains is the gradual opening,
+each step a Safe decision:
 
-PAWN staking is separate from this market and is still not deployed or live; nothing here changes
-that.
+1. Re-verify the verified-on-chain table before opening: pool keys, fees by router quote, depths,
+   supply and max swap. Update constants (and redeploy if needed) if anything moved.
+2. Add the oracle to the keeper and let it record a full 1-hour TWAP window before opening.
+3. Safe sets a first pool deposit cap (1 ETH proposed), then unpauses collateral, then borrowing,
+   in that order and not necessarily in one transaction, watching each step.
+4. Watch the first loans and the first liquidation closely; keep the caps where they are until
+   the market has depth and history, and only raise them after the hold-attack check noted above.
+
+PAWN staking is separate from this market and is live: the staking vault is
+`0x45fa4BF960724f06D9B9A08C6494c204b26b4C54` on Ink. Nothing about the SIPHON market changes
+staking, and staking does not open this market.

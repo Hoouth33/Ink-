@@ -15,6 +15,7 @@ const HINTS: [RegExp, string][] = [
   [/whitelist/i, 'This wallet is not on the borrower whitelist yet.'],
   [/oracle|unsafe|stale|circuit/i, 'The price is moving too much right now, so new loans are paused. Try again later.'],
   [/collateralpaused/i, 'Adding collateral is not open right now.'],
+  [/collateralcap/i, 'That is above the collateral limit for one wallet in this market.'],
   [/stakingispaused/i, 'New PAWN stakes are paused right now.'],
   [/insufficientstake/i, 'That amount is above your available stake.'],
   [/cooldownnotover/i, 'Your unstake cooldown has not ended yet.'],

@@ -59,7 +59,7 @@ export function Stake() {
         <m.header className="stake-intro" variants={fadeUp}>
           <img className="stake-art" src={`${import.meta.env.BASE_URL}pawn-staking.webp`} alt="" width="1152" height="768" loading="lazy" />
           <h2 id="stake-title">Stake PAWN, pay less interest</h2>
-          <p>Share in protocol fees paid in ETH and receive an interest rebate on loans in either market.</p>
+          <p>Share in protocol fees paid in ETH and receive an interest rebate on loans in any market.</p>
         </m.header>
         <m.div className="stake-panel" variants={fadeUp}>
           {PAWN_STAKING ? (

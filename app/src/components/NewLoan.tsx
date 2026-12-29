@@ -11,14 +11,14 @@ import { SliderField } from './SliderField'
 import { Row } from './Stat'
 import { WalletButton } from './WalletButton'
 
-/** What someone without a wallet can play with. */
-const EXAMPLE_WIRED = 5n * WAD
+/** What someone without a wallet can play with, for the NFT-linked markets. */
+const EXAMPLE_TOKENS = 5n * WAD
 
 type Step = { label: string; send: () => Promise<`0x${string}`> }
 
 type Props = { blocked?: string; onStart: () => void; onDone: (eth: bigint) => void; onWithdraw: () => void }
 
-/** One screen: how much WIRED to leave, how much ETH to get. Works as a simulator before a wallet is connected. */
+/** One screen: how much collateral to leave, how much ETH to get. Works as a simulator before a wallet is connected. */
 export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
   const { snapshot, actions, market } = useProtocol()
   const { symbol } = market
@@ -30,11 +30,15 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
   if (!snapshot) return null
   const { user, pool, oracle, vault } = snapshot
   const inVault = user?.collateral ?? 0n
-  const owned = user ? inVault + user.wiredBalance : EXAMPLE_WIRED
+  // The example holding is worth about the same in every market, so the simulator looks alike.
+  const example = market.nftLinked ? EXAMPLE_TOKENS : BigInt(Math.round(10 / market.demoPrice)) * WAD
+  const owned = user ? inVault + user.wiredBalance : example
   const hasWired = owned > 0n
-  const top = hasWired ? owned : EXAMPLE_WIRED
+  const top = hasWired ? owned : example
 
-  const wiredText = wiredInput ?? toInput(maxBig(inVault, minBig(top, WAD)))
+  // Start at about one NFT-linked token, or the same value in a cheaper fungible coin.
+  const startTokens = market.nftLinked ? WAD : BigInt(Math.max(1, Math.round(0.5 / market.demoPrice))) * WAD
+  const wiredText = wiredInput ?? toInput(maxBig(inVault, minBig(top, startTokens)))
   const wired = parseAmount(wiredText)
   const { max: maxEth, available } = loanFor(wired ?? 0n, snapshot)
   const half = (x: bigint) => toInput(minBig(x, maxBig(MIN_LOAN, (x / 2n / 10n ** 15n) * 10n ** 15n)))
@@ -68,7 +72,7 @@ export function NewLoan({ blocked, onStart, onDone, onWithdraw }: Props) {
       : undefined) ??
     (user && !hasWired ? `This wallet has no ${symbol}. The numbers below are an example.` : undefined)
 
-  const lost = user && adding <= user.wiredBalance ? nftsLost(user.wiredBalance, adding) : 0n
+  const lost = market.nftLinked && user && adding <= user.wiredBalance ? nftsLost(user.wiredBalance, adding) : 0n
   const rate = ratesAfter(pool, { borrow: eth }).borrow
   const { busy, progress } = tx
 

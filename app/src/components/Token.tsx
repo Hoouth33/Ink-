@@ -38,7 +38,7 @@ export function Token() {
         >
           <div className="token-copy">
             <h2 id="token-title">The PAWN token</h2>
-            <p>Stake Inkpawn’s token to share in protocol fees paid in ETH and pay less interest on loans in either market.</p>
+            <p>Stake Inkpawn’s token to share in protocol fees paid in ETH and pay less interest on loans in any market.</p>
             <Magnetic>
               <m.a className="btn" href="#stake" whileTap={{ scale: 0.98 }}>
                 {PAWN_STAKING ? 'Stake PAWN' : 'View staking tiers'} <ArrowRight size={16} aria-hidden="true" />

@@ -59,6 +59,43 @@ export function marketMetrics(s: Snapshot): MarketMetrics {
   }
 }
 
+export type MarketStatus = {
+  /** deposits, new collateral and new loans are all closed on-chain (a deployed, not-yet-open market) */
+  closed: boolean
+  /** lending ETH is closed: the pool deposit cap is zero */
+  lendClosed: boolean
+  /** new loans are closed: borrowing is paused */
+  borrowClosed: boolean
+  /** wallets without debt cannot add collateral */
+  collateralClosed: boolean
+  /** short label for cards and pickers, when the market is not fully open */
+  label?: string
+}
+
+/**
+ * Whether a market is open, read from the pauses and the deposit cap that were actually read
+ * on-chain. A market deployed closed (deposit cap 0, borrowing and collateral paused) is reported
+ * as not open yet, never as open with zeroed numbers.
+ */
+export function marketStatus(s: Snapshot): MarketStatus {
+  const lendClosed = s.pool.depositCap === 0n
+  const borrowClosed = s.vault.borrowPaused
+  const collateralClosed = s.vault.collateralPaused
+  const closed = lendClosed && borrowClosed && collateralClosed
+  const label = closed
+    ? 'Not open yet'
+    : borrowClosed && lendClosed
+      ? 'Lending and borrowing paused'
+      : borrowClosed
+        ? 'Borrowing paused'
+        : lendClosed
+          ? 'Lending paused'
+          : collateralClosed
+            ? 'New collateral paused'
+            : undefined
+  return { closed, lendClosed, borrowClosed, collateralClosed, label }
+}
+
 export type AggregateStatus = 'ready' | 'partial' | 'loading' | 'error' | 'empty'
 
 export type AggregateMetrics = {

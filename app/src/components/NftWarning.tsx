@@ -22,7 +22,7 @@ function ack(market: MarketId, address: string) {
   }
 }
 
-/** Shown before a wallet's first WIRED deposit. */
+/** Shown before a wallet's first collateral deposit in a market. */
 export function NftWarningModal({
   address,
   onAccept,
@@ -45,25 +45,48 @@ export function NftWarningModal({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.28, ease: EASE_OUT }}
       >
-        <h2 id="nft-title">Your NFTs will change</h2>
-        <p>
-          Each whole {symbol} in your wallet comes with an NFT, one of the {nft.many}. When you leave {symbol} here, the tokens move out of your wallet,
-          and that changes your NFTs:
-        </p>
-        <ul>
-          <li>
-            <strong>The ones that are {nft.plain} disappear</strong> when their tokens leave your wallet.
-          </li>
-          <li>
-            When your {symbol} comes back, you get <strong>new NFTs, maybe with different art</strong>, one for each whole {symbol}.
-          </li>
-          <li>
-            <strong>{nft.active} cannot be used here.</strong>
-          </li>
-        </ul>
+        <h2 id="nft-title">{market.nftLinked ? 'Your NFTs will change' : `Only the ${symbol} coin is collateral`}</h2>
+        {market.nftLinked ? (
+          <>
+            <p>
+              Each whole {symbol} in your wallet comes with an NFT, one of the {nft.many}. When you leave {symbol} here, the tokens move out of your wallet,
+              and that changes your NFTs:
+            </p>
+            <ul>
+              <li>
+                <strong>The ones that are {nft.plain} disappear</strong> when their tokens leave your wallet.
+              </li>
+              <li>
+                When your {symbol} comes back, you get <strong>new NFTs, maybe with different art</strong>, one for each whole {symbol}.
+              </li>
+              <li>
+                <strong>{nft.active} cannot be used here.</strong>
+              </li>
+            </ul>
+          </>
+        ) : (
+          <>
+            <p>
+              {symbol} here is the fungible coin only. The {nft.many} are separate ERC-721 NFTs: they are never taken as
+              collateral and they stay in your wallet when you leave {symbol} here.
+            </p>
+            <ul>
+              <li>
+                <strong>A {nft.one} cannot be left here.</strong> Convert it first if you want the coin, outside Inkpawn.
+              </li>
+              <li>
+                Converting a creature back returns <strong>0.95 {symbol}</strong>: 5% is burned, so it is worth less than
+                a whole coin.
+              </li>
+              <li>When your {symbol} comes back, it comes back as the coin. No creature is minted or returned by Inkpawn.</li>
+            </ul>
+          </>
+        )}
         <label className="check">
-          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />I understand that my NFTs
-          will disappear and may come back with different art.
+          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+          {market.nftLinked
+            ? 'I understand that my NFTs will disappear and may come back with different art.'
+            : `I understand that only the fungible ${symbol} coin is collateral, and my ${nft.many} stay in my wallet.`}
         </label>
         <div className="modal-actions">
           <button className="btn btn-quiet" onClick={onCancel}>
