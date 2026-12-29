@@ -191,6 +191,11 @@ export function Docs({ section }: { section?: string }) {
             a real crash it can take about that long. To stay clear of it, borrow less than the maximum, or repay or add
             tokens when the price falls. Inkpawn cannot send you a warning.
           </p>
+          <p>
+            In a fast crash, selling everything at once may not be possible at a protected price. Part of the tokens may
+            then be sold first, with the rest left in place, so the loan is reduced instead of waiting. What is left is
+            still yours once the remaining loan is repaid.
+          </p>
         </>
       ),
     },
@@ -323,6 +328,33 @@ export function Docs({ section }: { section?: string }) {
             A wallet that needs all three of its owners to approve can change limits, pause new loans and upgrade the
             contracts, without a waiting period. Repaying a loan is never paused, and lenders can always take out ETH that is
             not lent out.
+          </p>
+          <h3>Tokens Inkpawn does not control</h3>
+          <p>
+            WIRED and QUOTRON belong to other teams, and Inkpawn cannot stop those teams changing them. This is a risk of
+            lending to, or borrowing from, either pool, on top of the price falling.
+          </p>
+          <ul>
+            <li>
+              <strong>WIRED is an upgradeable contract.</strong> The WIRED token is run by the Chimera team through a proxy
+              contract, which means its rules can be replaced by that team at any time, without Inkpawn's approval and
+              without a waiting period. Today WIRED has no pause, blocklist or confiscation, but an upgrade could add
+              restrictions that stop WIRED moving. If that happened, WIRED left as collateral could be stuck, loans could
+              not be closed by selling it, and lenders could lose ETH.
+            </li>
+            <li>
+              <strong>The WIRED market fee can change.</strong> Whoever created the WIRED market can raise its trading fee,
+              which makes selling collateral more expensive.
+            </li>
+            <li>
+              <strong>QUOTRON can be paused, and its market emptied.</strong> The team behind QUOTRON can pause the token
+              and can take the ETH out of its only market at any time. While it is paused you cannot get QUOTRON back, and
+              if the market is emptied a loan cannot be closed by selling it, so lenders could lose ETH.
+            </li>
+          </ul>
+          <p>
+            The pool limits are kept small partly because of these risks, but small limits do not remove them. Only lend or
+            borrow amounts you can afford to lose.
           </p>
         </>
       ),

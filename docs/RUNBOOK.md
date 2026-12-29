@@ -25,7 +25,7 @@ What to do when launching, changing or rescuing InkVault. "Safe" is the partners
 | The token is paused by its team | `pool.setDepositCap(0)` | New loans stop by themselves. Repaying works. Wait, and tell users their collateral is stuck |
 | The market lost its liquidity | `pool.setDepositCap(0)` | Loans cannot be liquidated. Ask borrowers to repay. See "Loan without a market" |
 | The keeper stopped for 10 minutes or more | Restart it | Loans and liquidations return after 30 minutes of prices |
-| The keeper reports liquidations that fail | Read the reason in the log | If the sale is under the floor, wait for the average price to follow, or lower `minSaleBps` for a moment |
+| The keeper reports liquidations that fail | Read the reason in the log | If the sale is under the floor, the keeper falls back to a partial tranche where enabled; if that also fails, wait for the average price to follow, or lower `minSaleBps` for a moment through the timelock |
 | The keeper key leaked | Move its ETH, start it with a new wallet | It has no power over the contracts |
 | A Safe owner's key leaked | Replace that owner in the Safe | The other two can sign the replacement only together with the third: act before the key is lost |
 

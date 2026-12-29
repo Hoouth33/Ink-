@@ -58,8 +58,8 @@ const ALL: Market[] = [
     contracts: readContracts('VITE_', [env.VITE_POOL, env.VITE_VAULT, env.VITE_ORACLE]),
     nft: { one: 'WIRED NFT', many: 'WIRED NFTs', plain: 'not activated', active: 'Activated NFTs (the ones that earn)' },
     risks: {
-      lend: 'The team behind WIRED can change its token contract and the fee of its market. That could hurt lenders.',
-      borrow: 'The team behind WIRED can change its token contract and the fee of its market.',
+      lend: 'WIRED is an upgradeable contract run by another team, which can replace its rules at any time, and the fee of its market can be raised. That could trap collateral and hurt lenders.',
+      borrow: 'WIRED is an upgradeable contract run by another team, which can replace its rules at any time, and the fee of its market can be raised. That could trap your WIRED.',
     },
     demoPrice: 2.35,
   },

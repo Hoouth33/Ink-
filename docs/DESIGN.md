@@ -30,6 +30,7 @@ Admin of every contract: an `Ownable2Step` owner, set to the partners' Safe afte
 3. **Repay:** `pool.repayFor{value}(borrower)`. Never paused.
 4. **Withdraw collateral:** `vault.withdrawCollateral(x, to)` if LTV stays ≤ max LTV and the oracle is safe.
 5. **Liquidate:** anyone calls `vault.liquidate(borrower, minWethOut)` when LTV > liquidation LTV at the liquidation price (see Pricing). Vault sends all the borrower's WIRED to the liquidator, which sells it on the pool and returns WETH to the vault. The sale must bring at least `minSaleBps` of the collateral's value. Vault repays the debt (`pool.repayWithWETH`), pays the caller `liquidationRewardBps` of the debt repaid, sends any surplus to the borrower as ETH, and writes off any shortfall (`pool.writeOff`).
+6. **Partial liquidation:** if a crash leaves the spot far below the TWAP, a full sale cannot clear its floor and step 5 reverts until the average catches down. Anyone can instead call `vault.liquidatePartial(borrower, minWethOut)`, which sells one tranche of at most `partialCloseBps` of the collateral (hard-capped at half) at a lower floor, `partialMinSaleBps` of the tranche's TWAP value (hard floor 25%, and never above `minSaleBps`), then settles exactly as step 5. The remaining collateral and debt stay in place, one tranche per position per `partialCooldown` (10 minutes to 7 days). A remainder worth less than the minimum loan closes the position out instead of being stranded; debt is written off only when no collateral remains. Partial liquidations are disabled while `partialCloseBps == 0`: a fresh deployment starts at 50% / 40% / 30 minutes, but a live vault that upgrades to this code starts disabled and the owner (the timelock) must enable them explicitly. The keeper tries a full liquidation first and falls back to a tranche.
 
 ## Pricing
 
@@ -55,10 +56,10 @@ Trade-offs:
 
 - After a real crash, liquidation waits for the TWAP. On the fork, positions became liquidatable about 30 minutes after a 7 WIRED dump. After a 20 WIRED dump (spot falls to 0.64 ETH) all 7 positions were liquidated within 33 minutes, and lenders lost 0.69 of the 4.9 ETH lent. The caps bound the total loss.
 - After a gap of more than 10 minutes, borrowing and liquidations revert until there are 30 minutes of observations without one. The keeper must keep running.
-- Within the 70% sale floor, the caller of a valid liquidation can sandwich the sale and take part of the borrower's surplus (up to about 0.55 ETH over 5 positions in a fork test; lenders lost nothing). A floor of 80% blocked legitimate liquidations after a 7 WIRED crash, so it stays at 70% until partial liquidations exist.
+- Within the 70% sale floor, the caller of a valid liquidation can sandwich the sale and take part of the borrower's surplus (up to about 0.55 ETH over 5 positions in a fork test; lenders lost nothing). A floor of 80% blocked legitimate liquidations after a 7 WIRED crash, so it stays at 70%.
 - If the price falls and recovers, the TWAP lags behind, so a position can be liquidated shortly after the spot is back up.
 - Someone who holds the price down for around 30 minutes, against arbitrage, can still trigger liquidations. See the next section.
-- The sale floor also holds back a liquidation while the spot is far below the TWAP, or when the position is so large that its own sale moves the price over ~30%. Someone can cause this on purpose by dumping about 10 WIRED before each liquidation, paying the 3% fee both ways every time. The first clears as the TWAP catches up; for the second the Safe can lower the floor, down to 0. Add partial liquidations before raising the caps much.
+- The sale floor also holds back a full liquidation while the spot is far below the TWAP, or when the position is so large that its own sale moves the price over ~30%. Someone can cause this on purpose by dumping about 10 WIRED before each liquidation, paying the 3% fee both ways every time. Partial liquidations (step 6 above) are the mitigation: one bounded tranche at a lower floor clears in a crash instead of waiting for the TWAP, and the tranche cap plus cooldown bound what a caller who manufactured the dip can extract from one position before the price, the borrower or another liquidator reacts. They are not a reason to raise the caps: the hold attack below is unchanged, and a partial tranche is one more sale into a held-down market, so re-run `HoldAttack.t.sol` before raising caps or loosening the tranche parameters.
 
 ### Holding the price down: why the launch cap is 0.7 ETH
 
@@ -70,7 +71,7 @@ The TWAP stops moves inside one transaction, not a real one. Someone can sell ab
 | 1.4 ETH | +0.7 to +0.9 ETH | 0.5 ETH |
 | 0.7 ETH | -0.09 to -0.57 ETH | 0.25 ETH |
 
-What protects lenders and borrowers is therefore that the prize stays below the cost, about 3% of the dump each way. `DeployAll.s.sol` and the Safe batch set the total debt cap to 0.7 ETH and the deposit cap to 2 ETH. With the price already down and the loan at 45% LTV, the attack only just loses, so **do not raise the cap** without a new design (partial liquidations plus a limit on WIRED sold per hour, neither proven yet) or a much deeper WIRED market, and a new run of `HoldAttack.t.sol`. A lower max LTV does not help: more WIRED is sold per ETH of debt. 
+What protects lenders and borrowers is therefore that the prize stays below the cost, about 3% of the dump each way. `DeployAll.s.sol` and the Safe batch set the total debt cap to 0.7 ETH and the deposit cap to 2 ETH. With the price already down and the loan at 45% LTV, the attack only just loses, so **do not raise the cap** without a new design (partial liquidations now exist but are unproven against this attack, and there is still no limit on WIRED sold per hour) or a much deeper WIRED market, and a new run of `HoldAttack.t.sol`. A lower max LTV does not help: more WIRED is sold per ETH of debt. 
 
 The exception is the pool's creator, who can lower the hook fee to 1% first: at today's price they would make about 0.7 ETH even with the launch cap, taken from the borrower. The WIRED team can already replace the token contract, so using WIRED as collateral means trusting them either way.
 
@@ -84,6 +85,7 @@ The same cap limits the opposite attack, holding a pump for 45 minutes and borro
 | Liquidation LTV | 50% | Room for a ~30% drop before liquidation |
 | Liquidation reward | 5% of debt, paid only from proceeds left after lenders are repaid in full | Pays the caller's gas and risk without lenders funding it in a shortfall |
 | Minimum sale result | 70% of value at the liquidation price | Stops a caller from sandwiching the sale |
+| Partial liquidation | Fresh deploy: 50% tranche, 40% floor, 30m cooldown. Live vaults: disabled until the timelock enables it | Clears part of a position in a crash the full-sale floor blocks; tranche cap and cooldown bound sandwich extraction |
 | Pool deposit cap | 2 ETH at launch (contract default 10) | Limits what lenders can lose |
 | Who pays for a bad loan | The protocol's reserves first, then the lenders | Its 15% of the interest is the first loss |
 | Global debt cap | 0.7 ETH at launch (contract default 5) | Keeps attacks unprofitable (see above) |
