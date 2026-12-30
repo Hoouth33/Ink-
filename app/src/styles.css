@@ -2871,3 +2871,107 @@ input[type='range']:disabled {
     visibility: hidden;
   }
 }
+
+/* Literal-NFT collateral loans (only in builds with VITE_NFT_* configured) */
+.nft-loans {
+  padding-block: 48px 72px;
+  min-height: 72vh;
+}
+.nft-loans-head {
+  max-width: 760px;
+  margin: 0 auto 28px;
+  text-align: center;
+}
+.nft-loans-head h1 {
+  font-size: 2.75rem;
+  letter-spacing: -0.035em;
+}
+.nft-loans-head p {
+  margin-top: 12px;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.nft-loans-tabs {
+  justify-content: center;
+  margin-bottom: 24px;
+}
+.nft-market-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 20px;
+}
+.nft-market-head h2 {
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
+}
+.nft-market-links {
+  display: flex;
+  gap: 16px;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.nft-market-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  align-items: start;
+}
+.nft-market-grid .position-card h3 {
+  font-size: 1.125rem;
+}
+.nft-field {
+  margin-top: 20px;
+}
+.nft-field .btn-block {
+  margin-top: 12px;
+}
+.nft-max {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nft-max:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.nft-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.nft-candidates {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.nft-candidates li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--wash);
+}
+.nft-candidates li div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.nft-candidates li span {
+  font-size: 0.875rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
