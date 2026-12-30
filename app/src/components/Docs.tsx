@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { MARKETS, PAWN, PAWN_STAKING } from '../config/markets'
+import { NFT_COLLECTIONS } from '../config/nftLoans'
 import { addressUrl } from '../config/chain'
 import { useMarkets } from '../data/ProtocolProvider'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
@@ -17,8 +18,8 @@ export function Docs({ section }: { section?: string }) {
   const markets = useMarkets()
   const s = markets.find((m) => m.snapshot)?.snapshot
   const bps = (v: bigint | undefined, fallback: string) => (v === undefined ? fallback : fmtBps(v, 0))
-  const maxLtv = bps(s?.vault.maxLtvBps, '35%')
-  const limit = bps(s?.vault.liquidationLtvBps, '50%')
+  const maxLtv = bps(s?.vault.maxLtvBps, '40%')
+  const limit = bps(s?.vault.liquidationLtvBps, '60%')
   const reward = bps(s?.vault.liquidationRewardBps, '5%')
   const rates = s?.pool.rateModel
   const pct = (v: bigint | undefined, fallback: string) => (v === undefined ? fallback : fmtWadPct(v, 0))
@@ -35,9 +36,16 @@ export function Docs({ section }: { section?: string }) {
       body: (
         <>
           <p>
-            Inkpawn is a lending marketplace for liquid NFTs on Ink. People leave tokens that belong to an NFT collection
-            and borrow ETH. Other people supply that ETH and earn the interest. SIPHON is the exception in shape: only
-            its fungible coin is collateral, never the creature ERC-721.
+            Inkpawn is a lending marketplace for liquid NFTs on Ink, with two ways to borrow. In the fungible-token
+            markets you leave WIRED, QUOTRON or SIPHON tokens, fractions included, and borrow ETH. In the NFT loans
+            you deposit the actual NFT itself and get the exact same piece back when you repay. Other people supply
+            the ETH to each pool and earn the interest.
+          </p>
+          <p>
+            The two products have different limits. Fungible markets: borrow up to 40% of the value for WIRED and
+            QUOTRON, 30% for SIPHON, with liquidation at 60%, 60% and 45%. NFT loans: borrow up to 25% of the
+            reference value in all three collections, with liquidation at 40%. Each pool is separate, so a loss in
+            one never reaches the lenders of another.
           </p>
           <p>
             Its markets are {names}. Each token has its own pool, so a loss in one never reaches the people who lend to
@@ -79,8 +87,9 @@ export function Docs({ section }: { section?: string }) {
           </ol>
           <h3>Borrow with part of a token</h3>
           <p>
-            For WIRED and QUOTRON a whole token comes with an NFT, but a part of one is enough for a loan. For SIPHON
-            only the fungible coin counts, not the creature NFT. For the smallest loan, {fmtEth(MIN_LOAN, 2)}, you need
+            For WIRED and QUOTRON a whole token comes with an NFT, but a part of one is enough for a loan in the
+            fungible markets. Holding the actual NFT instead — an activated WIRED, a hardwired QUOTRON terminal or
+            a SIPHON creature? That is what <a href="#nft-loans">NFT loans</a> are for. For the smallest loan, {fmtEth(MIN_LOAN, 2)}, you need
             about:
           </p>
           <div className="scroll" tabIndex={0}>
@@ -122,25 +131,42 @@ export function Docs({ section }: { section?: string }) {
       title: 'NFTs and tokens',
       body: (
         <>
+          <h3>Fungible-token markets</h3>
           <p>
-            These collections pair every ordinary NFT with one token in the same wallet. Two WIRED NFTs mean two WIRED. You
-            leave the token, not the picture, which is why a loan can be made and closed at any time.
+            These collections pair every ordinary NFT with one token in the same wallet. Two WIRED NFTs mean two
+            WIRED. In the fungible markets you leave the token, not the picture, which is why a loan can be made
+            and closed at any time, fractions included.
           </p>
           <ul>
-            <li>When a whole token leaves your wallet, one of its NFTs disappears. You cannot choose which.</li>
+            <li>When a whole token leaves your wallet, one of its NFTs dissolves. You cannot choose which.</li>
             <li>When the token comes back, a new NFT appears, maybe with different art.</li>
             <li>You can leave part of a token, such as 0.5.</li>
-            <li>Activated WIRED NFTs and hardwired QUOTRONS terminals have no token in the wallet, so they cannot be used.</li>
+            <li>Borrow up to 40% of the value for WIRED and QUOTRON, 30% for SIPHON. Liquidation at 60%, 60% and 45%.</li>
           </ul>
           <p>
             <strong>SIPHON works differently.</strong> One whole SIPHON coin can be converted into a creature NFT
-            through a separate contract, and converting a creature back returns 0.95 SIPHON with 5% burned. Only the
-            fungible coin is collateral here: the creature ERC-721 is never taken, never moves with the coin, and
-            stays in your wallet. Leaving SIPHON here changes no NFT.
+            through a separate contract, and converting a creature back returns 0.95 SIPHON with 5% burned. In the
+            fungible SIPHON market only the coin is collateral and leaving it changes no NFT.
           </p>
           <p>
-            <strong>Do not use a wallet that holds a piece you want to keep.</strong>
+            <strong>Do not use a wallet that holds a piece you want to keep</strong> for fungible collateral.
           </p>
+          <h3>NFT loans: the actual NFT</h3>
+          <p>
+            Activated WIRED NFTs, hardwired QUOTRON terminals and SIPHON creatures can be deposited as themselves
+            on the <a href="#nft-loans">NFT loans</a> page. The NFT stays locked with Inkpawn while you borrow, and
+            repaying returns the exact same piece, same tokenId, same art. Borrow up to 25% of the reference value
+            in all three collections; liquidation starts at 40%.
+          </p>
+          <ul>
+            <li>Deposit only through the NFT loans page. A plain transfer to the vault does not register a deposit.</li>
+            <li>
+              Liquidation destroys any rarity premium: a WIRED NFT is redeemed for exactly 1 WIRED, a SIPHON
+              creature converts back to 0.95 SIPHON, and a hardwired QUOTRON terminal is sold in a 3-day Dutch
+              auction because hardwiring cannot be undone.
+            </li>
+            <li>The PAWN staking interest rebate applies to the fungible markets, not to NFT loans.</li>
+          </ul>
         </>
       ),
     },
@@ -154,7 +180,7 @@ export function Docs({ section }: { section?: string }) {
             <li>Open <a href="#borrow">Borrow</a> and pick a token.</li>
             <li>
               Choose how much to leave and how much ETH you want, up to that market's limit of what the tokens are
-              worth ({maxLtv} for WIRED and QUOTRON, 25% for SIPHON; see <a href="#docs/limits">Limits</a>).
+              worth ({maxLtv} for WIRED and QUOTRON, 30% for SIPHON; see <a href="#docs/limits">Limits</a>).
             </li>
             <li>Confirm in your wallet: allow the token, leave it, receive the ETH.</li>
             <li>Repay all or part whenever you want. There is no deadline.</li>
@@ -212,7 +238,8 @@ export function Docs({ section }: { section?: string }) {
       body: (
         <>
           <p>
-            If your loan passes the market's liquidation limit ({limit} for WIRED and QUOTRON, 40% for SIPHON) of the
+            In the fungible markets, if your loan passes the market's liquidation limit ({limit} for WIRED and
+            QUOTRON, 45% for SIPHON) of the
             value of your tokens, anyone can close it. <strong>All the tokens you left are sold</strong>, not only a
             part. The sale pays the loan, the person who closed it earns a reward ({reward} of the debt repaid in the
             WIRED and QUOTRON markets, 8% for SIPHON, paid only from what is left after lenders are repaid in full),
@@ -228,6 +255,14 @@ export function Docs({ section }: { section?: string }) {
             In a fast crash, selling everything at once may not be possible at a protected price. Part of the tokens may
             then be sold first, with the rest left in place, so the loan is reduced instead of waiting. What is left is
             still yours once the remaining loan is repaid.
+          </p>
+          <p>
+            <strong>NFT loans liquidate differently.</strong> The limit is 40% of the reference value in all three
+            collections, against a maximum borrow of 25%. The whole position is liquidated: a WIRED NFT is redeemed
+            for exactly 1 WIRED and sold, a SIPHON creature converts back to 0.95 SIPHON and is sold, and hardwired
+            QUOTRON terminals are sold in a 3-day Dutch auction starting at the reference value and falling to 40%
+            of it, which repaying in full cancels before a sale. Any rarity premium is destroyed in the WIRED and
+            SIPHON conversions. Surplus after the debt and the liquidation reward returns to the borrower in ETH.
           </p>
         </>
       ),
@@ -337,7 +372,9 @@ export function Docs({ section }: { section?: string }) {
           <p>
             The limits are small on purpose. They keep known attacks on these small markets unprofitable. The status
             and caps above are read from the contracts: a deposit cap of 0 with borrowing and collateral paused means
-            a market is deployed but not open yet. SIPHON also caps collateral at 50 SIPHON per wallet.
+            a market is deployed but not open yet. SIPHON also caps collateral at 50 SIPHON per wallet. The NFT loan
+            pools have their own caps, read on the <a href="#nft-loans">NFT loans</a> page: borrow up to 25% of the
+            reference value, liquidation at 40%, in all three collections.
           </p>
           <div className="scroll" tabIndex={0}>
             <table className="plain">
@@ -436,6 +473,10 @@ export function Docs({ section }: { section?: string }) {
             </a>
           </p>
           <p>
+            The report predates the NFT loan contracts and does not cover them: literal-NFT collateral has not had
+            an external audit. It also covers unprivileged attackers only, not the Safe or other privileged roles.
+          </p>
+          <p>
             An audit reduces risk; it does not remove it. The report states its own scope and limits, so read it
             alongside the <a href="#docs/limits">limits</a> and <a href="#docs/control">who is in control</a> sections
             before lending or borrowing.
@@ -468,6 +509,22 @@ export function Docs({ section }: { section?: string }) {
                   <td>PAWN staking vault</td>
                   <td><a href={addressUrl(PAWN_STAKING)} target="_blank" rel="noreferrer">{PAWN_STAKING}</a></td>
                 </tr>
+              )}
+              {NFT_COLLECTIONS.flatMap((c) =>
+                c.contracts
+                  ? (
+                      [
+                        ['NFT collection', c.collection],
+                        ['NFT pool', c.contracts.pool],
+                        ['NFT vault', c.contracts.vault],
+                      ] as const
+                    ).map(([name, address]) => (
+                      <tr key={c.id + name}>
+                        <td>{c.symbol} {name}</td>
+                        <td><a href={addressUrl(address)} target="_blank" rel="noreferrer">{address}</a></td>
+                      </tr>
+                    ))
+                  : [],
               )}
               {MARKETS.flatMap((m) =>
                 m.contracts
