@@ -218,8 +218,9 @@ export default function App() {
             <div className="hero-copy">
               <h1>Borrow ETH against your NFTs. Lend ETH and earn.</h1>
               <p>
-                Get ETH for the tokens behind your WIRED and QUOTRON NFTs, without selling them. The SIPHON market is
-                deployed and opens gradually. Or supply ETH to a pool and earn the interest borrowers pay.
+                Get ETH for the tokens behind your WIRED, QUOTRON and SIPHON NFTs, without selling them — or deposit
+                the NFT itself in NFT loans and get the exact same piece back when you repay. Or supply ETH to a pool
+                and earn the interest borrowers pay.
               </p>
               <div className="hero-cta">
                 <Magnetic>

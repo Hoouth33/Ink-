@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Snapshot } from '../data/types'
-import { aggregateMetrics, marketMetrics, marketStatus, pawnTier, positionHealth, positionTotals, type MarketRead } from './metrics'
+import { aggregateMetrics, marketMetrics, marketStatus, pawnTier, positionHealth, positionTotals, type MarketRead, type NftPoolRead } from './metrics'
 
 const ETH = 10n ** 18n
 
@@ -110,6 +110,31 @@ describe('aggregateMetrics', () => {
     expect(aggregateMetrics([]).status).toBe('empty')
     expect(aggregateMetrics([read()]).tvl).toBe(0n)
   })
+  it('adds literal-NFT pools into supplied, borrowed, cash, collateral and TVL', () => {
+    const nft: NftPoolRead = {
+      supplied: ETH / 5n,
+      borrowed: ETH / 10n,
+      cash: ETH / 10n,
+      collateralValue: ETH / 2n,
+      loading: false,
+      stale: false,
+    }
+    const a = aggregateMetrics([read(snapshot({}))], [nft])
+    expect(a.status).toBe('ready')
+    expect(a.marketsLoaded).toBe(2)
+    expect(a.marketsTotal).toBe(2)
+    expect(a.supplied).toBe((3n * ETH) / 2n + ETH / 5n)
+    expect(a.borrowed).toBe(ETH / 2n + ETH / 10n)
+    expect(a.collateralValue).toBe(2n * ETH + ETH / 2n)
+    expect(a.tvl).toBe(a.supplied + a.collateralValue)
+  })
+  it('marks the aggregate partial when an NFT pool could not be read, without inventing its numbers', () => {
+    const a = aggregateMetrics([read(snapshot({}))], [{ loading: false, stale: false, error: 'rpc down' }])
+    expect(a.status).toBe('partial')
+    expect(a.marketsLoaded).toBe(1)
+    expect(a.marketsTotal).toBe(2)
+    expect(a.supplied).toBe((3n * ETH) / 2n)
+  })
   it('reports zero utilization when nothing is supplied, and propagates staleness', () => {
     const a = aggregateMetrics([read(snapshot({ supplied: 0n, borrowed: 0n }), { stale: true })])
     expect(a.utilization).toBe(0n)
@@ -154,6 +179,17 @@ describe('positionTotals', () => {
     expect(totals.collateralValue).toBe(3n * ETH)
     expect(totals.net).toBe(ETH + 3n * ETH - (45n * ETH) / 100n)
     expect(totals.health).toBe('err')
+    expect(totals.hasPosition).toBe(true)
+  })
+  it('adds the wallet position in literal-NFT pools', () => {
+    const totals = positionTotals(
+      [read(snapshot({ user: { supplied: ETH } }))],
+      [{ loading: false, stale: false, user: { supplied: ETH / 5n, borrowed: ETH / 10n, collateralValue: ETH / 2n } }],
+    )
+    expect(totals.marketsRead).toBe(2)
+    expect(totals.supplied).toBe(ETH + ETH / 5n)
+    expect(totals.borrowed).toBe(ETH / 10n)
+    expect(totals.collateralValue).toBe(ETH / 2n)
     expect(totals.hasPosition).toBe(true)
   })
   it('skips markets without a wallet read instead of zero-filling them', () => {

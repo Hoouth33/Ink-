@@ -5,6 +5,7 @@ import { pawnStakingAbi } from '../abi/pawnStaking'
 import { ink } from '../config/chain'
 import { PAWN_STAKING, USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
+import { useNftPoolReads } from '../data/nftTotals'
 import type { Protocol } from '../data/types'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
 import { marketMetrics, marketStatus, pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
@@ -29,9 +30,10 @@ export function Dashboard() {
   const walletBusy = useWalletBusy()
   const wrongChain = isConnected && chainId !== ink.id
   const showPositions = USE_MOCK || isConnected
-  const totals = positionTotals(markets)
+  const nftPools = useNftPoolReads()
+  const totals = positionTotals(markets, nftPools)
   const hasTotals = showPositions && totals.marketsRead > 0
-  const partial = hasTotals && totals.marketsRead < markets.length
+  const partial = hasTotals && totals.marketsRead < markets.length + nftPools.length
   const anyLoading = markets.some((m) => m.account === 'loading' || (m.loading && !m.snapshot))
   const anyError = markets.some((m) => m.account === 'error' || (!!m.error && !m.snapshot))
   const anyStale = markets.some((m) => m.stale)
@@ -110,7 +112,7 @@ export function Dashboard() {
               <p className="portfolio-caption" role="status">
                 {!hasTotals
                   ? anyLoading ? 'Loading your positions…' : 'Waiting for position data.'
-                  : partial ? `Data from ${totals.marketsRead} of ${markets.length} markets.` : 'Supplied + collateral value − borrowed'}
+                  : partial ? `Data from ${totals.marketsRead} of ${markets.length + nftPools.length} markets.` : 'Supplied + collateral value − borrowed'}
               </p>
             )}
           </div>

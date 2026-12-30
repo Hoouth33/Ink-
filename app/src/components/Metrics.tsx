@@ -1,6 +1,7 @@
 import { m as motion } from 'framer-motion'
 import { USE_MOCK } from '../config/markets'
 import { useMarkets } from '../data/ProtocolProvider'
+import { useNftPoolReads } from '../data/nftTotals'
 import { fmt, fmtBps, fmtEth, fmtWadPct, minBig } from '../lib/format'
 import { aggregateMetrics, marketMetrics, marketStatus, type AggregateMetrics } from '../lib/metrics'
 import { EASE_OUT, fadeUp, revealViewport, stagger } from '../lib/motion'
@@ -32,7 +33,8 @@ const shown = (a: AggregateMetrics, v: bigint) =>
 /** Aggregate protocol numbers under the hero headline. */
 export function HeroMetrics() {
   const markets = useMarkets()
-  const a = aggregateMetrics(markets)
+  const nftPools = useNftPoolReads()
+  const a = aggregateMetrics(markets, nftPools)
   const stats: [string, bigint][] = [
     ['Total value locked', a.tvl],
     ['Total supplied', a.supplied],
@@ -202,7 +204,8 @@ export function MarketCards() {
 /** Aggregate and per-market numbers, all from the same contract reads as the cards. */
 export function MetricsSection() {
   const markets = useMarkets()
-  const a = aggregateMetrics(markets)
+  const nftPools = useNftPoolReads()
+  const a = aggregateMetrics(markets, nftPools)
   const dash = a.status === 'loading' ? 'Loading…' : '—'
   const hasTotals = a.status === 'ready' || a.status === 'partial'
   const suppliedShare = a.tvl > 0n ? Number((a.supplied * 10_000n) / a.tvl) / 100 : 0
@@ -316,7 +319,7 @@ export function MetricsSection() {
         <details className="details metrics-definition">
           <summary>How these figures are calculated</summary>
           <p>
-            Total value locked is supplied ETH plus collateral at each oracle lending price. Supplied ETH already
+            Total value locked is supplied ETH plus collateral at each oracle lending price, across the fungible-token markets and the NFT-loan pools. Supplied ETH already
             includes the ETH currently borrowed. Utilization is the borrowed share of supplied ETH. Rates are yearly and
             change with utilization. Supplied balances and outstanding debt include accrued interest.
           </p>

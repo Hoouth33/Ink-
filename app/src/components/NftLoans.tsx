@@ -478,6 +478,87 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
           </p>
         </section>
 
+        <section className="position-card" aria-labelledby={`nft-${c.id}-deposit`}>
+          <header><h3 id={`nft-${c.id}-deposit`}>Deposit a {copy.piece}</h3></header>
+          <p className="hint">
+            The collections are not enumerable on-chain, so enter a token id and this page verifies it
+            on-chain: that it exists, sits in your wallet, is the right kind, and is not already deposited.
+          </p>
+          {blocker && isConnected && !wrongChain && <p className="notice">{blocker}</p>}
+          {isConnected && !wrongChain && walletNfts === 0n && (
+            <p className="hint">
+              This wallet holds no {c.symbol} NFTs. Connect the wallet that holds your {copy.piece}, then enter
+              its token id below.
+            </p>
+          )}
+          <div className="nft-field">
+            <label className="field-label" htmlFor={`nft-${c.id}-tokenid`}>Token id</label>
+            <div className="amount">
+              <input
+                id={`nft-${c.id}-tokenid`}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="e.g. 2225"
+                value={tokenIdInput}
+                disabled={busy || !isConnected || wrongChain}
+                onChange={(e) => setTokenIdInput(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void checkCandidate()}
+              />
+              <span className="amount-unit">#{c.symbol}</span>
+            </div>
+            {tokenIdInput.trim() && parseTokenId(tokenIdInput) === undefined && (
+              <p className="problem">Enter a plain token id, digits only.</p>
+            )}
+            <BusyButton
+              className="btn btn-block"
+              pending={false}
+              disabled={busy || !isConnected || wrongChain || parseTokenId(tokenIdInput) === undefined}
+              onClick={() => void checkCandidate()}
+            >
+              Check this NFT
+            </BusyButton>
+          </div>
+          {candidates.length > 0 && (
+            <ul className="nft-candidates">
+              {candidates.map(({ tokenId, state }) => {
+                const problem = candidateProblem(state, copy.piece)
+                return (
+                  <li key={tokenId.toString()}>
+                    <div>
+                      <strong>{c.symbol} #{tokenId.toString()}</strong>
+                      <span>{state === 'checking' ? 'Checking on-chain…' : state === 'eligible' ? 'Eligible collateral' : problem}</span>
+                    </div>
+                    {state === 'eligible' ? (
+                      <BusyButton
+                        className="btn"
+                        pending={progress?.label === `Deposit ${c.symbol} #${tokenId.toString()}`}
+                        disabled={busy || !configMatches || !!blocker}
+                        onClick={() => void deposit(tokenId)}
+                      >
+                        Deposit
+                      </BusyButton>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-quiet"
+                        disabled={busy || state === 'checking'}
+                        onClick={() => setCandidates((list) => list.filter((x) => x.tokenId !== tokenId))}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <p className="hint">
+            Whole-position liquidation: if the loan passes the liquidation limit, every NFT in this
+            position is converted or auctioned together. Do not deposit a piece you cannot lose.
+            Repay in full and each NFT returns exactly as deposited.
+          </p>
+        </section>
+
         <section className="position-card" aria-labelledby={`nft-${c.id}-position`}>
           <header><h3 id={`nft-${c.id}-position`}>Your position</h3></header>
           {!isConnected ? (
@@ -616,81 +697,6 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
               )}
             </>
           )}
-        </section>
-
-        <section className="position-card" aria-labelledby={`nft-${c.id}-deposit`}>
-          <header><h3 id={`nft-${c.id}-deposit`}>Deposit a {copy.piece}</h3></header>
-          <p className="hint">
-            The collections are not enumerable on-chain, so enter a token id and this page verifies it
-            on-chain: that it exists, sits in your wallet, is the right kind, and is not already deposited.
-          </p>
-          {blocker && isConnected && !wrongChain && <p className="notice">{blocker}</p>}
-          <div className="nft-field">
-            <label className="field-label" htmlFor={`nft-${c.id}-tokenid`}>Token id</label>
-            <div className="amount">
-              <input
-                id={`nft-${c.id}-tokenid`}
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="e.g. 2225"
-                value={tokenIdInput}
-                disabled={busy || !isConnected || wrongChain}
-                onChange={(e) => setTokenIdInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && void checkCandidate()}
-              />
-              <span className="amount-unit">#{c.symbol}</span>
-            </div>
-            {tokenIdInput.trim() && parseTokenId(tokenIdInput) === undefined && (
-              <p className="problem">Enter a plain token id, digits only.</p>
-            )}
-            <BusyButton
-              className="btn btn-block"
-              pending={false}
-              disabled={busy || !isConnected || wrongChain || parseTokenId(tokenIdInput) === undefined}
-              onClick={() => void checkCandidate()}
-            >
-              Check this NFT
-            </BusyButton>
-          </div>
-          {candidates.length > 0 && (
-            <ul className="nft-candidates">
-              {candidates.map(({ tokenId, state }) => {
-                const problem = candidateProblem(state, copy.piece)
-                return (
-                  <li key={tokenId.toString()}>
-                    <div>
-                      <strong>{c.symbol} #{tokenId.toString()}</strong>
-                      <span>{state === 'checking' ? 'Checking on-chain…' : state === 'eligible' ? 'Eligible collateral' : problem}</span>
-                    </div>
-                    {state === 'eligible' ? (
-                      <BusyButton
-                        className="btn"
-                        pending={progress?.label === `Deposit ${c.symbol} #${tokenId.toString()}`}
-                        disabled={busy || !configMatches || !!blocker}
-                        onClick={() => void deposit(tokenId)}
-                      >
-                        Deposit
-                      </BusyButton>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-quiet"
-                        disabled={busy || state === 'checking'}
-                        onClick={() => setCandidates((list) => list.filter((x) => x.tokenId !== tokenId))}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-          <p className="hint">
-            Whole-position liquidation: if the loan passes the liquidation limit, every NFT in this
-            position is converted or auctioned together. Do not deposit a piece you cannot lose.
-            Repay in full and each NFT returns exactly as deposited.
-          </p>
         </section>
 
         <section className="position-card" aria-labelledby={`nft-${c.id}-lend`}>
