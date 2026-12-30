@@ -17,7 +17,8 @@ import {IInkVaultOracle} from "../interfaces/IInkVaultOracle.sol";
 import {IInkVaultLiquidator} from "../interfaces/IInkVaultLiquidator.sol";
 import {IMarketPart} from "../interfaces/IMarketPart.sol";
 import {IWETH} from "../interfaces/external/IChimeraToken404.sol";
-import {IWiredCollection, IWiredToken, IWiredRewards, IQuotronNftToken, ISiphonCollection} from "./NftCollections.sol";
+import {IWiredCollection, IWiredToken, IQuotronNftToken} from "./NftCollections.sol";
+import {NftLiquidationLib} from "./NftLiquidationLib.sol";
 
 /// @title InkNftVault
 /// @notice Borrowing ETH against a literal NFT, one vault (and one separate InkVaultPool) per
@@ -425,77 +426,23 @@ contract InkNftVault is Initializable, UUPSUpgradeable, Ownable2StepUpgradeable,
         uint256 debt = pool.debtOf(borrower);
         if (debt == 0 || debt * BPS <= value * liquidationLtvBps) revert NotLiquidatable();
 
-        proceeds = _convertAndSell(_clearPosition(borrower), value, minProceeds);
+        proceeds = NftLiquidationLib.convertAndSell(
+            NftLiquidationLib.Ctx(
+                uint8(kind),
+                address(collection),
+                address(token),
+                address(WETH),
+                rewards,
+                address(liquidator),
+                minSaleBps
+            ),
+            _clearPosition(borrower),
+            value,
+            minProceeds
+        );
 
         (uint256 repaid, uint256 reward, uint256 badDebt) = _settle(borrower, proceeds, debt, msg.sender);
         emit Liquidated(borrower, msg.sender, count, proceeds, repaid, reward, badDebt);
-    }
-
-    /// @dev Convert a detached position to the fungible token and sell it, enforcing the
-    /// sale floor on total proceeds (rewards included). Returns total WETH proceeds.
-    function _convertAndSell(uint256[] memory ids, uint256 value, uint256 minProceeds)
-        internal
-        returns (uint256 proceeds)
-    {
-        uint256 rewardsProceeds;
-        uint256 fungible;
-        if (kind == Kind.Wired) {
-            rewardsProceeds = _claimWiredRewards(ids);
-            fungible = _redeemWired(ids);
-        } else {
-            fungible = _surfaceSiphon(ids);
-        }
-        uint256 floorTotal = Math.max(minProceeds, value * minSaleBps / BPS);
-        uint256 saleFloor = floorTotal > rewardsProceeds ? floorTotal - rewardsProceeds : 0;
-        proceeds = rewardsProceeds + _sell(fungible, saleFloor);
-    }
-
-    /// @dev Claim every NFT's pending rewards into the vault and pay the credit out, so the
-    /// rewards add to the liquidation proceeds instead of dying with the redeemed NFTs.
-    /// Best-effort: a rewards outage must not block the liquidation itself, so failures are
-    /// swallowed and only what actually arrived (WETH, or ETH wrapped here) is counted.
-    function _claimWiredRewards(uint256[] memory ids) internal returns (uint256 claimed) {
-        uint256 wethBefore = WETH.balanceOf(address(this));
-        uint256 ethBefore = address(this).balance;
-        for (uint256 i; i < ids.length; ++i) {
-            try IWiredCollection(address(collection)).claimRewards(ids[i]) {} catch {}
-        }
-        try IWiredRewards(rewards).claimCredit() {} catch {}
-        uint256 ethDelta = address(this).balance - ethBefore;
-        if (ethDelta > 0) WETH.deposit{value: ethDelta}();
-        claimed = WETH.balanceOf(address(this)) - wethBefore;
-    }
-
-    /// @dev Redeem each NFT for its fungible backing. Returns what actually arrived, so a
-    /// future fee in the (upgradeable) token would show up as lower proceeds against the sale
-    /// floor rather than as stuck accounting.
-    function _redeemWired(uint256[] memory ids) internal returns (uint256 fungible) {
-        uint256 before = token.balanceOf(address(this));
-        for (uint256 i; i < ids.length; ++i) {
-            IWiredToken(address(token)).redeem(ids[i]);
-        }
-        fungible = token.balanceOf(address(this)) - before;
-        if (fungible == 0) revert LiquidatorShortfall();
-    }
-
-    /// @dev Surface creatures for exactly 0.95 SIPHON each. Any other `changeOut` would attach
-    /// a swap to the conversion; the empty data and exact amount keep it a plain conversion.
-    function _surfaceSiphon(uint256[] memory ids) internal returns (uint256 fungible) {
-        uint256 before = token.balanceOf(address(this));
-        ISiphonCollection(address(collection)).surface(ids, 0.95e18 * ids.length, address(this), "");
-        fungible = token.balanceOf(address(this)) - before;
-        if (fungible == 0) revert LiquidatorShortfall();
-    }
-
-    /// @dev Send the fungible token to this vault's dedicated liquidator and sell it.
-    /// Returns the WETH that actually arrived.
-    function _sell(uint256 amount, uint256 minWethOut) internal returns (uint256 proceeds) {
-        IInkVaultLiquidator liq = liquidator;
-        token.safeTransfer(address(liq), amount);
-        uint256 wethBefore = WETH.balanceOf(address(this));
-        uint256 reported = liq.sellCollateral(amount, minWethOut, address(this));
-        proceeds = WETH.balanceOf(address(this)) - wethBefore;
-        if (proceeds < reported || proceeds < minWethOut) revert LiquidatorShortfall();
     }
 
     // =====================================================================
@@ -626,72 +573,18 @@ contract InkNftVault is Initializable, UUPSUpgradeable, Ownable2StepUpgradeable,
     // Proceeds split (shared by conversion liquidation and auction)
     // =====================================================================
 
-    /// @dev Split proceeds with the keeper reward subordinated to the lenders (the N-1
-    /// lesson from the fungible markets):
-    ///   - proceeds >= debt * (1 + r): repay all, reward = debt * r, surplus to the borrower.
-    ///   - otherwise: repaid = min(debt, proceeds), reward = proceeds - repaid, and any debt
-    ///     left over is written off. Lenders are made whole before the keeper earns anything,
-    ///     and in a deeper shortfall every wei goes to the lenders first.
-    function _split(uint256 proceeds, uint256 debt)
-        internal
-        view
-        returns (uint256 toRepay, uint256 reward, uint256 surplus)
-    {
-        uint256 fullCost = debt + debt * liquidationRewardBps / BPS;
-        if (proceeds >= fullCost) {
-            toRepay = debt;
-            reward = fullCost - debt;
-            surplus = proceeds - fullCost;
-        } else {
-            toRepay = Math.min(debt, proceeds);
-            reward = proceeds - toRepay;
-        }
-    }
-
-    /// @dev Split `proceeds` (held as WETH), repay the pool, write off any shortfall, and pay
-    /// the reward and the borrower surplus out.
+    /// @dev Split and settle proceeds via the liquidation library (see NftLiquidationLib).
     function _settle(address borrower, uint256 proceeds, uint256 debt, address rewardRecipient)
         internal
         returns (uint256 repaid, uint256 reward, uint256 badDebt)
     {
-        uint256 surplus;
-        (repaid, reward, surplus) = _repayFromProceeds(borrower, proceeds, debt);
-        badDebt = pool.debtOf(borrower);
-        if (badDebt > 0) pool.writeOff(borrower, badDebt);
-        _payOut(rewardRecipient, reward);
-        _payOut(borrower, surplus);
-    }
-
-    /// @dev Split `proceeds` (already held as WETH) and repay what the pool will take.
-    /// Anything the pool does not take goes back to the borrower as surplus.
-    function _repayFromProceeds(address borrower, uint256 proceeds, uint256 debt)
-        internal
-        returns (uint256 repaid, uint256 reward, uint256 surplus)
-    {
-        uint256 toRepay;
-        (toRepay, reward, surplus) = _split(proceeds, debt);
-        if (toRepay > 0) {
-            IERC20(address(WETH)).forceApprove(address(pool), toRepay);
-            repaid = pool.repayWithWETH(borrower, toRepay);
-            surplus += toRepay - repaid;
-        }
-    }
-
-    /// @dev Pay `amount` of the vault's WETH out as native ETH, falling back to WETH when the
-    /// recipient rejects ETH, so a payout can never block a liquidation or an auction.
-    function _payOut(address to, uint256 amount) internal {
-        if (amount == 0) return;
-        WETH.withdraw(amount);
-        _payEthOrWeth(to, amount);
+        return NftLiquidationLib.settle(
+            address(pool), address(WETH), borrower, proceeds, debt, rewardRecipient, liquidationRewardBps
+        );
     }
 
     function _payEthOrWeth(address to, uint256 amount) internal {
-        (bool ok,) = payable(to).call{value: amount, gas: PAYOUT_ETH_GAS}("");
-        if (!ok) {
-            WETH.deposit{value: amount}();
-            if (!WETH.transfer(to, amount)) revert TransferFailed();
-        }
-        emit Payout(to, amount, !ok);
+        NftLiquidationLib.payEthOrWeth(address(WETH), to, amount);
     }
 
     // =====================================================================
