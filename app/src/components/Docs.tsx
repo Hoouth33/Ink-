@@ -49,14 +49,13 @@ export function Docs({ section }: { section?: string }) {
           </p>
           {siphon && (
             <p>
-              <strong>SIPHON is deployed but {siphonStatus?.closed ? 'not open yet' : 'opening gradually'}.</strong>{' '}
+              <strong>SIPHON is {siphonStatus?.closed ? 'deployed but not open yet' : 'open'}.</strong>{' '}
               {siphonStatus?.closed
                 ? 'Its pool, vault, oracle and liquidator are on Ink and owned by the Safe, with a deposit cap of 0 and borrowing and collateral paused on-chain. '
-                : 'Its contracts are on Ink and owned by the Safe. '}
-              It opens gradually, only as the Safe raises the caps and unpauses it, starting from conservative limits:
-              0.35 ETH of loans in total, 0.1 ETH per wallet, borrowing up to 25% of the value, liquidation at 40%, and
-              at most 50 SIPHON of collateral per wallet. Until a step is unpaused on-chain, this site shows it as
-              closed and will not offer the transaction.
+                : 'Its pool, vault, oracle and liquidator are on Ink and owned by the Safe, and lending and borrowing are open. '}
+              Limits stay conservative: 0.35 ETH of loans in total, 0.1 ETH per wallet, borrowing up to 30% of the
+              value, liquidation at 45%, and at most 50 SIPHON of collateral per wallet. The status and caps shown on
+              this site are read from the contracts.
             </p>
           )}
         </>
@@ -112,8 +111,7 @@ export function Docs({ section }: { section?: string }) {
           <p>
             Each purchase and each sale of WIRED and QUOTRON costs about 3% in market fees; SIPHON trades through two
             pools (SIPHON to HKT to ETH) at about 3.97% in combined hook fees. Their prices can fall while you hold
-            them. A loan is only possible when somebody has supplied ETH to that pool, and the SIPHON market is still
-            opening gradually.
+            them. A loan is only possible when somebody has supplied ETH to that pool.
           </p>
         </>
       ),
@@ -339,8 +337,7 @@ export function Docs({ section }: { section?: string }) {
           <p>
             The limits are small on purpose. They keep known attacks on these small markets unprofitable. The status
             and caps above are read from the contracts: a deposit cap of 0 with borrowing and collateral paused means
-            the market is deployed but not open yet, as SIPHON is while it opens gradually through the Safe. SIPHON
-            also caps collateral at 50 SIPHON per wallet.
+            a market is deployed but not open yet. SIPHON also caps collateral at 50 SIPHON per wallet.
           </p>
           <div className="scroll" tabIndex={0}>
             <table className="plain">
@@ -407,8 +404,7 @@ export function Docs({ section }: { section?: string }) {
               SIPHON to HKT to ETH through Hookit/Uniswap v4 hooks that take about 3.97% combined, cap a single swap
               at about 1% of SIPHON supply, and allow one HKT swap per block. Whether either pool's liquidity is locked
               and whether the SIPHON and HKT contracts can be changed or paused has not been verified, so treat those
-              contracts as trusted third parties. That is why SIPHON's caps start far smaller than the other markets'
-              and the market opens gradually.
+              contracts as trusted third parties. That is why SIPHON's caps stay far smaller than the other markets'.
             </li>
           </ul>
           <p>
@@ -499,10 +495,9 @@ export function Docs({ section }: { section?: string }) {
             The SIPHON contracts above are deployed on Ink and owned by the Safe.{' '}
             {siphonStatus?.closed
               ? 'The market is closed for now: the pool deposit cap is 0 and borrowing and collateral are paused on-chain. '
-              : 'The market is opening gradually through the Safe. '}
-            Opening is gradual and on-chain: the Safe raises the deposit cap and unpauses collateral and borrowing in
-            steps, within the conservative caps in <a href="#docs/limits">Limits</a>. This site reads those pauses
-            and caps live, so it shows SIPHON as closed until each step actually happens.
+              : 'The market is open for lending and borrowing. '}
+            Caps stay conservative, as listed in <a href="#docs/limits">Limits</a>, and this site reads the pauses
+            and caps live from the contracts.
           </p>
         )}
         </>

@@ -18,6 +18,30 @@ export type MarketRead = {
   stale: boolean
 }
 
+/**
+ * One literal-NFT pool as the data layer reports it. These pools sit beside the fungible
+ * markets, so protocol totals add them in; a pool whose read is missing never contributes
+ * invented numbers, it only makes the aggregate partial.
+ */
+export type NftPoolRead = {
+  /** ETH supplied by lenders (pool totalAssets, interest included) */
+  supplied?: bigint
+  /** ETH currently borrowed (pool totalDebt, interest included) */
+  borrowed?: bigint
+  /** ETH free in the pool right now */
+  cash?: bigint
+  /** locked NFTs valued at the vault reference value, in ETH */
+  collateralValue?: bigint
+  loading: boolean
+  error?: string
+  stale: boolean
+  /** the connected wallet in this pool, when read */
+  user?: { supplied: bigint; borrowed: bigint; collateralValue: bigint }
+}
+
+const nftLoaded = (r: NftPoolRead) =>
+  r.supplied !== undefined && r.borrowed !== undefined && r.cash !== undefined && r.collateralValue !== undefined
+
 export type MarketMetrics = {
   /** ETH supplied by lenders (pool totalAssets, interest included) */
   supplied: bigint
@@ -120,8 +144,9 @@ export type AggregateMetrics = {
  * With nothing loaded the sums are zero and status says why: still loading,
  * reads failing, or no market configured at all.
  */
-export function aggregateMetrics(reads: MarketRead[]): AggregateMetrics {
+export function aggregateMetrics(reads: MarketRead[], nftPools: NftPoolRead[] = []): AggregateMetrics {
   const loaded = reads.filter((r) => r.snapshot)
+  const nftLoadedPools = nftPools.filter(nftLoaded)
   const sums = loaded.reduce(
     (acc, r) => {
       const m = marketMetrics(r.snapshot!)
@@ -135,21 +160,30 @@ export function aggregateMetrics(reads: MarketRead[]): AggregateMetrics {
     },
     { supplied: 0n, borrowed: 0n, cash: 0n, collateralValue: 0n, tvl: 0n },
   )
+  for (const r of nftLoadedPools) {
+    sums.supplied += r.supplied!
+    sums.borrowed += r.borrowed!
+    sums.cash += r.cash!
+    sums.collateralValue += r.collateralValue!
+    sums.tvl += r.supplied! + r.collateralValue!
+  }
+  const total = reads.length + nftPools.length
+  const loadedCount = loaded.length + nftLoadedPools.length
   const status: AggregateStatus =
-    reads.length === 0
+    total === 0
       ? 'empty'
-      : loaded.length === reads.length
+      : loadedCount === total
         ? 'ready'
-        : loaded.length > 0
+        : loadedCount > 0
           ? 'partial'
-          : reads.some((r) => r.error)
+          : reads.some((r) => r.error) || nftPools.some((r) => r.error)
             ? 'error'
             : 'loading'
   return {
     status,
-    marketsLoaded: loaded.length,
-    marketsTotal: reads.length,
-    stale: reads.some((r) => r.stale),
+    marketsLoaded: loadedCount,
+    marketsTotal: total,
+    stale: reads.some((r) => r.stale) || nftPools.some((r) => r.stale),
     ...sums,
     utilization: sums.supplied === 0n ? 0n : (sums.borrowed * WAD) / sums.supplied,
   }
@@ -198,7 +232,7 @@ export type PositionTotals = {
 const HEALTH_RANK: Record<HealthLevel, number> = { none: 0, ok: 1, warn: 2, err: 3, liquidatable: 4 }
 
 /** The connected wallet across markets. Markets without a user read are skipped, not zero-filled. */
-export function positionTotals(reads: MarketRead[]): PositionTotals {
+export function positionTotals(reads: MarketRead[], nftPools: NftPoolRead[] = []): PositionTotals {
   let supplied = 0n
   let borrowed = 0n
   let collateralValue = 0n
@@ -213,6 +247,13 @@ export function positionTotals(reads: MarketRead[]): PositionTotals {
     collateralValue += user.collateralValue
     const h = positionHealth(r.snapshot).level
     if (HEALTH_RANK[h] > HEALTH_RANK[health]) health = h
+  }
+  for (const r of nftPools) {
+    if (!r.user) continue
+    marketsRead++
+    supplied += r.user.supplied
+    borrowed += r.user.borrowed
+    collateralValue += r.user.collateralValue
   }
   return {
     marketsRead,
