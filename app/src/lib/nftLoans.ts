@@ -83,6 +83,46 @@ export function fallBeforeLiquidationBps(args: {
   return ((collateralValue - liquidationValue) * 10_000n) / collateralValue
 }
 
+const maxBig = (a: bigint, b: bigint) => (a > b ? a : b)
+const minBig = (a: bigint, b: bigint) => (a < b ? a : b)
+
+/**
+ * Room left under an NFT pool's lender deposit cap. Interest accrues every second, so an
+ * amount exactly at the cap when the page reads it is over it when the transaction runs:
+ * leave a margin proportional to the debt, as the fungible markets do.
+ */
+export function lenderDepositRoom(args: {
+  depositCap: bigint
+  totalAssets: bigint
+  totalDebt: bigint
+}): bigint {
+  return maxBig(0n, args.depositCap - args.totalAssets - args.totalDebt / 10_000n)
+}
+
+/** Most ETH a lender can deposit right now: the cap room, limited to what they can spend. */
+export function maxLenderDeposit(args: {
+  depositCap: bigint
+  totalAssets: bigint
+  totalDebt: bigint
+  available: bigint
+}): bigint {
+  return minBig(lenderDepositRoom(args), maxBig(0n, args.available))
+}
+
+/**
+ * Most a lender can take out. With loans open, balances grow and the free ETH shrinks a
+ * little every second, so leave a margin when the free ETH is the limit. Without loans
+ * nothing moves and everything supplied can go.
+ */
+export function maxLenderWithdrawal(args: {
+  supplied: bigint
+  cash: bigint
+  totalDebt: bigint
+}): bigint {
+  const free = args.totalDebt > 0n ? args.cash - args.cash / 1000n : args.cash
+  return minBig(args.supplied, maxBig(0n, free))
+}
+
 /** Auction timing: Dutch auction runs 3 days from startTime, then sits at the floor. */
 export const AUCTION_DURATION_SECONDS = 3n * 24n * 60n * 60n
 

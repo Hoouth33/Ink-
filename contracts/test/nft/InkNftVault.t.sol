@@ -486,17 +486,14 @@ contract InkNftVaultTest is NftVaultBase {
         vm.prank(keeper);
         quotron.vault.startAuction(alice);
 
+        // Borrows and withdrawals stay locked while the auction is live. Deposits do not:
+        // topping up is a rescue path, covered by the top-up tests below.
         vm.prank(alice);
         vm.expectRevert(InkNftVault.AuctionActive.selector);
         quotron.vault.borrow(0.01 ether);
         vm.prank(alice);
         vm.expectRevert(InkNftVault.AuctionActive.selector);
         quotron.vault.withdrawNft(1, alice);
-        quotron.collection.mint(alice, 2, true);
-        quotron.token.setHardwired(2, true);
-        vm.prank(alice);
-        vm.expectRevert(InkNftVault.AuctionActive.selector);
-        quotron.collection.safeTransferFrom(alice, address(quotron.vault), 2);
     }
 
     function test_auction_borrowerRepaysInFullAndCancels() public {
@@ -543,6 +540,92 @@ contract InkNftVaultTest is NftVaultBase {
         assertEq(quotron.pool.debtOf(alice), 0);
         assertEq(quotron.pool.totalDebt(), 0);
         assertEq(keeper.balance, keeperBefore);
+    }
+
+    function test_auction_expiredTopUpRestartDoesNotAnchorToStaleFloor() public {
+        _quotronLiquidatable();
+        vm.prank(keeper);
+        quotron.vault.startAuction(alice);
+        // One NFT auctioned from the 0.7 ETH reference value down to a 0.28 ETH floor.
+        assertEq(quotron.vault.auctionOf(alice).floorPrice, 0.28 ether);
+
+        // The auction expires unsold and the borrower then deposits a second NFT. The
+        // expired record must not price both NFTs at the old one-NFT floor: the deposit
+        // scales the recorded prices to the enlarged position.
+        vm.warp(block.timestamp + 3 days + 1);
+        _deposit(quotron, InkNftVault.Kind.Quotron, alice, 2);
+        assertEq(quotron.vault.positionCount(alice), 2);
+        assertEq(quotron.vault.auctionOf(alice).startPrice, 1.4 ether);
+        assertEq(quotron.vault.auctionOf(alice).floorPrice, 0.56 ether);
+
+        // The price falls further (reference 0.35 ETH per NFT, 0.7 ETH for the position,
+        // threshold 0.28 ETH against ~0.35 ETH of debt), so the position is liquidatable
+        // again and the auction restarts. It anchors to the scaled floor, not the stale
+        // 0.28 ETH floor that priced a single NFT.
+        quotron.oracle.set(0.5 ether, true);
+        assertTrue(quotron.vault.isLiquidatable(alice));
+        vm.prank(keeper);
+        quotron.vault.startAuction(alice);
+        assertEq(quotron.vault.auctionPrice(alice), 0.56 ether);
+        assertEq(quotron.vault.auctionOf(alice).floorPrice, 0.224 ether);
+
+        // A buyer at the restart price receives both NFTs and the debt is settled.
+        vm.prank(bob);
+        quotron.vault.buyAuction{value: 0.56 ether}(alice);
+        assertEq(quotron.collection.ownerOf(1), bob);
+        assertEq(quotron.collection.ownerOf(2), bob);
+        assertEq(quotron.pool.debtOf(alice), 0);
+    }
+
+    function test_auction_topUpDuringAuctionScalesPricePerNft() public {
+        _quotronLiquidatable();
+        // Deeper crash before the auction starts: reference 0.35 ETH, threshold 0.14 ETH
+        // against 0.35 ETH of debt, so one top-up cannot restore health on its own.
+        quotron.oracle.set(0.5 ether, true);
+        vm.prank(keeper);
+        quotron.vault.startAuction(alice);
+        assertEq(quotron.vault.auctionPrice(alice), 0.35 ether);
+
+        vm.warp(block.timestamp + 1.5 days);
+        assertEq(quotron.vault.auctionPrice(alice), 0.245 ether);
+
+        // Topping up mid-auction is allowed and scales the whole-position price, keeping
+        // the per-NFT price the market already saw instead of selling both NFTs at the
+        // one-NFT price (or resetting the auction to the full reference value).
+        _deposit(quotron, InkNftVault.Kind.Quotron, alice, 2);
+        assertEq(quotron.vault.auctionOf(alice).startPrice, 0.7 ether);
+        assertEq(quotron.vault.auctionOf(alice).floorPrice, 0.28 ether);
+        assertEq(quotron.vault.auctionPrice(alice), 0.49 ether);
+
+        // Still liquidatable (0.7 ETH of collateral, 0.28 ETH threshold, ~0.35 ETH debt),
+        // so the sale settles at the scaled price and the buyer receives both NFTs.
+        assertTrue(quotron.vault.isLiquidatable(alice));
+        vm.prank(bob);
+        quotron.vault.buyAuction{value: 0.49 ether}(alice);
+        assertEq(quotron.collection.ownerOf(1), bob);
+        assertEq(quotron.collection.ownerOf(2), bob);
+        assertEq(quotron.pool.debtOf(alice), 0);
+    }
+
+    function test_auction_topUpRestoresHealthAndCancels() public {
+        _quotronLiquidatable();
+        vm.prank(keeper);
+        quotron.vault.startAuction(alice);
+
+        // A second NFT takes the position to 1.4 ETH of reference value against 0.35 ETH
+        // of debt: healthy again, so the live auction can no longer settle.
+        _deposit(quotron, InkNftVault.Kind.Quotron, alice, 2);
+        assertFalse(quotron.vault.isLiquidatable(alice));
+        vm.prank(bob);
+        vm.expectRevert(InkNftVault.NotLiquidatable.selector);
+        quotron.vault.buyAuction{value: 1.4 ether}(alice);
+
+        // Anyone can clear the auction, leaving the topped-up position intact.
+        quotron.vault.cancelAuction(alice);
+        assertEq(quotron.vault.auctionPrice(alice), 0);
+        assertEq(quotron.vault.positionCount(alice), 2);
+        assertEq(quotron.collection.ownerOf(1), address(quotron.vault));
+        assertEq(quotron.collection.ownerOf(2), address(quotron.vault));
     }
 
     function test_auction_healthyPositionCannotStartOrSettle() public {

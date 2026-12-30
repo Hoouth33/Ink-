@@ -8,12 +8,15 @@ import { nftCollectionAbi, nftOracleAbi, nftPoolAbi, nftVaultAbi, quotronTokenAb
 import { addressUrl, ink } from '../config/chain'
 import { NFT_COLLECTIONS, NFT_CONFIG_PROBLEM, type NftCollection, type NftCollectionId } from '../config/nftLoans'
 import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/wagmi'
-import { aprFromRate, fmtBps, fmtEth, fmtWadPct, parseAmount, toInput } from '../lib/format'
+import { aprFromRate, fmt, fmtBps, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, parseAmount, toInput } from '../lib/format'
 import {
   auctionState,
   candidateProblem,
   depositBlocker,
   fallBeforeLiquidationBps,
+  lenderDepositRoom,
+  maxLenderDeposit,
+  maxLenderWithdrawal,
   parseTokenId,
   referenceValuePerNft,
   type Candidate,
@@ -70,7 +73,8 @@ export function NftLoans({ collectionId }: { collectionId?: NftCollectionId }) {
         <p>
           Deposit the actual NFT, borrow ETH against it, repay and get the exact same NFT back.
           The NFT stays locked in the vault while the loan is open. Staking PAWN still earns its
-          share of protocol fees and an interest rebate on loans here, as in every market.
+          share of protocol fees; the PAWN interest rebate applies to the fungible-token markets,
+          not to NFT loans.
         </p>
       </header>
       {NFT_CONFIG_PROBLEM && <Alert kind="err" title="Configuration problem">{NFT_CONFIG_PROBLEM}</Alert>}
@@ -99,6 +103,9 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [borrowInput, setBorrowInput] = useState('')
   const [repayInput, setRepayInput] = useState('')
+  const [lendInput, setLendInput] = useState('')
+  const [takeOutInput, setTakeOutInput] = useState('')
+  const [takeOutAll, setTakeOutAll] = useState(false)
 
   const vaultCall = { address: vault, abi: nftVaultAbi, chainId: ink.id } as const
   const poolCall = { address: pool, abi: nftPoolAbi, chainId: ink.id } as const
@@ -135,14 +142,28 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
       { ...vaultCall, functionName: 'auctionPrice', args: [who] },
       { ...poolCall, functionName: 'debtOf', args: [who] },
       { address: c.collection, abi: nftCollectionAbi, chainId: ink.id, functionName: 'balanceOf', args: [who] },
+      { ...poolCall, functionName: 'totalAssets' },
+      { ...poolCall, functionName: 'supplyRatePerSecond' },
+      { ...poolCall, functionName: 'utilization' },
+      { ...poolCall, functionName: 'sharesOf', args: [who] },
     ],
     query: { refetchInterval: REFETCH_MS },
   })
   const eth = useBalance({ address, chainId: ink.id, query: { enabled: !!address, refetchInterval: REFETCH_MS } })
+  // What the lender shares are worth now, interest included; priced by the pool itself.
+  const lenderSharesRead = reads.data?.[31] as { status: string; result?: bigint } | undefined
+  const lenderShares = lenderSharesRead?.status === 'success' ? lenderSharesRead.result : undefined
+  const suppliedRead = useReadContracts({
+    allowFailure: true,
+    contracts: [{ ...poolCall, functionName: 'convertToAssets', args: [lenderShares ?? 0n] }],
+    query: { enabled: !!address && lenderShares !== undefined, refetchInterval: REFETCH_MS },
+  })
+  const suppliedResult = suppliedRead.data?.[0] as { status: string; result?: bigint } | undefined
+  const supplied = suppliedResult?.status === 'success' ? suppliedResult.result : undefined
   const tx = useTx({
     mode: 'chain',
     wait: waitForInkTransaction,
-    refresh: () => Promise.all([reads.refetch(), eth.refetch()]),
+    refresh: () => Promise.all([reads.refetch(), suppliedRead.refetch(), eth.refetch()]),
   })
   const { busy, progress } = tx
 
@@ -178,6 +199,10 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
   const auctionPriceNow = result<bigint>(25)
   const debt = result<bigint>(26)
   const walletNfts = result<bigint>(27)
+  const poolTotalAssets = result<bigint>(28)
+  const supplyRate = result<bigint>(29)
+  const utilization = result<bigint>(30)
+  const shares = result<bigint>(31)
 
   const configMatches =
     kind !== undefined &&
@@ -204,11 +229,17 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
   const auctionLive = !!auctionNow?.live
   const notOpen = depositPaused === true && borrowPaused === true && debt === 0n
 
-  const send = async (label: string, call: Parameters<typeof simulateContract>[1]) => {
+  const send = async (
+    label: string,
+    call: Parameters<typeof simulateContract>[1] | (() => Promise<Parameters<typeof simulateContract>[1]>),
+  ) => {
     if (!address || wrongChain || !configMatches) return false
     return tx.run(label, async () => {
       requireInkWallet(address)
-      const full = { ...call, account: address, chainId: ink.id }
+      // A resolver reads fresh state first (for example the shares behind an ETH amount);
+      // the call itself is still simulated before anything is signed.
+      const resolved = typeof call === 'function' ? await call() : call
+      const full = { ...resolved, account: address, chainId: ink.id }
       await simulateContract(wagmiConfig, full)
       requireInkWallet(address)
       return writeContractAsync(full)
@@ -298,6 +329,73 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
     !busy && configMatches && debt !== undefined && debt > 0n &&
     repayAmount !== undefined && repayAmount > 0n && !repayProblem
 
+  // Lender supply, mirroring the fungible markets: a zero deposit cap closes lending, a
+  // full pool or an unsafe price stops new ETH (loans cannot be secured or sold then),
+  // and taking ETH out is never paused, only limited by the free cash.
+  const lendClosed = poolDepositCap === 0n
+  const depositRoom =
+    poolDepositCap !== undefined && poolTotalAssets !== undefined && poolDebt !== undefined
+      ? lenderDepositRoom({ depositCap: poolDepositCap, totalAssets: poolTotalAssets, totalDebt: poolDebt })
+      : undefined
+  const lendFull = !lendClosed && depositRoom !== undefined && depositRoom < 10n ** 15n
+  const lendUnsafe = oracle !== undefined && !oracle[1]
+  const maxLend =
+    poolDepositCap !== undefined && poolTotalAssets !== undefined && poolDebt !== undefined && eth.data
+      ? maxLenderDeposit({
+          depositCap: poolDepositCap,
+          totalAssets: poolTotalAssets,
+          totalDebt: poolDebt,
+          available: maxBig(0n, eth.data.value - GAS_RESERVE),
+        })
+      : undefined
+  const lendAmount = parseAmount(lendInput)
+  let lendProblem: string | undefined
+  if (lendInput.trim() && lendAmount === undefined) lendProblem = 'Enter a valid ETH amount.'
+  else if (lendAmount !== undefined && eth.data && !lendClosed && !lendFull) {
+    if (lendAmount > eth.data.value) lendProblem = `You have ${fmtEth(eth.data.value)} in your wallet.`
+    else if (lendAmount + GAS_RESERVE / 10n > eth.data.value)
+      lendProblem = 'Keep at least 0.0001 ETH in your wallet for network fees.'
+    else if (depositRoom !== undefined && lendAmount > depositRoom)
+      lendProblem = `The pool only has room for ${fmtEth(depositRoom)} more.`
+  }
+  const canLend =
+    !busy && configMatches && !lendClosed && !lendFull && !lendUnsafe &&
+    lendAmount !== undefined && lendAmount > 0n && !lendProblem && depositRoom !== undefined
+
+  const takeOutMax =
+    supplied !== undefined && poolCash !== undefined && poolDebt !== undefined
+      ? maxLenderWithdrawal({ supplied, cash: poolCash, totalDebt: poolDebt })
+      : undefined
+  const takeOutAmount = parseAmount(takeOutInput)
+  let takeOutProblem: string | undefined
+  if (takeOutInput.trim() && takeOutAmount === undefined) takeOutProblem = 'Enter a valid ETH amount.'
+  else if (takeOutAmount !== undefined && supplied !== undefined && poolCash !== undefined) {
+    if (takeOutAmount > supplied) takeOutProblem = `You have ${fmtEth(supplied)} here.`
+    else if (takeOutAmount > poolCash)
+      takeOutProblem = `Only ${fmtEth(poolCash)} can be taken out right now, because the rest is lent out. Try less, or come back later.`
+  }
+  const canTakeOut =
+    !busy && configMatches && shares !== undefined && shares > 0n &&
+    takeOutAmount !== undefined && takeOutAmount > 0n && !takeOutProblem
+
+  /** Withdraw by shares, as the pool expects: all of them, or the shares behind the amount, read fresh. */
+  const takeOut = async () => {
+    if (!address || takeOutAmount === undefined) return
+    const ok = await send(`Take ETH out of the ${c.symbol} NFT pool`, async () => {
+      const sharesOut = takeOutAll
+        ? await readContract(wagmiConfig, { ...poolCall, functionName: 'sharesOf', args: [address] })
+        : await readContract(wagmiConfig, { ...poolCall, functionName: 'convertToShares', args: [takeOutAmount] })
+      if (sharesOut === 0n) throw new Error('That amount is too small to withdraw.')
+      return { ...poolCall, functionName: 'withdraw', args: [sharesOut, address] } as Parameters<
+        typeof simulateContract
+      >[1]
+    })
+    if (ok) {
+      setTakeOutInput('')
+      setTakeOutAll(false)
+    }
+  }
+
   return (
     <m.div
       className="nft-market"
@@ -342,7 +440,8 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
               Your {copy.pieces} are being auctioned. Current price{' '}
               {auctionPriceNow === undefined ? '—' : fmtEth(auctionPriceNow)}, falling to{' '}
               {fmtEth(auction.floorPrice)} by {new Date(Number(auctionNow!.endsAt) * 1000).toLocaleString()}.
-              Repaying the full debt cancels the auction and keeps your NFTs.
+              Repaying the full debt cancels the auction and keeps your NFTs. Adding more collateral is also
+              allowed and can restore the position.
             </>
           ) : (
             <>The auction expired unsold. It can be restarted lower while the position stays liquidatable. Repaying the full debt cancels it.</>
@@ -567,7 +666,7 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
                       <BusyButton
                         className="btn"
                         pending={progress?.label === `Deposit ${c.symbol} #${tokenId.toString()}`}
-                        disabled={busy || !configMatches || !!blocker || auctionLive}
+                        disabled={busy || !configMatches || !!blocker}
                         onClick={() => void deposit(tokenId)}
                       >
                         Deposit
@@ -591,6 +690,151 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
             Whole-position liquidation: if the loan passes the liquidation limit, every NFT in this
             position is converted or auctioned together. Do not deposit a piece you cannot lose.
             Repay in full and each NFT returns exactly as deposited.
+          </p>
+        </section>
+
+        <section className="position-card" aria-labelledby={`nft-${c.id}-lend`}>
+          <header><h3 id={`nft-${c.id}-lend`}>Lend ETH to this market</h3></header>
+          <p className="hint">
+            Lenders supply the ETH that {c.symbol} NFT borrowers draw on, and earn the borrow
+            interest. Without lender ETH in the pool there is nothing to borrow.
+          </p>
+          <Row label="Total supplied by lenders" value={poolTotalAssets === undefined ? '—' : fmtEth(poolTotalAssets)} />
+          <Row
+            label="Lent out"
+            value={
+              poolDebt === undefined || utilization === undefined
+                ? '—'
+                : `${fmtEth(poolDebt)} (${fmtWadPct(utilization, 0)})`
+            }
+          />
+          <Row label="Free to take out" value={poolCash === undefined ? '—' : fmtEth(poolCash)} />
+          <Row label="Lenders earn today" value={supplyRate === undefined ? '—' : `${fmtWadPct(aprFromRate(supplyRate))} a year`} />
+          <Row
+            label="Room under the deposit cap"
+            value={depositRoom === undefined || poolDepositCap === undefined ? '—' : `${fmtEth(depositRoom)} of ${fmtEth(poolDepositCap)}`}
+          />
+          {!isConnected ? (
+            <>
+              <p className="hint">Connect a wallet to lend ETH to this pool or take yours out.</p>
+              <button type="button" className="btn btn-block" disabled={busy} onClick={openConnectModal}>
+                Connect wallet
+              </button>
+            </>
+          ) : wrongChain ? (
+            <SwitchNetworkButton className="btn btn-block" />
+          ) : (
+            <>
+              <Row label="Your ETH here, with interest" value={supplied === undefined ? '—' : fmtEth(supplied)} />
+              <Row label="Your pool shares" value={shares === undefined ? '—' : fmt(shares)} />
+
+              <div className="nft-field">
+                <label className="field-label" htmlFor={`nft-${c.id}-lend-amount`}>
+                  Lend ETH
+                  {maxLend !== undefined && maxLend > 0n && !lendClosed && !lendFull && !lendUnsafe && (
+                    <button type="button" className="nft-max" disabled={busy} onClick={() => setLendInput(toInput(maxLend))}>
+                      Max {fmtEth(maxLend)}
+                    </button>
+                  )}
+                </label>
+                <div className="amount">
+                  <input
+                    id={`nft-${c.id}-lend-amount`}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0"
+                    value={lendInput}
+                    disabled={busy || lendClosed || lendFull || lendUnsafe}
+                    onChange={(e) => setLendInput(e.target.value)}
+                    aria-invalid={!!lendProblem}
+                  />
+                  <span className="amount-unit">ETH</span>
+                </div>
+                <p className="hint">Wallet balance {eth.data ? fmtEth(eth.data.value) : '—'}.</p>
+                {lendClosed && <p className="notice">Lending is not open yet: the pool deposit cap is zero.</p>}
+                {!lendClosed && lendUnsafe && (
+                  <p className="notice">
+                    The {c.symbol} price is not safe right now, so loans cannot be secured or sold.
+                    Lending is closed until it is. You can take your ETH out as usual.
+                  </p>
+                )}
+                {!lendClosed && !lendUnsafe && lendFull && (
+                  <p className="notice">The pool is full right now. You can still take your ETH out.</p>
+                )}
+                {lendProblem && <p className="problem">{lendProblem}</p>}
+                <BusyButton
+                  className="btn btn-block"
+                  pending={progress?.label === `Lend ETH to the ${c.symbol} NFT pool`}
+                  disabled={!canLend}
+                  onClick={() =>
+                    void send(`Lend ETH to the ${c.symbol} NFT pool`, {
+                      ...poolCall,
+                      functionName: 'deposit',
+                      value: lendAmount,
+                    } as Parameters<typeof simulateContract>[1]).then((ok) => ok && setLendInput(''))
+                  }
+                >
+                  Lend {lendAmount && !lendProblem ? fmtEth(lendAmount) : 'ETH'}
+                </BusyButton>
+              </div>
+
+              {shares !== undefined && shares > 0n && (
+                <div className="nft-field">
+                  <label className="field-label" htmlFor={`nft-${c.id}-takeout`}>
+                    Take out ETH
+                    {takeOutMax !== undefined && takeOutMax > 0n && (
+                      <button
+                        type="button"
+                        className="nft-max"
+                        disabled={busy}
+                        onClick={() => {
+                          setTakeOutInput(toInput(takeOutMax))
+                          setTakeOutAll(supplied !== undefined && takeOutMax >= supplied)
+                        }}
+                      >
+                        Max {fmtEth(takeOutMax)}
+                      </button>
+                    )}
+                  </label>
+                  <div className="amount">
+                    <input
+                      id={`nft-${c.id}-takeout`}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0"
+                      value={takeOutInput}
+                      disabled={busy}
+                      onChange={(e) => {
+                        setTakeOutInput(e.target.value)
+                        setTakeOutAll(supplied !== undefined && e.target.value === toInput(supplied))
+                      }}
+                      aria-invalid={!!takeOutProblem}
+                    />
+                    <span className="amount-unit">ETH</span>
+                  </div>
+                  <p className="hint">
+                    Taking out is never paused; it is limited only by the ETH free in the pool.
+                    {poolCash !== undefined && supplied !== undefined && poolCash < supplied
+                      ? ' Part of your ETH is lent out right now, so not all of it can leave yet.'
+                      : ''}
+                  </p>
+                  {takeOutProblem && <p className="problem">{takeOutProblem}</p>}
+                  <BusyButton
+                    className="btn btn-block"
+                    pending={progress?.label === `Take ETH out of the ${c.symbol} NFT pool`}
+                    disabled={!canTakeOut}
+                    onClick={() => void takeOut()}
+                  >
+                    Take out {takeOutAmount && !takeOutProblem ? fmtEth(takeOutAmount) : 'ETH'}
+                  </BusyButton>
+                </div>
+              )}
+            </>
+          )}
+          <p className="hint">
+            <strong>You can lose money.</strong> If {c.symbol} NFT loans cannot be covered by
+            liquidation, lenders take the loss. If most of the ETH is lent out, you may have to
+            wait to take yours. The rate rises when people borrow and falls when they repay or lend.
           </p>
         </section>
       </div>

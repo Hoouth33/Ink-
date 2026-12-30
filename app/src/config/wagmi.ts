@@ -7,9 +7,9 @@ import {
   walletConnectWallet,
 } from '@rainbow-me/rainbowkit/wallets'
 import { isAddressEqual, type Address, type Hash } from 'viem'
-import { createConfig, http } from 'wagmi'
+import { createConfig, fallback, http } from 'wagmi'
 import { getAccount, getPublicClient } from 'wagmi/actions'
-import { ink, RPC_URL } from './chain'
+import { ink, RPC_URLS } from './chain'
 
 const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID?.trim() ?? ''
 
@@ -27,7 +27,8 @@ const connectors = connectorsForWallets([{ groupName: 'Wallets', wallets }], {
 export const wagmiConfig = createConfig({
   chains: [ink],
   connectors,
-  transports: { [ink.id]: http(RPC_URL, { batch: true }) },
+  // Primary RPC first, reserve endpoint behind it (a VITE_RPC_URL override stands alone).
+  transports: { [ink.id]: fallback(RPC_URLS.map((url) => http(url, { batch: true }))) },
 })
 
 /** Never continue a multi-step flow with a different wallet or network. */

@@ -274,9 +274,9 @@ export function Docs({ section }: { section?: string }) {
                 only what is actually deposited.
               </li>
               <li>
-                <strong>Pay less interest.</strong> Staking cuts the interest on a loan in any market, from 3%
-                off at 250,000 PAWN staked to 15% off at 20,000,000 PAWN. The discount comes back as a rebate paid
-                from protocol fees.
+                <strong>Pay less interest.</strong> Staking cuts the interest on a loan in the fungible-token
+                markets, from 3% off at 250,000 PAWN staked to 15% off at 20,000,000 PAWN. NFT loans do not earn
+                the rebate. The discount comes back as a rebate paid from protocol fees.
               </li>
               <li>
                 <strong>Buyback and burn.</strong> By policy, 25% of protocol fee revenue goes to buying PAWN back

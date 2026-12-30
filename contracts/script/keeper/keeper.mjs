@@ -1,4 +1,6 @@
-// InkVault keeper: keeps the oracle fresh and liquidates positions that are over the threshold.
+// InkVault keeper: keeps the oracle fresh and liquidates positions that are over the threshold, in the
+// fungible markets and, when NFT_VAULT_ADDRESS is set, in the literal-NFT vaults (conversion liquidation
+// for WIRED/SIPHON, Dutch auction start/restart for QUOTRON).
 // See README.md for the environment variables. Flags: --once runs a single round and exits.
 
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -39,6 +41,27 @@ const VAULT_ABI = [
   "error OracleUnsafe()",
   "error Slippage(uint256 wethOut, uint256 minWethOut)",
 ];
+const NFT_VAULT_ABI = [
+  "function kind() view returns (uint8)",
+  "function isLiquidatable(address) view returns (bool)",
+  "function positionCount(address) view returns (uint256)",
+  "function referenceBps() view returns (uint256)",
+  "function pool() view returns (address)",
+  "function oracle() view returns (address)",
+  "function liquidator() view returns (address)",
+  "function totalNfts() view returns (uint256)",
+  "function liquidate(address borrower, uint256 minProceeds)",
+  "function startAuction(address borrower)",
+  "function auctionOf(address borrower) view returns (tuple(address starter, uint64 startTime, uint256 startPrice, uint256 floorPrice))",
+  "function AUCTION_DURATION() view returns (uint256)",
+  "event Borrowed(address indexed borrower, uint256 amount)",
+  "error NotLiquidatable()",
+  "error OracleUnsafe()",
+  "error NoCollateral()",
+  "error AuctionActive()",
+  "error AuctionKindOnly()",
+];
+const KIND_NAMES = ["WIRED", "QUOTRON", "SIPHON"]; // InkNftVault.Kind
 const POOL_ABI = ["function debtOf(address) view returns (uint256)"];
 const LIQUIDATOR_ABI = ["function quoteSell(uint256 amountIn) view returns (uint256)"];
 
@@ -164,23 +187,55 @@ const markets = oracles.map((oracleAddr, i) => ({
   oracle: new Contract(oracleAddr, ORACLE_ABI, runner),
   vault: vaults[i] ? new Contract(vaults[i], VAULT_ABI, runner) : null,
   startBlock: startBlocks[i],
+  startBlockEnv: "START_BLOCK",
   scannedTo: startBlocks[i] - 1,
   borrowers: new Set(),
+}));
+
+// Literal-NFT vaults are optional: without NFT_VAULT_ADDRESS nothing below runs and the keeper behaves
+// exactly as before. They price off the fungible markets' oracles, so each NFT vault's oracle must be one
+// of ORACLE_ADDRESS: that is what keeps its prices fresh, and it is checked every round.
+const nftVaults = addresses("NFT_VAULT_ADDRESS");
+const nftStartBlocks = list("NFT_START_BLOCK").map(Number);
+if (nftVaults.length === 0 && nftStartBlocks.length > 0) fail("NFT_START_BLOCK is set but NFT_VAULT_ADDRESS is not");
+if (nftVaults.length > 0) {
+  if (nftStartBlocks.length !== nftVaults.length || !nftStartBlocks.every((b) => Number.isInteger(b) && b > 0)) {
+    fail("NFT_START_BLOCK must be the block each NFT vault was deployed in, in the same order");
+  }
+  if (new Set(nftVaults).size !== nftVaults.length) fail("NFT_VAULT_ADDRESS lists a vault twice");
+  if (nftVaults.some((v) => vaults.includes(v))) fail("NFT_VAULT_ADDRESS must not repeat a fungible VAULT_ADDRESS");
+}
+const nftMarkets = nftVaults.map((vaultAddr, i) => ({
+  name: `[nft ${vaultAddr.slice(0, 8)}] `,
+  vaultAddr,
+  vault: new Contract(vaultAddr, NFT_VAULT_ABI, runner),
+  oracleAddr: null, // read from the vault and matched against ORACLE_ADDRESS every round
+  oracle: null,
+  kind: null, // InkNftVault.Kind, immutable; read once
+  startBlock: nftStartBlocks[i],
+  startBlockEnv: "NFT_START_BLOCK",
+  scannedTo: nftStartBlocks[i] - 1,
+  borrowers: new Set(),
+  auctionLogged: new Map(), // borrower -> auction startTime already logged, so an active auction is not logged every round
 }));
 
 // ---- Borrower discovery ----
 
 // Progress is saved so a restart does not scan the chain from the deployment again.
 const stateFile = env.STATE_FILE ?? "keeper-state.json";
-if (vaults.length > 0) {
+if (vaults.length > 0 || nftMarkets.length > 0) {
   let saved = {};
   try {
     saved = JSON.parse(readFileSync(stateFile, "utf8"));
   } catch (err) {
     if (err.code !== "ENOENT") logError(`ignoring ${stateFile}, scanning again:`, err);
   }
-  for (const m of markets) {
-    const old = saved.markets?.[m.vaultAddr];
+  const loadable = [
+    ...markets.filter((m) => m.vaultAddr).map((m) => [m, saved.markets]),
+    ...nftMarkets.map((m) => [m, saved.nftMarkets]),
+  ];
+  for (const [m, section] of loadable) {
+    const old = section?.[m.vaultAddr];
     if (!old || old.startBlock !== m.startBlock) continue;
     try {
       // Validate a market's entry before using any of it. A damaged one is scanned again; the others are kept.
@@ -194,11 +249,11 @@ if (vaults.length > 0) {
 }
 
 function saveState() {
-  const entries = markets.map((m) => [
-    m.vaultAddr,
-    { startBlock: m.startBlock, scannedTo: m.scannedTo, borrowers: [...m.borrowers] },
-  ]);
-  writeFileSync(`${stateFile}.tmp`, JSON.stringify({ markets: Object.fromEntries(entries) }));
+  const entry = (m) => [m.vaultAddr, { startBlock: m.startBlock, scannedTo: m.scannedTo, borrowers: [...m.borrowers] }];
+  const state = { markets: Object.fromEntries(markets.filter((m) => m.vaultAddr).map(entry)) };
+  // Only written when NFT vaults are configured, so a fungible-only state file keeps its old shape.
+  if (nftMarkets.length > 0) state.nftMarkets = Object.fromEntries(nftMarkets.map(entry));
+  writeFileSync(`${stateFile}.tmp`, JSON.stringify(state));
   renameSync(`${stateFile}.tmp`, stateFile);
 }
 
@@ -215,9 +270,9 @@ async function borrowedEvents(vault, from, to) {
 }
 
 async function discoverBorrowers(market) {
-  const { vault, startBlock, borrowers, name } = market;
+  const { vault, startBlock, startBlockEnv, borrowers, name } = market;
   const head = await provider.getBlockNumber();
-  if (startBlock > head) throw new Error(`START_BLOCK ${startBlock} is in the future, the chain is at ${head}`);
+  if (startBlock > head) throw new Error(`${startBlockEnv} ${startBlock} is in the future, the chain is at ${head}`);
   // An RPC can be a little behind, but progress far ahead of the chain is wrong and would hide every new borrower.
   if (market.scannedTo > head + MAX_RPC_LAG) {
     logError(`${name}saved progress is ahead of the chain (${market.scannedTo} > ${head}), scanning again`, "");
@@ -412,6 +467,92 @@ async function liquidateAll(market) {
   if (failed) throw new Error("some borrowers could not be checked or liquidated");
 }
 
+/**
+ * WIRED/SIPHON: convert the whole position and sell it. The fungible amount conversion yields is
+ * count * referenceBps / 10_000 tokens (1 WIRED or 0.95 SIPHON per NFT), so the quote sizes the
+ * keeper's own floor exactly as in the fungible markets. WIRED rewards claimed on top only add to
+ * the proceeds, never to the floor. There is no partial tranche here: if the vault's sale floor
+ * blocks the sale in a crash, the round is unhealthy and it retries next round, like a fungible
+ * full sale without partial liquidations enabled.
+ */
+async function liquidateNft({ vault, name }, borrower) {
+  const count = await vault.positionCount(borrower);
+  if (count === 0n) return;
+  const referenceBps = await vault.referenceBps();
+  const amountIn = count * referenceBps * 10n ** 14n; // tokens are 18-decimal: count * bps/10_000 * 1e18
+  const liquidator = new Contract(await vault.liquidator(), LIQUIDATOR_ABI, provider);
+  const quote = await liquidator.quoteSell(amountIn);
+  const minProceeds = (quote * (10_000n - SLIPPAGE_BPS)) / 10_000n;
+  log(`${name}LIQUIDATABLE ${borrower} nfts=${count} quote=${fmt(quote)} ETH`);
+  if (dryRun) return log(`DRY_RUN: would liquidate NFT position of ${borrower}`);
+  await send(`${name}NFT liquidation of ${borrower}`, vault, "liquidate", [borrower, minProceeds]);
+}
+
+/**
+ * QUOTRON: start the Dutch auction, or restart it once it has expired unsold (the restart walks the
+ * price down from the previous floor; the starter earns the reward if it sells). A live auction is
+ * left alone and is not a failure: startAuction would revert AuctionActive, and the position is
+ * locked until the auction sells, expires, or the borrower repays.
+ */
+async function auctionNft(market, borrower, debt, now, duration) {
+  const { vault, name } = market;
+  const auction = await vault.auctionOf(borrower);
+  const startTime = Number(auction.startTime);
+  if (startTime !== 0 && now <= startTime + duration) {
+    if (market.auctionLogged.get(borrower) !== startTime) {
+      market.auctionLogged.set(borrower, startTime);
+      const hoursLeft = ((startTime + duration - now) / 3600).toFixed(1);
+      log(`${name}auction active for ${borrower}, restart possible in ${hoursLeft}h if unsold`);
+    }
+    return;
+  }
+  const restarted = startTime !== 0;
+  log(
+    `${name}LIQUIDATABLE ${borrower} debt=${fmt(debt)} ETH, ${restarted ? `restarting expired auction (previous floor ${fmt(auction.floorPrice)} ETH)` : "starting auction"}`,
+  );
+  if (dryRun) return log(`DRY_RUN: would ${restarted ? "restart" : "start"} auction of ${borrower}`);
+  await send(`${name}auction ${restarted ? "restart" : "start"} for ${borrower}`, vault, "startAuction", [borrower]);
+  market.auctionLogged.delete(borrower);
+}
+
+async function checkNftMarket(market) {
+  const { vault, borrowers, name } = market;
+  if (borrowers.size === 0) return;
+  if (market.kind === null) market.kind = Number(await vault.kind());
+  if (!KIND_NAMES[market.kind]) throw new Error(`unknown NFT vault kind ${market.kind}: check NFT_VAULT_ADDRESS`);
+  const pool = new Contract(await vault.pool(), POOL_ABI, provider);
+  const [, ready] = await market.oracle.liquidationPrice();
+  if (!ready) throw new Error("the oracle has no 30 minutes of unbroken history yet, nothing can be liquidated");
+
+  const debts = await readEach([...borrowers], `${name}debt read`, (b) => pool.debtOf(b));
+  const open = debts.filter(([, debt]) => debt >= MIN_DEBT).sort(([, a], [, b]) => (a < b ? 1 : a > b ? -1 : 0));
+  const flags = await readEach(open.map(([b]) => b), `${name}liquidation check`, (b) => vault.isLiquidatable(b));
+  const debtOf = new Map(open);
+  const liquidatable = flags.filter(([, yes]) => yes).map(([b]) => b);
+  // Auction expiry is judged against the chain clock, the same clock the contract uses.
+  let now, duration;
+  if (market.kind === 1 && liquidatable.length > 0) {
+    [now, duration] = await Promise.all([
+      provider.getBlock("latest").then((block) => block.timestamp),
+      vault.AUCTION_DURATION().then(Number),
+    ]);
+  }
+  let failed = debts.length < borrowers.size || flags.length < open.length;
+  for (const borrower of liquidatable) {
+    const act =
+      market.kind === 1
+        ? () => auctionNft(market, borrower, debtOf.get(borrower), now, duration)
+        : () => liquidateNft(market, borrower);
+    if (!(await attempt(`${name}NFT liquidation of ${borrower} failed:`, act))) failed = true;
+  }
+  if (failed) throw new Error("some NFT borrowers could not be checked or liquidated");
+}
+
+async function reportNft({ vault, borrowers, name, kind }) {
+  const totalNfts = await vault.totalNfts();
+  log(`${name}kind=${KIND_NAMES[kind] ?? "?"} totalNfts=${totalNfts} borrowers=${borrowers.size}`);
+}
+
 async function report({ oracle, borrowers, name }) {
   const [[price, safe], [liqPrice, ready]] = await Promise.all([oracle.price(), oracle.liquidationPrice()]);
   log(
@@ -456,6 +597,21 @@ async function checkPairing(m) {
   if (actual !== m.oracleAddr) throw new Error(`the vault uses oracle ${actual}, not ${m.oracleAddr}: check the settings`);
 }
 
+/**
+ * An NFT vault prices off a fungible market's oracle. That oracle must be one this keeper pokes,
+ * or its liquidation price goes stale and nothing can ever be liquidated. Checked every round,
+ * because the owner can change it; a mismatch only stops this vault's liquidations.
+ */
+async function checkNftPairing(m) {
+  const actual = getAddress(await m.vault.oracle());
+  const paired = markets.find((market) => market.oracleAddr === actual);
+  if (!paired) {
+    throw new Error(`the NFT vault uses oracle ${actual}, which is not in ORACLE_ADDRESS: check the settings`);
+  }
+  m.oracleAddr = actual;
+  m.oracle = paired.oracle;
+}
+
 async function pokeAll() {
   const results = [];
   for (const m of markets) results.push(await attempt(`${m.name}poke failed:`, () => pokeIfDue(m)));
@@ -475,6 +631,13 @@ async function round() {
     }
     results.push(await attempt(`${m.name}report failed:`, () => report(m)));
   }
+  for (const m of nftMarkets) {
+    results.push(await attempt(`${m.name}borrower scan failed:`, () => discoverBorrowers(m)));
+    const paired = await attempt(`${m.name}settings check failed:`, () => checkNftPairing(m));
+    results.push(paired);
+    if (paired) results.push(await attempt(`${m.name}liquidation check failed:`, () => checkNftMarket(m)));
+    results.push(await attempt(`${m.name}report failed:`, () => reportNft(m)));
+  }
   results.push(await attempt("balance:", checkBalance));
   const ok = results.every(Boolean);
   if (ok && env.HEARTBEAT_URL) await attempt("heartbeat failed:", heartbeat);
@@ -485,6 +648,7 @@ async function round() {
 process.on("unhandledRejection", (err) => logError("background:", err));
 
 for (const m of markets) log(`market oracle=${m.oracleAddr} vault=${m.vaultAddr ?? "-"}`);
+for (const m of nftMarkets) log(`nft market vault=${m.vaultAddr}`);
 log(`keeper start: check=${checkSec}s poke=${pokeSec}s dryRun=${dryRun} signer=${signer?.address ?? "-"}`);
 if (once) {
   process.exit((await round()) ? 0 : 1);
