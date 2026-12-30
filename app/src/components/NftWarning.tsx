@@ -60,19 +60,22 @@ export function NftWarningModal({
                 When your {symbol} comes back, you get <strong>new NFTs, maybe with different art</strong>, one for each whole {symbol}.
               </li>
               <li>
-                <strong>{nft.active} cannot be used here.</strong>
+                <strong>{nft.active} cannot be used in this fungible market.</strong> They belong in{' '}
+                <a href="#nft-loans">NFT loans</a>, where the same piece comes back.
               </li>
             </ul>
           </>
         ) : (
           <>
             <p>
-              {symbol} here is the fungible coin only. The {nft.many} are separate ERC-721 NFTs: they are never taken as
-              collateral and they stay in your wallet when you leave {symbol} here.
+              {symbol} in this market is the fungible coin only. The {nft.many} are separate ERC-721 NFTs and stay
+              in your wallet when you leave {symbol} here. To borrow against a creature itself, use{' '}
+              <a href="#nft-loans/siphon">NFT loans</a>.
             </p>
             <ul>
               <li>
-                <strong>A {nft.one} cannot be left here.</strong> Convert it first if you want the coin, outside Inkpawn.
+                <strong>A {nft.one} cannot be left in this market.</strong> Deposit it in NFT loans, or convert it
+                first if you want the coin, outside Inkpawn.
               </li>
               <li>
                 Converting a creature back returns <strong>0.95 {symbol}</strong>: 5% is burned, so it is worth less than

@@ -125,8 +125,9 @@ export function BorrowDetails() {
               <li>Your {market.nft.many} may come back with different art.</li>
             ) : (
               <li>
-                Only the fungible {symbol} coin is left here. Your {market.nft.many} (ERC-721) stay in your wallet and
-                cannot be used as collateral; converting one back gives 0.95 {symbol}, with 5% burned.
+                Only the fungible {symbol} coin is left in this market; your {market.nft.many} stay in your wallet.
+                To borrow against the creature itself, use <a href="#nft-loans/siphon">NFT loans</a>. Converting a
+                creature back to the coin gives 0.95 {symbol}, with 5% burned.
               </li>
             )}
           </ul>
