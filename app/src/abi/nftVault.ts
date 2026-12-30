@@ -81,13 +81,36 @@ export const nftVaultAbi = [
   },
 ] as const
 
-/** The pool behind an NFT vault: debt and repayment live here, as in the fungible markets. */
+/**
+ * The pool behind an NFT vault: debt, repayment and lender supply live here, as in the
+ * fungible markets. Lenders deposit ETH for shares and withdraw by shares.
+ */
 export const nftPoolAbi = [
   view('cash', [], [u256('')]),
   view('totalDebt', [], [u256('')]),
+  view('totalAssets', [], [u256('')]),
   view('depositCap', [], [u256('')]),
   view('borrowRatePerSecond', [], [u256('')]),
+  view('supplyRatePerSecond', [], [u256('')]),
+  view('utilization', [], [u256('')]),
   view('debtOf', [addr('borrower')], [u256('')]),
+  view('sharesOf', [addr('lender')], [u256('')]),
+  view('convertToAssets', [u256('shares')], [u256('')]),
+  view('convertToShares', [u256('assets')], [u256('')]),
+  {
+    type: 'function',
+    name: 'deposit',
+    stateMutability: 'payable',
+    inputs: [],
+    outputs: [u256('shares')],
+  },
+  {
+    type: 'function',
+    name: 'withdraw',
+    stateMutability: 'nonpayable',
+    inputs: [u256('shares'), addr('to')],
+    outputs: [u256('assets')],
+  },
   {
     type: 'function',
     name: 'repayFor',

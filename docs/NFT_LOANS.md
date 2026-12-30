@@ -117,9 +117,12 @@ nobody can block a liquidation by rejecting payment.
   repay in full at any time before a sale and cancel the auction (`repayAndCancelAuction`,
   or repay in the pool and call `cancelAuction`). An expired auction can be restarted at the
   previous floor, decaying to 40% of that, so restarts walk the price down until the market
-  clears. While an auction is live the position is locked (no borrows, deposits or
-  withdrawals). A sale only settles if the position is still liquidatable at that moment, so
-  a stale auction cannot sell a position that has recovered.
+  clears. While an auction is live the position is locked against borrows and withdrawals,
+  but the borrower may still top up collateral: the deposit scales the auction's start and
+  floor prices to the enlarged position, keeping the per-NFT price, so a top-up can restore
+  health but can neither reset the auction nor leave an expired auction's floor pricing NFTs
+  added after it ran. A sale only settles if the position is still liquidatable at that
+  moment, so a stale auction cannot sell a position that has recovered.
 
 ## Launch parameters
 

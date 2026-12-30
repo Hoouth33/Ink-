@@ -318,10 +318,31 @@ contract InkNftVault is Initializable, UUPSUpgradeable, Ownable2StepUpgradeable,
         if (msg.sender != address(collection)) revert WrongCollection();
         if (from == address(0) || from == address(this)) revert InvalidNft();
         if (registeredOwner[tokenId] != address(0)) revert AlreadyRegistered();
-        if (_auctionActive(from)) revert AuctionActive();
         if (depositPaused && pool.debtOf(from) == 0) revert DepositPaused();
         if (_tokenIds[from].length >= maxNftsPerWallet) revert NftCapExceeded();
         _validateNft(tokenId);
+
+        // A top-up is allowed even while an auction is live or expired: adding collateral
+        // can only improve the position, and blocking it would leave full repayment as the
+        // only rescue. But the auction prices the whole position, so its prices must scale
+        // with the enlarged position. Without this, a live sale (or a restart anchored to
+        // the expired auction's floor) would sell every NFT at a price set for the smaller
+        // position that started the auction. Scaling keeps the per-NFT price the market
+        // already saw, so the restart walk-down is preserved and topping up cannot be used
+        // to reset the auction to the full reference value.
+        Auction storage auction = _auctions[from];
+        if (auction.startTime != 0) {
+            uint256 count = _tokenIds[from].length;
+            if (count == 0) {
+                // No position backs this record, so it cannot price anything; drop it
+                // rather than letting a stale anchor attach to a fresh deposit.
+                delete _auctions[from];
+                emit AuctionCancelled(from);
+            } else {
+                auction.startPrice = auction.startPrice.mulDiv(count + 1, count, Math.Rounding.Ceil);
+                auction.floorPrice = auction.floorPrice.mulDiv(count + 1, count, Math.Rounding.Ceil);
+            }
+        }
 
         _indexPlusOne[tokenId] = _tokenIds[from].length + 1;
         _tokenIds[from].push(tokenId);
@@ -453,11 +474,16 @@ contract InkNftVault is Initializable, UUPSUpgradeable, Ownable2StepUpgradeable,
     /// position. Price starts at the position's reference value and decays linearly over
     /// `AUCTION_DURATION` to `AUCTION_FLOOR_BPS` of the start. A restart starts at the
     /// previous floor (capped at the current reference value) and decays to 40% of that, so
-    /// repeated restarts walk the price down until the thin NFT market clears it.
+    /// repeated restarts walk the price down until the thin NFT market clears it. The
+    /// previous floor is per position as priced when the auction ran: any top-up since then
+    /// scaled it in the deposit hook, so a restart never anchors an enlarged position to a
+    /// floor set for fewer NFTs.
     /// @dev The starter earns the liquidation reward if the position sells, which is what
     /// makes starting an auction worth the gas. While an auction is live the position is
-    /// locked: no new borrows, deposits or withdrawals. Repaying in full always works and
-    /// cancels the auction (see `repayAndCancelAuction` / `cancelAuction`).
+    /// locked against new borrows and withdrawals, but the borrower may still top up
+    /// collateral (the deposit hook scales the auction prices to the enlarged position, and
+    /// a top-up that restores health stops any sale from settling). Repaying in full always
+    /// works and cancels the auction (see `repayAndCancelAuction` / `cancelAuction`).
     function startAuction(address borrower) external nonReentrant {
         if (kind != Kind.Quotron) revert AuctionKindOnly();
         uint256 count = _tokenIds[borrower].length;

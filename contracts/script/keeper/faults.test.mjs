@@ -2,16 +2,17 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { Interface, Transaction, ZeroHash, getAddress, toQuantity } from "ethers";
+import { AbiCoder, Interface, Transaction, ZeroHash, getAddress, toQuantity } from "ethers";
 
 const KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"; // anvil #1, public test key
 const VAULT = getAddress("0x" + "aa".repeat(20));
+const NFTVAULT = getAddress("0x" + "cc".repeat(20));
 const GOOD = "0x" + "11".repeat(20);
 const BAD = "0x" + "22".repeat(20);
 const DUST = "0x" + "33".repeat(20);
@@ -32,17 +33,27 @@ const abi = new Interface([
   "function liquidatePartial(address,uint256)",
   "function partialCloseBps() view returns (uint16)",
   "function quoteSell(uint256) view returns (uint256)",
+  "function kind() view returns (uint8)",
+  "function positionCount(address) view returns (uint256)",
+  "function referenceBps() view returns (uint256)",
+  "function totalNfts() view returns (uint256)",
+  "function startAuction(address)",
+  "function auctionOf(address) view returns (address,uint64,uint256,uint256)",
+  "function AUCTION_DURATION() view returns (uint256)",
+  "event Borrowed(address indexed borrower, uint256 amount)",
 ]);
 const rpcError = (message) => Object.assign(new Error(message), { code: -32005 });
 
 /** `minesAt(sent)` decides whether the newest transaction is mined; `receiptFailures` breaks receipt reads. */
-async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, maxSent = Infinity, saleWorks = true, oracleOf, countLag = 0, fullSaleBlocked = false, partialCloseBps = 0 } = {}) {
+async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady = true, status = 200, gasPrice = 1000, maxLogBlocks = Infinity, maxSent = Infinity, saleWorks = true, oracleOf, countLag = 0, fullSaleBlocked = false, partialCloseBps = 0, nftKind = 0, nftOracleOf, auctionStart = 0, auctionDuration = 1000, positionCount = 2, referenceBps = 10_000, nftBorrowed = [] } = {}) {
   const sent = [];
+  const calls = [];
   const mined = new Map();
   let requests = 0;
   const ranges = [];
   const call = (data, to) => {
     const f = abi.parseTransaction({ data });
+    calls.push({ name: f.name, args: f.args, to });
     const out = (...v) => abi.encodeFunctionResult(f.name, v);
     switch (f.name) {
       case "price": return out(2n * ETH, true);
@@ -55,7 +66,14 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
         return out(oracleReady);
       case "collateralOf": return out(ETH);
       case "liquidator": case "pool": return out(VAULT);
-      case "oracle": return out(oracleOf ?? to);
+      case "oracle": return out(to?.toLowerCase() === NFTVAULT.toLowerCase() ? (nftOracleOf ?? VAULT) : (oracleOf ?? to));
+      case "kind": return out(nftKind);
+      case "positionCount": return out(positionCount);
+      case "referenceBps": return out(referenceBps);
+      case "totalNfts": return out(positionCount);
+      case "AUCTION_DURATION": return out(auctionDuration);
+      // The fake chain clock is 2000 (see eth_getBlockByNumber), so auctionStart picks active vs expired.
+      case "auctionOf": return out(VAULT, auctionStart, ETH, ETH / 2n);
       case "quoteSell":
         if (!saleWorks) throw rpcError("no market");
         return out(ETH);
@@ -79,7 +97,14 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
         const [from, to] = [Number(params[0].fromBlock), Number(params[0].toBlock)];
         if (to - from + 1 > maxLogBlocks) throw rpcError("query exceeds max results 20000");
         ranges.push([from, to]);
-        return [];
+        if (params[0].address?.toLowerCase() !== NFTVAULT.toLowerCase() || to !== 5000) return [];
+        return nftBorrowed.map((borrower, i) => ({
+          address: NFTVAULT,
+          topics: [abi.getEvent("Borrowed").topicHash, AbiCoder.defaultAbiCoder().encode(["address"], [borrower])],
+          data: AbiCoder.defaultAbiCoder().encode(["uint256"], [ETH]),
+          blockNumber: toQuantity(5000), blockHash: ZeroHash, transactionHash: ZeroHash,
+          transactionIndex: "0x0", logIndex: toQuantity(i), removed: false,
+        }));
       }
       case "eth_getTransactionCount": {
         const count = new Set([...mined.values()].map((t) => t.nonce)).size;
@@ -90,7 +115,7 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
         if (sent.length >= maxSent) throw rpcError("insufficient funds");
         const tx = Transaction.from(params[0]);
         if ([...mined.values()].some((t) => t.nonce === tx.nonce)) throw rpcError("nonce too low");
-        sent.push({ name: abi.parseTransaction(tx).name, args: abi.parseTransaction(tx).args, nonce: tx.nonce, maxFee: tx.maxFeePerGas, tip: tx.maxPriorityFeePerGas, hash: tx.hash });
+        sent.push({ name: abi.parseTransaction(tx).name, args: abi.parseTransaction(tx).args, to: tx.to, nonce: tx.nonce, maxFee: tx.maxFeePerGas, tip: tx.maxPriorityFeePerGas, hash: tx.hash });
         if (minesAt(sent)) mined.set(tx.hash, tx);
         return tx.hash;
       }
@@ -120,7 +145,7 @@ async function fakeRpc({ receiptFailures = 0, minesAt = () => true, oracleReady 
   });
   await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
   const url = `http://127.0.0.1:${server.address().port}/secret-api-key`;
-  return { url, sent, ranges, requests: () => requests, close: () => server.close() };
+  return { url, sent, calls, ranges, requests: () => requests, close: () => server.close() };
 }
 
 function runOnce(urls, { borrowers = [], state, settings } = {}) {
@@ -135,7 +160,7 @@ function runOnce(urls, { borrowers = [], state, settings } = {}) {
     child.on("close", (code) => {
       assert.ok(!out.includes(KEY.slice(2)), "the key never appears in the logs");
       assert.ok(!out.includes("secret-api-key"), "the RPC URL never appears in the logs");
-      ok({ code, out });
+      ok({ code, out, stateFile });
     }),
   );
 }
@@ -311,4 +336,107 @@ test("a price that fails during a scan makes the round unhealthy", async (t) => 
   const { code, out } = await runOnce([rpc.url], { settings: { START_BLOCK: "1", CHUNKS_PER_POKE: "3" } });
   assert.equal(code, 1, out);
   assert.match(out, /could not be recorded during the scan/);
+});
+
+// ---- Literal-NFT vaults ----
+
+const nftSettings = { NFT_VAULT_ADDRESS: NFTVAULT, NFT_START_BLOCK: "4000" };
+const nftState = (borrowers) =>
+  JSON.stringify({
+    markets: { [VAULT]: { startBlock: 4000, scannedTo: 4999, borrowers: [] } },
+    nftMarkets: { [NFTVAULT]: { startBlock: 4000, scannedTo: 4999, borrowers } },
+  });
+
+test("liquidates a WIRED NFT position, quoting 1 token per NFT, and skips dust", async (t) => {
+  const rpc = await fakeRpc({ nftKind: 0, referenceBps: 10_000, positionCount: 2 });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: nftSettings, state: nftState([DUST, GOOD]) });
+  assert.equal(code, 0, out);
+  assert.match(out, /kind=WIRED/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke", "liquidate"]);
+  assert.equal(rpc.sent[1].to, NFTVAULT);
+  assert.equal(rpc.sent[1].args[0].toLowerCase(), GOOD);
+  assert.equal(rpc.sent[1].args[1], (ETH * 98n) / 100n, "minProceeds is the quote less 2% slippage");
+  const quote = rpc.calls.find((c) => c.name === "quoteSell");
+  assert.equal(quote.args[0], 2n * ETH, "2 NFTs redeem for 2 WIRED");
+});
+
+test("quotes 0.95 token per NFT for a SIPHON position", async (t) => {
+  const rpc = await fakeRpc({ nftKind: 2, referenceBps: 9_500, positionCount: 2 });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: nftSettings, state: nftState([GOOD]) });
+  assert.equal(code, 0, out);
+  assert.match(out, /kind=SIPHON/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke", "liquidate"]);
+  const quote = rpc.calls.find((c) => c.name === "quoteSell");
+  assert.equal(quote.args[0], (19n * ETH) / 10n, "2 creatures surface for 1.9 SIPHON");
+});
+
+test("starts a QUOTRON auction for a liquidatable position", async (t) => {
+  const rpc = await fakeRpc({ nftKind: 1, auctionStart: 0 });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: nftSettings, state: nftState([GOOD]) });
+  assert.equal(code, 0, out);
+  assert.match(out, /starting auction/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke", "startAuction"]);
+  assert.equal(rpc.sent[1].to, NFTVAULT);
+  assert.equal(rpc.sent[1].args[0].toLowerCase(), GOOD);
+});
+
+test("leaves a live QUOTRON auction alone, and the round stays healthy", async (t) => {
+  const rpc = await fakeRpc({ nftKind: 1, auctionStart: 1500, auctionDuration: 1000 }); // chain clock is 2000
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: nftSettings, state: nftState([GOOD]) });
+  assert.equal(code, 0, out);
+  assert.match(out, /auction active/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke"]);
+});
+
+test("restarts an expired QUOTRON auction", async (t) => {
+  const rpc = await fakeRpc({ nftKind: 1, auctionStart: 500, auctionDuration: 1000 }); // expired at 1500, clock is 2000
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: nftSettings, state: nftState([GOOD]) });
+  assert.equal(code, 0, out);
+  assert.match(out, /restarting expired auction/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke", "startAuction"]);
+});
+
+test("discovers NFT borrowers from Borrowed events and saves them in the state file", async (t) => {
+  const rpc = await fakeRpc({ nftKind: 0, nftBorrowed: [GOOD] });
+  t.after(rpc.close);
+  const { code, out, stateFile } = await runOnce([rpc.url], { settings: nftSettings, state: nftState([]) });
+  assert.equal(code, 0, out);
+  assert.match(out, /new borrower/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke", "liquidate"]);
+  const saved = JSON.parse(readFileSync(stateFile, "utf8"));
+  assert.deepEqual(saved.nftMarkets[NFTVAULT].borrowers.map((b) => b.toLowerCase()), [GOOD]);
+});
+
+test("an NFT vault on an oracle the keeper does not poke is not liquidated", async (t) => {
+  const rpc = await fakeRpc({ nftKind: 0, nftOracleOf: GOOD });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: nftSettings, state: nftState([GOOD]) });
+  assert.equal(code, 1, "unhealthy, so the heartbeat stops");
+  assert.match(out, /not in ORACLE_ADDRESS/);
+  assert.deepEqual(rpc.sent.map((s) => s.name), ["poke"]);
+});
+
+test("refuses NFT settings that do not match", async (t) => {
+  const rpc = await fakeRpc();
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], { settings: { NFT_VAULT_ADDRESS: NFTVAULT } });
+  assert.equal(code, 1);
+  assert.match(out, /NFT_START_BLOCK must be/);
+});
+
+test("dry run reports the auction it would start and sends nothing", async (t) => {
+  const rpc = await fakeRpc({ nftKind: 1, auctionStart: 0 });
+  t.after(rpc.close);
+  const { code, out } = await runOnce([rpc.url], {
+    settings: { ...nftSettings, DRY_RUN: "1" },
+    state: nftState([GOOD]),
+  });
+  assert.equal(code, 0, out);
+  assert.match(out, /DRY_RUN: would start auction/);
+  assert.deepEqual(rpc.sent, []);
 });

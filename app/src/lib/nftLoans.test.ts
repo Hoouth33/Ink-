@@ -4,6 +4,9 @@ import {
   candidateProblem,
   depositBlocker,
   fallBeforeLiquidationBps,
+  lenderDepositRoom,
+  maxLenderDeposit,
+  maxLenderWithdrawal,
   parseTokenId,
   referenceValuePerNft,
 } from './nftLoans'
@@ -72,6 +75,32 @@ describe('fallBeforeLiquidationBps', () => {
     expect(
       fallBeforeLiquidationBps({ debt: ETH / 2n, collateralValue: ETH, liquidationLtvBps: 4_000n }),
     ).toBe(0n)
+  })
+})
+
+describe('lender supply limits mirror the pool', () => {
+  it('leaves interest margin under the deposit cap', () => {
+    const room = lenderDepositRoom({ depositCap: 2n * ETH, totalAssets: ETH, totalDebt: ETH / 2n })
+    expect(room).toBe(ETH - ETH / 20_000n)
+    expect(room + ETH).toBeLessThan(2n * ETH)
+  })
+  it('has no room when the cap is zero or already passed', () => {
+    expect(lenderDepositRoom({ depositCap: 0n, totalAssets: 0n, totalDebt: 0n })).toBe(0n)
+    expect(lenderDepositRoom({ depositCap: ETH, totalAssets: 2n * ETH, totalDebt: 0n })).toBe(0n)
+  })
+  it('limits a deposit to what the wallet can spend', () => {
+    const pool = { depositCap: 2n * ETH, totalAssets: 0n, totalDebt: 0n }
+    expect(maxLenderDeposit({ ...pool, available: ETH / 2n })).toBe(ETH / 2n)
+    expect(maxLenderDeposit({ ...pool, available: 10n * ETH })).toBe(2n * ETH)
+    expect(maxLenderDeposit({ ...pool, available: -1n })).toBe(0n)
+  })
+  it('lets everything out when nothing is lent', () => {
+    expect(maxLenderWithdrawal({ supplied: ETH, cash: ETH, totalDebt: 0n })).toBe(ETH)
+  })
+  it('leaves a margin when free cash is the limit and loans are open', () => {
+    const cash = ETH / 2n
+    expect(maxLenderWithdrawal({ supplied: ETH, cash, totalDebt: ETH / 2n })).toBe(cash - cash / 1000n)
+    expect(maxLenderWithdrawal({ supplied: ETH / 4n, cash, totalDebt: ETH / 2n })).toBe(ETH / 4n)
   })
 })
 
