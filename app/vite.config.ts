@@ -14,6 +14,11 @@ const requireAddresses: Plugin = {
       const market = [`${prefix}POOL`, `${prefix}VAULT`, `${prefix}ORACLE`]
       if (market.some((k) => env[k]?.trim())) names.push(...market)
     }
+    // NFT loan markets are optional and off unless configured, but each is all or nothing.
+    for (const prefix of ['VITE_NFT_WIRED_', 'VITE_NFT_QUOTRON_', 'VITE_NFT_SIPHON_']) {
+      const market = [`${prefix}POOL`, `${prefix}VAULT`]
+      if (market.some((k) => env[k]?.trim())) names.push(...market)
+    }
     const bad = names.filter((k) => !isAddress(env[k]?.trim() ?? '', { strict: false }))
     if (bad.length > 0) throw new Error(`${bad.join(', ')} must be set to an address. For a demo build, set VITE_DEMO=1.`)
     if (!env.VITE_WALLETCONNECT_PROJECT_ID)

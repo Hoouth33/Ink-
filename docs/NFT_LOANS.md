@@ -181,3 +181,23 @@ The deploy script leaves every market closed. For each market, in order:
    tokenId) before announcing.
 7. Later, hand vault and pool ownership to the timelock, keeping the Safe as guardian, as
    with the fungible markets.
+
+## Frontend
+
+The app page is `#nft-loans` (per collection: `#nft-loans/wired`, `#nft-loans/quotron`,
+`#nft-loans/siphon`), and it is behind build-time configuration: a collection appears only
+when both `VITE_NFT_<COLLECTION>_POOL` and `VITE_NFT_<COLLECTION>_VAULT` are set to valid
+addresses (the build refuses a half-configured pair). With no such envs there is no page and
+no nav link, and the page code is a lazily loaded chunk that is never fetched, so the live
+site is unchanged until a market is deployed and configured. The page verifies on-chain that
+the configured vault reports the expected kind, collection, token, pool and oracle before
+offering any transaction, and reads terms, caps, pauses, position, LTV and auction state
+from the contracts rather than hard-coding them.
+
+The collections are not ERC721Enumerable, so the page cannot list a wallet's NFTs from the
+contracts alone. The borrower enters a token id and the page verifies it on-chain (exists,
+owned by the wallet, right kind — WIRED `permanent`, QUOTRON `isHardwired` — and not already
+registered) before offering the push deposit via `safeTransferFrom`. Borrow, repay
+(`repayFor`, or `repayAndCancelAuction` while a QUOTRON auction is live) and per-tokenId
+withdrawal of the exact same NFT are on the same page, with the liquidation and
+plain-transfer warnings next to the actions they affect.
