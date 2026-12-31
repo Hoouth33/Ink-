@@ -3,12 +3,13 @@ import { m } from 'framer-motion'
 import { useState } from 'react'
 import { isAddressEqual, type Address } from 'viem'
 import { useAccount, useBalance, useReadContracts, useWriteContract } from 'wagmi'
-import { readContract, simulateContract } from 'wagmi/actions'
+import { getPublicClient, readContract, simulateContract } from 'wagmi/actions'
 import { nftCollectionAbi, nftOracleAbi, nftPoolAbi, nftVaultAbi, quotronTokenAbi, wiredCollectionAbi } from '../abi/nftVault'
 import { addressUrl, ink } from '../config/chain'
 import { NFT_COLLECTIONS, NFT_CONFIG_PROBLEM, type NftCollection, type NftCollectionId } from '../config/nftLoans'
 import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/wagmi'
 import { aprFromRate, fmt, fmtBps, fmtEth, fmtWadPct, GAS_RESERVE, maxBig, parseAmount, toInput } from '../lib/format'
+import { simulateEstimateAndSend } from '../lib/send'
 import {
   auctionState,
   candidateProblem,
@@ -240,9 +241,12 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
       // the call itself is still simulated before anything is signed.
       const resolved = typeof call === 'function' ? await call() : call
       const full = { ...resolved, account: address, chainId: ink.id }
-      await simulateContract(wagmiConfig, full)
-      requireInkWallet(address)
-      return writeContractAsync(full)
+      return simulateEstimateAndSend({
+        simulate: () => simulateContract(wagmiConfig, full),
+        estimateGas: () => getPublicClient(wagmiConfig, { chainId: ink.id }).estimateContractGas(full),
+        beforeWrite: () => requireInkWallet(address),
+        write: (gas) => writeContractAsync({ ...full, gas }),
+      })
     })
   }
 

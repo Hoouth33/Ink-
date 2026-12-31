@@ -5,11 +5,13 @@ const rpcOverride = import.meta.env.VITE_RPC_URL?.trim()
 
 /**
  * Ink RPC endpoints, in order. A VITE_RPC_URL override is used on its own; otherwise the
- * gel endpoint is primary and the qnd endpoint is the fallback if gel stops answering.
+ * qnd endpoint is primary and the gel endpoint is the fallback if qnd stops answering.
+ * The first entry is also the RPC wallets are offered when adding Ink, so it stays the
+ * fastest healthy endpoint.
  */
 export const RPC_URLS: string[] = rpcOverride
   ? [rpcOverride]
-  : ['https://rpc-gel.inkonchain.com', 'https://rpc-qnd.inkonchain.com']
+  : ['https://rpc-qnd.inkonchain.com', 'https://rpc-gel.inkonchain.com']
 export const RPC_URL = RPC_URLS[0]
 export const EXPLORER_URL = 'https://explorer.inkonchain.com'
 
