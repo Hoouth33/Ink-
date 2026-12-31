@@ -27,6 +27,7 @@ import { useTx } from '../lib/useTx'
 import { BusyButton } from './BusyButton'
 import { Alert, Row } from './Stat'
 import { SwitchNetworkButton } from './SwitchNetworkButton'
+import { TokenImage } from './TokenImage'
 
 
 /** Words for each collection, kept in this lazily loaded page so a build without NFT envs ships none of it. */
@@ -408,7 +409,10 @@ function NftMarket({ collection: c }: { collection: NftCollection }) {
       transition={{ duration: 0.3, ease: EASE_OUT }}
     >
       <header className="nft-market-head">
-        <h2>{c.symbol} NFT loans</h2>
+        <h2 className="nft-market-title">
+          <TokenImage market={c.id} />
+          {c.symbol} NFT loans
+        </h2>
         <span className="nft-market-links">
           <a href={addressUrl(vault)} target="_blank" rel="noreferrer">Vault</a>
           <a href={addressUrl(pool)} target="_blank" rel="noreferrer">Pool</a>

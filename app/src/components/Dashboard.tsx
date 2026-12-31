@@ -10,7 +10,7 @@ import type { Protocol } from '../data/types'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
 import { marketMetrics, marketStatus, pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
 import { fadeUp, revealViewport, stagger } from '../lib/motion'
-import { Sprite } from './Sprite'
+import { TokenImage } from './TokenImage'
 import { Alert, Row } from './Stat'
 import { SwitchNetworkButton } from './SwitchNetworkButton'
 import { useWalletBusy } from '../lib/walletOperation'
@@ -167,7 +167,7 @@ function DashboardMarket({ market, showPosition }: { market: Protocol; showPosit
     <m.article className="position-card market-position" aria-labelledby={`position-${id}`} variants={fadeUp}>
       <header>
         <div className="position-identity">
-          <Sprite market={id} />
+          <TokenImage market={id} />
           <h3 id={`position-${id}`}>{symbol}</h3>
         </div>
         {!health && status?.label && <span className="health">{status.label}</span>}
