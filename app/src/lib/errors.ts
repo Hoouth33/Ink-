@@ -39,12 +39,54 @@ const HINTS: [RegExp, string][] = [
   [/zero|amount/i, 'Enter a valid amount.'],
 ]
 
+/** The call never reached the wallet: simulation or gas estimation failed on the site RPC. */
+export class TxSimulationError extends Error {
+  constructor(cause: unknown) {
+    super('Transaction simulation failed.', { cause })
+    this.name = 'TxSimulationError'
+  }
+}
+
+/** Simulation passed, but the wallet could not sign or broadcast through its own RPC. */
+export class WalletSendError extends Error {
+  constructor(cause: unknown) {
+    super('Wallet failed to send the transaction.', { cause })
+    this.name = 'WalletSendError'
+  }
+}
+
 function hint(text: string): string | undefined {
   return HINTS.find(([re]) => re.test(text))?.[1]
 }
 
+function errorCode(err: unknown): number | undefined {
+  let current: unknown = err
+  for (let depth = 0; depth < 6 && current && typeof current === 'object'; depth++) {
+    const code = (current as { code?: unknown }).code
+    if (typeof code === 'number') return code
+    current = (current as { cause?: unknown }).cause
+  }
+  return undefined
+}
+
+function isUnknownRpcError(err: unknown): boolean {
+  if (errorCode(err) === -32603) return true
+  const text = err instanceof Error ? `${err.name} ${err.message}` : ''
+  return /unknown rpc error/i.test(text)
+}
+
 /** Turn any wallet / viem / mock error into one readable sentence. */
 export function readableError(err: unknown): string {
+  if (err instanceof TxSimulationError)
+    return `Not sent: the transaction failed simulation first. ${readableError(err.cause)}`
+  if (err instanceof WalletSendError) {
+    const inner = readableError(err.cause)
+    if (/rejected the request/i.test(inner)) return inner
+    if (isUnknownRpcError(err.cause))
+      return 'Your wallet could not send this through its Ink RPC, so nothing was sent. Try again; if it keeps failing, set the Ink RPC in your wallet to https://rpc-qnd.inkonchain.com.'
+    const code = errorCode(err.cause)
+    return `Your wallet could not send this, so nothing was sent. ${inner}${code !== undefined ? ` (error ${code})` : ''}`
+  }
   if (err instanceof BaseError) {
     if (err.walk((e) => e instanceof UserRejectedRequestError)) return 'You rejected the request in your wallet.'
     if (err.walk((e) => e instanceof InsufficientFundsError))

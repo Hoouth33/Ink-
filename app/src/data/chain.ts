@@ -9,6 +9,7 @@ import { chimeraTokenAbi } from '../abi/chimeraToken'
 import type { Market } from '../config/markets'
 import { ink } from '../config/chain'
 import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/wagmi'
+import { simulateEstimateAndSend } from '../lib/send'
 import type { AccountStatus, Protocol, ProtocolActions, Snapshot, UserState } from './types'
 
 /** The token interface has no `allowance`; this is the standard ERC20 view. */
@@ -233,11 +234,14 @@ export function useChainProtocol(market: Market): Protocol {
       if (!poolMatches || (!oracleMatches && !NEEDS_NO_PRICE.includes(call.functionName)))
         throw new Error('This site is out of date with the contracts, so nothing was sent.')
       const full = { ...call, account: address, chainId: ink.id }
-      await simulateContract(wagmiConfig, full)
-      // Token transfers mint NFTs whose gas cost changes from block to block; unused gas is not charged.
-      const gas = await getPublicClient(wagmiConfig, { chainId: ink.id }).estimateContractGas(full)
-      requireInkWallet(address)
-      return writeContractAsync({ ...full, gas: (gas * 3n) / 2n })
+      // Explicit gas: token transfers mint NFTs whose cost changes block to block, and mobile
+      // wallets fail estimating through their own Ink RPC. Unused gas is not charged.
+      return simulateEstimateAndSend({
+        simulate: () => simulateContract(wagmiConfig, full),
+        estimateGas: () => getPublicClient(wagmiConfig, { chainId: ink.id }).estimateContractGas(full),
+        beforeWrite: () => requireInkWallet(address),
+        write: (gas) => writeContractAsync({ ...full, gas }),
+      })
     }
     const poolCall = { address: c.pool, abi: poolAbi as Abi }
     const vaultCall = { address: c.vault, abi: vaultAbi as Abi }

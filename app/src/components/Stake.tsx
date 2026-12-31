@@ -2,7 +2,7 @@ import { useConnectModal } from '@rainbow-me/rainbowkit'
 import { m } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useAccount, useReadContracts, useWriteContract } from 'wagmi'
-import { simulateContract } from 'wagmi/actions'
+import { getPublicClient, simulateContract } from 'wagmi/actions'
 import { pawnStakingAbi } from '../abi/pawnStaking'
 import { addressUrl, ink } from '../config/chain'
 import { PAWN, PAWN_STAKING } from '../config/markets'
@@ -10,6 +10,7 @@ import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/
 import { fmt, fmtBps, fmtEth, parseAmount, toInput } from '../lib/format'
 import { PAWN_TIERS } from '../lib/metrics'
 import { fadeUp, revealViewport, stagger, tabTransition } from '../lib/motion'
+import { simulateEstimateAndSend } from '../lib/send'
 import { useTx } from '../lib/useTx'
 import { BusyButton } from './BusyButton'
 import { Row } from './Stat'
@@ -176,9 +177,12 @@ function StakeForm() {
     const ok = await tx.run(label, async () => {
       requireInkWallet(address)
       const full = { ...call, account: address, chainId: ink.id }
-      await simulateContract(wagmiConfig, full)
-      requireInkWallet(address)
-      return writeContractAsync(full)
+      return simulateEstimateAndSend({
+        simulate: () => simulateContract(wagmiConfig, full),
+        estimateGas: () => getPublicClient(wagmiConfig, { chainId: ink.id }).estimateContractGas(full),
+        beforeWrite: () => requireInkWallet(address),
+        write: (gas) => writeContractAsync({ ...full, gas }),
+      })
     })
     if (ok && (call.functionName === 'stake' || call.functionName === 'requestUnstake')) setInput('')
   }
