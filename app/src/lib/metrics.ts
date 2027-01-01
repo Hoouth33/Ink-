@@ -36,7 +36,15 @@ export type NftPoolRead = {
   error?: string
   stale: boolean
   /** the connected wallet in this pool, when read */
-  user?: { supplied: bigint; borrowed: bigint; collateralValue: bigint }
+  user?: {
+    supplied: bigint
+    borrowed: bigint
+    collateralValue: bigint
+    /** lender shares held */
+    shares?: bigint
+    /** current supply APR as a 1e18 fraction, when read */
+    supplyApr?: bigint
+  }
 }
 
 const nftLoaded = (r: NftPoolRead) =>

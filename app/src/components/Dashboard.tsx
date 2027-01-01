@@ -1,15 +1,22 @@
 import { useConnectModal } from '@rainbow-me/rainbowkit'
 import { m } from 'framer-motion'
-import { useAccount, useReadContracts } from 'wagmi'
+import { useAccount, useReadContracts, useWriteContract } from 'wagmi'
+import { getPublicClient, simulateContract } from 'wagmi/actions'
 import { pawnStakingAbi } from '../abi/pawnStaking'
 import { ink } from '../config/chain'
-import { PAWN_STAKING, USE_MOCK } from '../config/markets'
+import { PAWN_STAKING, USE_MOCK, type MarketId } from '../config/markets'
+import { NFT_COLLECTIONS } from '../config/nftLoans'
+import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/wagmi'
 import { useMarkets } from '../data/ProtocolProvider'
 import { useNftPoolReads } from '../data/nftTotals'
 import type { Protocol } from '../data/types'
 import { fmt, fmtBps, fmtEth, fmtWadPct } from '../lib/format'
 import { marketMetrics, marketStatus, pawnTier, positionHealth, positionTotals, type HealthLevel } from '../lib/metrics'
+import { compoundingTotals, projectedEarnings, shareValue, type LendPosition } from '../lib/compounding'
 import { fadeUp, revealViewport, stagger } from '../lib/motion'
+import { simulateEstimateAndSend } from '../lib/send'
+import { useTx } from '../lib/useTx'
+import { BusyButton } from './BusyButton'
 import { TokenImage } from './TokenImage'
 import { Alert, Row } from './Stat'
 import { SwitchNetworkButton } from './SwitchNetworkButton'
@@ -130,6 +137,8 @@ export function Dashboard() {
           </dl>
         </m.section>
 
+        {showPositions && <Compounding markets={markets} nftPools={nftPools} />}
+
         <section className="dashboard-markets" aria-labelledby="positions-title">
           <header>
             <h2 id="positions-title">{showPositions ? 'Market positions' : 'Markets'}</h2>
@@ -151,6 +160,125 @@ export function Dashboard() {
         <PawnPosition />
       </div>
     </section>
+  )
+}
+
+type CompoundingRow = LendPosition & {
+  key: string
+  market: MarketId
+  symbol: string
+  kind: string
+  href: string
+}
+
+/**
+ * What supplied ETH is doing: value now (accrued interest included), share
+ * value, current supply APR and a projection at that APR, per lend position
+ * across the fungible markets and the literal-NFT pools. Interest is added to
+ * the share value by the pool itself, so it compounds without claiming.
+ */
+function Compounding({ markets, nftPools }: { markets: Protocol[]; nftPools: ReturnType<typeof useNftPoolReads> }) {
+  const rows: CompoundingRow[] = []
+  for (const { market, snapshot } of markets) {
+    const user = snapshot?.user
+    if (!snapshot || !user || user.supplied === 0n) continue
+    rows.push({
+      key: `fungible-${market.id}`,
+      market: market.id,
+      symbol: market.symbol,
+      kind: 'Token market',
+      href: `#lend/${market.id}`,
+      supplied: user.supplied,
+      shares: user.shares,
+      supplyApr: marketMetrics(snapshot).supplyApr,
+    })
+  }
+  nftPools.forEach((pool, i) => {
+    const collection = NFT_COLLECTIONS[i]
+    if (!collection || !pool.user || pool.user.supplied === 0n) return
+    rows.push({
+      key: `nft-${collection.id}`,
+      market: collection.id,
+      symbol: collection.symbol,
+      kind: 'NFT pool',
+      href: `#nft-loans/${collection.id}`,
+      supplied: pool.user.supplied,
+      shares: pool.user.shares,
+      supplyApr: pool.user.supplyApr,
+    })
+  })
+  const totals = compoundingTotals(rows)
+
+  return (
+    <m.section
+      className="position-card compounding"
+      aria-labelledby="compounding-title"
+      variants={fadeUp}
+      initial="hidden"
+      whileInView="show"
+      viewport={revealViewport}
+    >
+      <header>
+        <h2 id="compounding-title">Compounding</h2>
+        {totals.blendedApr !== undefined && (
+          <span className="health health-ok">{fmtWadPct(totals.blendedApr)} blended supply APR</span>
+        )}
+      </header>
+      {rows.length === 0 ? (
+        <p className="muted">
+          No ETH supplied yet. Lend ETH to a market and the interest borrowers pay is added to your
+          share value automatically, so it compounds without claiming.
+        </p>
+      ) : (
+        <>
+          <dl className="portfolio-balances compounding-totals">
+            <div><dt>Supplied now</dt><dd>{fmtEth(totals.supplied, 3)}</dd></div>
+            <div>
+              <dt>Projected per month</dt>
+              <dd>{totals.projected ? fmtEth(totals.projected.perMonth) : '—'}</dd>
+            </div>
+            <div>
+              <dt>Projected per year</dt>
+              <dd>{totals.projected ? fmtEth(totals.projected.perYear) : '—'}</dd>
+            </div>
+          </dl>
+          <div className="compounding-rows">
+            {rows.map((row) => {
+              const projected = projectedEarnings(row.supplied, row.supplyApr)
+              const perShare = shareValue(row.supplied, row.shares)
+              return (
+                <article key={row.key} className="compounding-row">
+                  <div className="position-identity">
+                    <TokenImage market={row.market} />
+                    <div>
+                      <h3>{row.symbol}</h3>
+                      <p className="muted">{row.kind}</p>
+                    </div>
+                  </div>
+                  <dl className="compounding-figures">
+                    <div><dt>Supplied now</dt><dd>{fmtEth(row.supplied, 3)}</dd></div>
+                    <div><dt>Supply APR</dt><dd>{fmtWadPct(row.supplyApr)}</dd></div>
+                    <div>
+                      <dt>Projected / year</dt>
+                      <dd>{projected ? fmtEth(projected.perYear) : '—'}</dd>
+                    </div>
+                    {perShare !== undefined && (
+                      <div><dt>Value per share</dt><dd>{fmtEth(perShare, 6)}</dd></div>
+                    )}
+                  </dl>
+                  <a className="btn btn-quiet" href={row.href}>Add ETH</a>
+                </article>
+              )
+            })}
+          </div>
+          <p className="position-note">
+            Supplied now includes interest accrued so far, and that interest is added to your share
+            value automatically, so it compounds without claiming. Projections use today&apos;s supply
+            APR, which changes with utilization. They are estimates, not promises.
+          </p>
+        </>
+      )}
+    </m.section>
   )
 }
 
@@ -256,7 +384,9 @@ function DashboardMarket({ market, showPosition }: { market: Protocol; showPosit
 }
 
 function PawnPosition() {
-  const { address, isConnected } = useAccount()
+  const { address, chainId, isConnected } = useAccount()
+  const wrongChain = isConnected && chainId !== ink.id
+  const { writeContractAsync } = useWriteContract()
   const vault = PAWN_STAKING
   const reads = useReadContracts({
     allowFailure: true,
@@ -266,6 +396,24 @@ function PawnPosition() {
     ] as const : [],
     query: { enabled: !!vault && !!address && isConnected, refetchInterval: 15_000 },
   })
+
+  const tx = useTx({ mode: 'chain', wait: waitForInkTransaction, refresh: reads.refetch })
+
+  // Same send path as the stake page: simulate and estimate gas through the
+  // site RPC, so the wallet only signs and broadcasts.
+  const claim = (label: string, functionName: 'claimRewards' | 'claimRebate') => {
+    if (!vault || !address || wrongChain) return
+    void tx.run(label, async () => {
+      requireInkWallet(address)
+      const call = { address: vault, abi: pawnStakingAbi, functionName, account: address, chainId: ink.id } as const
+      return simulateEstimateAndSend({
+        simulate: () => simulateContract(wagmiConfig, call),
+        estimateGas: () => getPublicClient(wagmiConfig, { chainId: ink.id }).estimateContractGas(call),
+        beforeWrite: () => requireInkWallet(address),
+        write: (gas) => writeContractAsync({ ...call, gas }),
+      })
+    })
+  }
 
   const [positionRead, discountRead] = isConnected ? reads.data ?? [] : []
   const position = positionRead?.status === 'success' ? positionRead.result : undefined
@@ -313,13 +461,41 @@ function PawnPosition() {
             <Row label="Next tier" value={nextTier} />
             <Row label="ETH rewards to claim" value={position ? fmtEth(position.pendingRewards) : '—'} />
             <Row label="ETH rebate to claim" value={position ? fmtEth(position.claimableRebate) : '—'} />
+            {position && position.pendingRewards + position.claimableRebate > 0n && (
+              <Row label="Total ETH to claim" value={fmtEth(position.pendingRewards + position.claimableRebate)} />
+            )}
           </div>
+          {position && (position.pendingRewards > 0n || position.claimableRebate > 0n) && (
+            <p className="position-note">
+              Claim the ETH to your wallet, then lend it to a market above to keep it compounding.
+            </p>
+          )}
         </>
       ) : (
         <p className="muted">Staking is unavailable in this build.</p>
       )}
       <div className="go position-actions">
-        <a href="#stake">{vault ? 'Manage stake' : 'View staking tiers'}</a>
+        {vault && position && position.pendingRewards > 0n && (
+          <BusyButton
+            className="btn"
+            pending={tx.progress?.label === 'Claim rewards'}
+            disabled={tx.busy || wrongChain}
+            onClick={() => claim('Claim rewards', 'claimRewards')}
+          >
+            Claim rewards
+          </BusyButton>
+        )}
+        {vault && position && position.claimableRebate > 0n && (
+          <BusyButton
+            className="btn"
+            pending={tx.progress?.label === 'Claim rebate'}
+            disabled={tx.busy || wrongChain}
+            onClick={() => claim('Claim rebate', 'claimRebate')}
+          >
+            Claim rebate
+          </BusyButton>
+        )}
+        <a className="btn btn-quiet" href="#stake">{vault ? 'Manage stake' : 'View staking tiers'}</a>
       </div>
     </m.section>
   )
