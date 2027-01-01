@@ -8,11 +8,11 @@ import { addressUrl, ink } from '../config/chain'
 import { PAWN, PAWN_STAKING } from '../config/markets'
 import { requireInkWallet, wagmiConfig, waitForInkTransaction } from '../config/wagmi'
 import { fmt, fmtBps, fmtEth, parseAmount, toInput } from '../lib/format'
-import { PAWN_TIERS } from '../lib/metrics'
 import { fadeUp, revealViewport, stagger, tabTransition } from '../lib/motion'
 import { simulateEstimateAndSend } from '../lib/send'
 import { useTx } from '../lib/useTx'
 import { BusyButton } from './BusyButton'
+import { StakeBoost } from './StakeBoost'
 import { Row } from './Stat'
 import { SwitchNetworkButton } from './SwitchNetworkButton'
 
@@ -73,16 +73,8 @@ export function Stake() {
           )}
         </m.div>
         <m.div className="stake-learning" variants={fadeUp}>
-          <section className="stake-tier-guide" aria-labelledby="stake-tiers-title">
-            <h3 id="stake-tiers-title">Loan interest discount</h3>
-            <dl className="stake-tiers">
-              {PAWN_TIERS.map(([threshold, bps]) => (
-                <div key={threshold.toString()}>
-                  <dt>{fmt(threshold, 0)} PAWN</dt>
-                  <dd>{fmtBps(bps, 0)}</dd>
-                </div>
-              ))}
-            </dl>
+          <section className="stake-tier-guide" aria-label="Staking boost">
+            <StakeBoost />
             <dl className="stake-timing">
               <div><dt>Tier activation</dt><dd>12 hours</dd></div>
               <div><dt>Unstake cooldown</dt><dd>3 days</dd></div>
