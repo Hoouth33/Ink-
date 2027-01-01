@@ -1,6 +1,6 @@
 import { useMarkets } from '../data/ProtocolProvider'
 import type { MarketId } from '../config/markets'
-import { Sprite } from './Sprite'
+import { TokenImage } from './TokenImage'
 import { aprFromRate, fmt, fmtWadPct } from '../lib/format'
 import { marketStatus } from '../lib/metrics'
 
@@ -15,7 +15,7 @@ export function TokenPicker({ value, onChange, lending }: { value: MarketId; onC
       {markets.map(({ market, snapshot }) => (
         <label key={market.id}>
           <input type="radio" name={label} checked={value === market.id} onChange={() => onChange(market.id)} />
-          <Sprite market={market.id} />
+          <TokenImage market={market.id} />
           <strong>{market.symbol}</strong>
           <span>
             {!snapshot

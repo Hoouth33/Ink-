@@ -314,10 +314,11 @@ img {
   background: var(--panel);
   color: var(--ink);
 }
-.sprite {
+.token-image {
   display: block;
   width: 100%;
   aspect-ratio: 1;
+  object-fit: cover;
   border-radius: 8px;
 }
 .loading {
@@ -540,7 +541,7 @@ img {
 .picker label:hover {
   border-color: var(--line-strong);
 }
-.picker .sprite {
+.picker .token-image {
   grid-row: span 2;
   align-self: center;
   border-radius: 6px;
@@ -1438,15 +1439,13 @@ input[type='range']:disabled {
   font-size: 1.02rem;
   color: var(--muted);
 }
-.sprites {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 10px;
-  max-width: 360px;
+.market-token-art {
+  width: 112px;
   margin-inline: auto;
 }
-.sprites .sprite {
+.market-token-art .token-image {
   border: 1px solid var(--line);
+  border-radius: 16px;
 }
 .market-rates {
   display: grid;
@@ -1641,7 +1640,7 @@ input[type='range']:disabled {
   align-items: center;
   gap: 8px;
 }
-.metrics-market .sprite {
+.metrics-market .token-image {
   width: 24px;
   border-radius: 5px;
 }
@@ -1777,7 +1776,7 @@ input[type='range']:disabled {
   align-items: center;
   gap: 12px;
 }
-.position-identity .sprite,
+.position-identity .token-image,
 .position-identity img {
   flex: none;
   width: 42px;
@@ -2778,23 +2777,11 @@ input[type='range']:disabled {
     border-color: var(--line-strong);
     background: var(--wash);
   }
-  .sprites .sprite {
+  .market-token-art .token-image {
     transition: transform 0.35s var(--ease-out);
   }
-  .market-card:hover .sprites .sprite:nth-child(1) {
+  .market-card:hover .market-token-art .token-image {
     transform: translateY(-4px) rotate(-2deg);
-  }
-  .market-card:hover .sprites .sprite:nth-child(2) {
-    transform: translateY(-6px) rotate(1.5deg);
-    transition-delay: 0.04s;
-  }
-  .market-card:hover .sprites .sprite:nth-child(3) {
-    transform: translateY(-5px) rotate(-1deg);
-    transition-delay: 0.08s;
-  }
-  .market-card:hover .sprites .sprite:nth-child(4) {
-    transform: translateY(-7px) rotate(2deg);
-    transition-delay: 0.12s;
   }
   .scenes > li {
     transition: background 0.2s ease;
@@ -2816,7 +2803,7 @@ input[type='range']:disabled {
   .token-use-stat,
   .stake-tiers > div,
   .stake-tiers dd,
-  .position-identity .sprite,
+  .position-identity .token-image,
   .position-identity img {
     transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.3s var(--ease-out);
   }
@@ -2846,7 +2833,7 @@ input[type='range']:disabled {
   .market-position:hover {
     background: var(--wash);
   }
-  .position-card:hover .position-identity .sprite,
+  .position-card:hover .position-identity .token-image,
   .position-card:hover .position-identity img {
     transform: translateY(-2px) rotate(-2deg);
   }
@@ -2907,6 +2894,16 @@ input[type='range']:disabled {
 .nft-market-head h2 {
   font-size: 1.75rem;
   letter-spacing: -0.02em;
+}
+.nft-market-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.nft-market-title .token-image {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
 }
 .nft-market-links {
   display: flex;

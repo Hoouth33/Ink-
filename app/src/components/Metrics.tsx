@@ -5,7 +5,7 @@ import { useNftPoolReads } from '../data/nftTotals'
 import { fmt, fmtBps, fmtEth, fmtWadPct, minBig } from '../lib/format'
 import { aggregateMetrics, marketMetrics, marketStatus, type AggregateMetrics } from '../lib/metrics'
 import { EASE_OUT, fadeUp, revealViewport, stagger } from '../lib/motion'
-import { Sprite } from './Sprite'
+import { TokenImage } from './TokenImage'
 import { Row } from './Stat'
 
 /** Honest label for where the numbers came from. Never shown as live when they are not. */
@@ -91,10 +91,8 @@ export function MarketCards() {
             return (
               <motion.article key={m.id} className="market-card" aria-label={`${m.symbol} market`} variants={fadeUp} whileHover="hover">
                 <header>
-                  <motion.div className="sprites" aria-hidden variants={{ hover: { y: -4 } }}>
-                    {[0, 1, 2, 3].map((n) => (
-                      <Sprite key={n} market={m.id} n={n} look={n === 3 ? 4 : n} />
-                    ))}
+                  <motion.div className="market-token-art" aria-hidden variants={{ hover: { y: -4 } }}>
+                    <TokenImage market={m.id} />
                   </motion.div>
                   <div>
                     <h3>{m.symbol}</h3>
@@ -292,7 +290,7 @@ export function MetricsSection() {
                 const cell = loading && !x ? 'Loading…' : '—'
                 return (
                   <tr key={m.id}>
-                    <th scope="row"><span className="metrics-market"><Sprite market={m.id} />{m.symbol}</span></th>
+                    <th scope="row"><span className="metrics-market"><TokenImage market={m.id} />{m.symbol}</span></th>
                     <td>{mm ? fmtEth(mm.supplied, 3) : cell}</td>
                     <td>{mm ? fmtEth(mm.borrowed, 3) : cell}</td>
                     <td>{mm ? fmtWadPct(mm.utilization, 1) : cell}</td>
