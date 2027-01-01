@@ -2329,6 +2329,35 @@ input[type='range']:disabled {
   font-size: 0.875rem;
   max-width: 75ch;
 }
+.pawn-drip-figures {
+  margin-top: 16px;
+  display: grid;
+  gap: 8px;
+}
+.pawn-drip-allocations {
+  margin-top: 16px;
+  display: grid;
+  gap: 10px;
+}
+.pawn-drip-allocation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--wash-accent);
+}
+.pawn-drip-allocation strong {
+  display: block;
+  color: var(--ink);
+}
+.pawn-drip-allocation span {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
 @media (max-width: 760px) {
   .leaderboard-formula dl {
     grid-template-columns: minmax(0, 1fr);
