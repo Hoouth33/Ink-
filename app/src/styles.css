@@ -2230,6 +2230,110 @@ input[type='range']:disabled {
   color: var(--muted);
   font-size: 0.875rem;
 }
+.leaderboard {
+  padding-block: 48px 64px;
+  min-height: 72vh;
+}
+.leaderboard-formula {
+  margin-bottom: 24px;
+  padding: clamp(20px, 3vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-sm);
+}
+.leaderboard-formula h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.25rem;
+}
+.leaderboard-formula dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.leaderboard-formula dl > div {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--wash-accent);
+}
+.leaderboard-formula dt {
+  color: var(--accent-ink);
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+.leaderboard-formula dd {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.leaderboard-formula p {
+  margin-top: 14px;
+  color: var(--muted);
+}
+.leaderboard-you {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--wash-accent);
+  color: var(--ink-2);
+}
+.leaderboard-table {
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow-x: auto;
+}
+.leaderboard-head,
+.leaderboard-row {
+  display: grid;
+  grid-template-columns: 52px minmax(150px, 1.2fr) minmax(110px, 1fr) minmax(110px, 1fr) minmax(130px, 1.1fr) minmax(90px, 0.8fr);
+  gap: 12px;
+  min-width: 720px;
+  padding: 12px 16px;
+  align-items: baseline;
+}
+.leaderboard-head {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  border-bottom: 1px solid var(--line);
+}
+.leaderboard-row + .leaderboard-row {
+  border-top: 1px solid var(--line);
+}
+.leaderboard-row.yours {
+  background: var(--wash-accent);
+}
+.leaderboard-rank {
+  color: var(--muted);
+  font-weight: 700;
+}
+.leaderboard-row:nth-child(2) .leaderboard-rank {
+  color: var(--accent-ink);
+}
+.leaderboard-points {
+  color: var(--accent-ink);
+  font-weight: 750;
+  text-align: right;
+}
+.leaderboard-head span:last-child {
+  text-align: right;
+}
+.leaderboard-note {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  max-width: 75ch;
+}
+@media (max-width: 760px) {
+  .leaderboard-formula dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .stake-boost-compact .stake-boost-stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
