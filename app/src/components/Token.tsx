@@ -8,6 +8,7 @@ import { PAWN_TIERS } from '../lib/metrics'
 import { fadeUp, revealViewport, stagger } from '../lib/motion'
 import { BusyButton } from './BusyButton'
 import { Magnetic } from './Motion'
+import { StakeBoost } from './StakeBoost'
 
 export function Token() {
   const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'error'>('idle')
@@ -121,6 +122,7 @@ export function Token() {
               <p>This share funds PAWN buybacks and burns. Another 25% goes to reserves and liquidity. The Safe funds rebates before splitting revenue.</p>
             </m.article>
           </m.div>
+          <StakeBoost compact />
           <details className="details token-future">
             <summary>Possible future uses</summary>
             <p>
