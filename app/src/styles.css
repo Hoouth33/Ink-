@@ -1840,6 +1840,56 @@ input[type='range']:disabled {
 .pawn-position {
   margin-top: 24px;
 }
+
+.compounding {
+  margin-top: 24px;
+  background: linear-gradient(125deg, var(--wash), var(--panel) 72%);
+}
+.compounding-totals {
+  margin-bottom: 8px;
+}
+.compounding-rows {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.compounding-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+}
+.compounding-row .position-identity {
+  min-width: 150px;
+}
+.compounding-row h3 {
+  font-size: 1rem;
+}
+.compounding-row .muted {
+  font-size: 0.85rem;
+}
+.compounding-figures {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 16px;
+}
+.compounding-figures dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.compounding-figures dd {
+  margin-top: 2px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.compounding .position-note {
+  margin-top: 14px;
+}
 .pawn-position > p {
   margin-bottom: 12px;
 }

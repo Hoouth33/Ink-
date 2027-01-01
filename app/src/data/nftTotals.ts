@@ -3,13 +3,14 @@ import { nftOracleAbi, nftPoolAbi, nftVaultAbi } from '../abi/nftVault'
 import { ink } from '../config/chain'
 import { USE_MOCK } from '../config/markets'
 import { NFT_COLLECTIONS } from '../config/nftLoans'
+import { aprFromRate } from '../lib/format'
 import { referenceValuePerNft } from '../lib/nftLoans'
 import type { NftPoolRead } from '../lib/metrics'
 
 const REFETCH_MS = 15_000
 const ZERO = '0x0000000000000000000000000000000000000000' as const
 /** Reads per collection in the batch below. */
-const PER_COLLECTION = 9
+const PER_COLLECTION = 10
 
 type Result = { status: 'success'; result: unknown } | { status: 'failure'; error: Error }
 
@@ -38,6 +39,7 @@ export function useNftPoolReads(): NftPoolRead[] {
         { ...pool, functionName: 'sharesOf', args: [who] },
         { ...pool, functionName: 'debtOf', args: [who] },
         { ...vault, functionName: 'collateralValue', args: [who] },
+        { ...pool, functionName: 'supplyRatePerSecond' },
       ]
     }),
     query: { enabled, refetchInterval: REFETCH_MS },
@@ -78,6 +80,7 @@ export function useNftPoolReads(): NftPoolRead[] {
       suppliedData?.[i]?.status === 'success' ? (suppliedData[i].result as bigint) : undefined
     const userBorrowed = at<bigint>(i, 7)
     const userCollateral = at<bigint>(i, 8)
+    const supplyRate = at<bigint>(i, 9)
     return {
       supplied: at<bigint>(i, 0),
       borrowed: at<bigint>(i, 1),
@@ -88,7 +91,13 @@ export function useNftPoolReads(): NftPoolRead[] {
       stale: !!data && reads.isError,
       user:
         address && shares !== undefined && userSupplied !== undefined && userBorrowed !== undefined && userCollateral !== undefined
-          ? { supplied: userSupplied, borrowed: userBorrowed, collateralValue: userCollateral }
+          ? {
+              supplied: userSupplied,
+              borrowed: userBorrowed,
+              collateralValue: userCollateral,
+              shares,
+              supplyApr: supplyRate === undefined ? undefined : aprFromRate(supplyRate),
+            }
           : undefined,
     }
   })
