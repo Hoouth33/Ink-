@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   ShieldCheck,
   Store,
+  Trophy,
   type LucideIcon,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -18,6 +19,7 @@ import { Dashboard } from './components/Dashboard'
 import { DemoControls } from './components/DemoControls'
 import { Docs } from './components/Docs'
 import { Home } from './components/Home'
+import { Leaderboard } from './components/Leaderboard'
 import { NFT_COLLECTIONS, NFT_LOANS_ENABLED, type NftCollectionId } from './config/nftLoans'
 
 /** Loaded only in builds with NFT markets configured; absent envs ship no NFT page code. */
@@ -34,13 +36,14 @@ import { addressUrl } from './config/chain'
 import { MarketScope, useMarkets } from './data/ProtocolProvider'
 import { EASE_OUT, gsap, tabTransition, useGSAP } from './lib/motion'
 
-type Page = 'home' | 'borrow' | 'lend' | 'dashboard' | 'docs' | 'nft-loans'
-const PAGES: Page[] = ['home', 'borrow', 'lend', 'dashboard', 'docs', ...(NFT_LOANS_ENABLED ? (['nft-loans'] as Page[]) : [])]
+type Page = 'home' | 'borrow' | 'lend' | 'dashboard' | 'leaderboard' | 'docs' | 'nft-loans'
+const PAGES: Page[] = ['home', 'borrow', 'lend', 'dashboard', 'leaderboard', 'docs', ...(NFT_LOANS_ENABLED ? (['nft-loans'] as Page[]) : [])]
 /** Header and bottom navigation. Markets/Token/Stake/Security are sections of the front page; Dashboard and Docs are pages. */
 const LINKS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: 'markets', label: 'Markets', icon: Store },
   ...(NFT_LOANS_ENABLED ? [{ id: 'nft-loans', label: 'NFT loans', icon: Gem }] : []),
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'leaderboard', label: 'Points', icon: Trophy },
   { id: 'stake', label: 'Stake', icon: Coins },
   { id: 'token', label: 'Token', icon: CircleDollarSign },
   { id: 'security', label: 'Security', icon: ShieldCheck },
@@ -99,7 +102,7 @@ export default function App() {
       if (part === 'docs') window.scrollTo(0, 0)
       return
     }
-    if (page === 'dashboard' || page === 'nft-loans') {
+    if (page === 'dashboard' || page === 'leaderboard' || page === 'nft-loans') {
       window.scrollTo(0, 0)
       return
     }
@@ -175,7 +178,7 @@ export default function App() {
   const { snapshot, loading, error, stale } = markets.find((m) => m.market.id === marketId)!
 
   const owes = !!snapshot?.user && snapshot.user.debt > 0n
-  const currentLink = page === 'dashboard' || page === 'docs' || page === 'nft-loans' ? page : part
+  const currentLink = page === 'dashboard' || page === 'leaderboard' || page === 'docs' || page === 'nft-loans' ? page : part
   // All front-page views (hero, borrow, lend) belong to Markets until a section is chosen.
   const navActive = LINKS.some((l) => l.id === currentLink) ? currentLink : front ? 'markets' : currentLink
 
@@ -296,6 +299,16 @@ export default function App() {
               {NftLoans && <NftLoans collectionId={NFT_COLLECTIONS.find((c) => c.id === part)?.id as NftCollectionId | undefined} />}
             </Suspense>
           </m.div>
+        ) : page === 'leaderboard' ? (
+          <m.div
+            key="leaderboard"
+            className="page-enter"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, ease: EASE_OUT }}
+          >
+            <Leaderboard />
+          </m.div>
         ) : page === 'dashboard' ? (
           <m.div
             key="dashboard"
@@ -379,6 +392,7 @@ export default function App() {
       {/* Phones and tablets: the main links move to a floating bottom dock. */}
       <m.nav
         className="bottom-nav"
+        style={{ gridTemplateColumns: `repeat(${LINKS.length}, minmax(0, 1fr))` }}
         aria-label="Main"
         initial={{ opacity: 0, y: 18 }}
         animate={{ opacity: 1, y: 0 }}
