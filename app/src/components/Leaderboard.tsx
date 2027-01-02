@@ -6,6 +6,7 @@ import { LEADERBOARD_START_BLOCK, useLeaderboard } from '../data/leaderboard'
 import { fmt, fmtEth } from '../lib/format'
 import { truncateAddress } from '../lib/leaderboard'
 import { fadeUp, revealViewport } from '../lib/motion'
+import { PawnDrip } from './PawnDrip'
 import { Alert } from './Stat'
 
 /**
@@ -87,6 +88,8 @@ export function Leaderboard() {
               )
             ))}
         </m.section>
+
+        <PawnDrip />
 
         {status === 'demo' && (
           <Alert kind="info" title="Demo mode">

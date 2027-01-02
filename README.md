@@ -13,6 +13,9 @@ PAWN (`0xf5a34B640d5Ec57B96bf947Fd638899A1256e798`) is Inkpawn's own token and s
 - `docs/STAKING.md` PAWN staking and the interest discount rebate. The staking vault
   `0x45fa4BF960724f06D9b9A08C6494c204b26b4C54` is live on Ink mainnet since 2026-12-28.
 - `docs/TIMELOCK.md` the 48 hour timelock and emergency guardian design for the lending contracts.
+- `docs/PAWN_DRIP.md` PAWN drip incentives for lenders and borrowers with linear vesting and a
+  staking multiplier. Designed and implemented, not deployed; the budget, vesting and
+  multiplier decisions are still open there.
 
 ```bash
 cd contracts && forge test
