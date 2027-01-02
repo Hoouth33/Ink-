@@ -29,6 +29,7 @@ const NftLoans = NFT_LOANS_ENABLED
 import { Lend, LendDetails } from './components/Lend'
 import { HeroMetrics } from './components/Metrics'
 import { Magnetic } from './components/Motion'
+import { OraclePokeBanner } from './components/OraclePokeBanner'
 import { Alert } from './components/Stat'
 import { TokenPicker } from './components/TokenPicker'
 import { CONFIG_PROBLEM, MARKETS, PAWN, PAWN_STAKING, USE_MOCK, type MarketId } from './config/markets'
@@ -215,6 +216,9 @@ export default function App() {
         </div>
       </header>
       <main id="main" tabIndex={-1}>
+        <div className="wide">
+          <OraclePokeBanner />
+        </div>
         {/* The ticket stays mounted, so changing page or token never loses a pending transaction. */}
         <div className="top" hidden={!front}>
           <div className="wide hero">

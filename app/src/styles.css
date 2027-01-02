@@ -1040,6 +1040,22 @@ input[type='range']:disabled {
   display: block;
   margin-top: 10px;
 }
+/* Stale-price notice: one row per market, update button beside the explanation. */
+.oracle-poke-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 10px;
+}
+.oracle-poke-row .btn {
+  display: inline-flex;
+  margin-top: 0;
+}
+.oracle-poke-row .close {
+  position: static;
+  margin-left: auto;
+}
 .muted {
   color: var(--muted);
 }
