@@ -2,16 +2,13 @@ import { AnimatePresence } from 'framer-motion'
 import { useEffect, useState } from 'react'
 import { useProtocol } from '../data/ProtocolProvider'
 import { aprFromRate, fmt, fmtAge, fmtBps, fmtEth, fmtWadPct, maxBig, minBig } from '../lib/format'
-import { useTx } from '../lib/useTx'
-import { BusyButton } from './BusyButton'
 import { ManageLoan } from './ManageLoan'
 import { NewLoan } from './NewLoan'
 import { Alert, Details, Row } from './Stat'
 
 export function Borrow() {
-  const { snapshot, actions, market, wrongChain } = useProtocol()
+  const { snapshot, market } = useProtocol()
   const { symbol } = market
-  const pokeTx = useTx()
   const [done, setDone] = useState<{ title: string; text: string }>()
   const [managing, setManaging] = useState(false)
   const hasLoan = !!snapshot?.user && snapshot.user.debt > 0n
@@ -64,12 +61,8 @@ export function Borrow() {
         {priceStale && !oracle.tokenPaused && !vault.borrowPaused && (
           <Alert key="price-stale" kind="warn" title={`The ${symbol} price is out of date, so new loans are paused`}>
             Last update: {fmtAge(oracle.lastObservation)}. Loans come back after {market.priceWindow} of new prices. You can
-            still repay{vault.collateralPaused ? '' : ` or add ${symbol}`}. Anyone can send a price update for the network fee.
-            {user && (
-              <BusyButton className="btn btn-quiet" pending={!!pokeTx.progress} pendingLabel="Updating price…" disabled={pokeTx.busy || wrongChain} onClick={() => void pokeTx.run('Update the price', actions.poke)}>
-                Update the price
-              </BusyButton>
-            )}
+            still repay{vault.collateralPaused ? '' : ` or add ${symbol}`}. Anyone can record a fresh price from the
+            notice at the top of the page, for the network fee.
           </Alert>
         )}
       </AnimatePresence>
